@@ -844,6 +844,22 @@ inline constexpr float kEffectDenoiseDefaults[kEffectDenoiseParamCount] = {
   1.0f, 1.0f
 };
 
+/* filter: Filter
+ * bellows/fx/filter.h class Filter, 7 params.
+ *   name       min  max    default  c++ field  unit
+ *   type       0    9      0        type
+ *   cutoff     20   20000  1000     cutoff     Hz
+ *   resonance  0    1      0.1      resonance
+ *   gain       -24  24     0        gain       dB
+ *   slope      0    1      0        slope
+ *   drive      1    10     1        drive
+ *   mix        0    1      1        mix
+ */
+inline constexpr int kEffectFilterParamCount = 7;
+inline constexpr float kEffectFilterDefaults[kEffectFilterParamCount] = {
+  0.0f, 1000.0f, 0.1f, 0.0f, 0.0f, 1.0f, 1.0f
+};
+
 /* Not ported to C++ yet, listed so the gap stays visible:
  *   engines: none
  *   effects: none

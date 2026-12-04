@@ -51,6 +51,18 @@ describe('filter', () => {
     expect(peaked).toBeGreaterThan(flat * 2);
   });
 
+  it('a switch from bandpass to the ladder plays the ladder at its own level', () => {
+    const level = (fx: ReturnType<typeof filterDef.create>) => {
+      const l = sineBuf(N, 200, SR, 0.05);
+      processBlocks(fx, l, l.slice());
+      return rms(l, N / 2);
+    };
+    const fresh = level(filterDef.create(SR, { type: 9, cutoff: 1000, resonance: 0.9 }));
+    const switched = filterDef.create(SR, { type: 2, cutoff: 1000, resonance: 0.9 });
+    switched.setParam('type', 9);
+    expect(level(switched)).toBeCloseTo(fresh, 6);
+  });
+
   it('mix 0 is the dry signal exactly', () => {
     const fx = filterDef.create(SR, { type: 0, cutoff: 200, mix: 0 });
     const src = sineBuf(1024, 5000, SR, 0.5);

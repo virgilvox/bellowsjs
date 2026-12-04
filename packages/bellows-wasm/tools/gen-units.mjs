@@ -30,7 +30,7 @@ const TS_DIST = join(REPO, 'packages', 'bellows', 'dist', 'bellows.js');
 
 /* The ported units, in the order the Unit enum numbers them. */
 export const ENGINES = ['va', 'fm', 'additive', 'wavetable', 'kick', 'snare', 'hat', 'pluck', 'string', 'tube', 'modal', 'westcoast', 'formant', 'harmonic', 'clap', 'tom', 'noise', 'sampler', 'granular'];
-export const EFFECTS = ['delay', 'plate', 'compressor', 'limiter', 'gate', 'chorus', 'flanger', 'tremolo', 'autopan', 'ringmod', 'eq', 'saturator', 'transient', 'phaser', 'freqshift', 'tapeDelay', 'multitap', 'fdn', 'pitchshift', 'freeze', 'blur', 'robot', 'whisper', 'denoise'];
+export const EFFECTS = ['delay', 'plate', 'compressor', 'limiter', 'gate', 'chorus', 'flanger', 'tremolo', 'autopan', 'ringmod', 'eq', 'saturator', 'transient', 'phaser', 'freqshift', 'tapeDelay', 'multitap', 'fdn', 'pitchshift', 'freeze', 'blur', 'robot', 'whisper', 'denoise', 'filter'];
 
 /*
  * Engines that play a registered bank ('sampler:<id>' from registerBank, 'granular:<id>' from

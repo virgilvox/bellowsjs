@@ -318,6 +318,8 @@ constants:
   float kEffectWhisperDefaults[kEffectWhisperParamCount] = { 1.0f, 1.0f }
   int kEffectDenoiseParamCount = 2
   float kEffectDenoiseDefaults[kEffectDenoiseParamCount] = { 1.0f, 1.0f }
+  int kEffectFilterParamCount = 7
+  float kEffectFilterDefaults[kEffectFilterParamCount] = { 0.0f, 1000.0f, 0.1f, 0.0f, 0.0f, 1.0f, 1.0f }
 
 ### bellows/voicepool.h
 Transcription of src/core/voicepool.ts. Polyphony is a template
@@ -1374,6 +1376,25 @@ class Eq3
     float low_freq = 120.0f, low_gain = 0.0f
     float mid_freq = 1000.0f, mid_gain = 0.0f, mid_q = 0.7f
     float high_freq = 6000.0f, high_gain = 0.0f
+  public:
+    void Init(float sample_rate)
+    void Init(float sample_rate, const Params& p)
+    void SetParams(const Params& p)
+    void Process(float* l, float* r, int from, int to)
+    void Reset()
+
+### bellows/fx/filter.h
+Transcription of src/fx/filter.ts: the engines' filters as an insert.
+
+class Filter
+  Params:
+    float type = 0.0f
+    float cutoff = 1000.0f
+    float resonance = 0.1f
+    float gain = 0.0f
+    float slope = 0.0f
+    float drive = 1.0f
+    float mix = 1.0f
   public:
     void Init(float sample_rate)
     void Init(float sample_rate, const Params& p)

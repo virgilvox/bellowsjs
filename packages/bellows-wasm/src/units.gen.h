@@ -51,7 +51,8 @@ enum Unit : int {
   kUnitRobot = 40,
   kUnitWhisper = 41,
   kUnitDenoise = 42,
-  kUnitCount = 43,
+  kUnitFilter = 43,
+  kUnitCount = 44,
 };
 inline constexpr int kFirstEffect = 19;
 
@@ -1209,6 +1210,31 @@ struct ParamsDenoise {
     switch (i) {
       case 0: Put(p.amount, v); break;  // amount
       case 1: Put(p.mix, v); break;  // mix
+      default: break;
+    }
+  }
+  static constexpr int kCalls = 0;
+  template <class V>
+  static void Call(V& v, int j, float x) {
+    switch (j) {
+      default: (void)v; (void)x; break;
+    }
+  }
+};
+
+/* filter: Filter, 7 params */
+struct ParamsFilter {
+  static constexpr int kCount = 7;
+  template <class P>
+  static void Set(P& p, int i, float v) {
+    switch (i) {
+      case 0: Put(p.type, v); break;  // type
+      case 1: Put(p.cutoff, v); break;  // cutoff
+      case 2: Put(p.resonance, v); break;  // resonance
+      case 3: Put(p.gain, v); break;  // gain
+      case 4: Put(p.slope, v); break;  // slope
+      case 5: Put(p.drive, v); break;  // drive
+      case 6: Put(p.mix, v); break;  // mix
       default: break;
     }
   }

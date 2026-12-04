@@ -107,6 +107,8 @@ class Filter implements Effect {
   private update(): void {
     if (this.type === LADDER) {
       for (const f of this.ladder) f.set(this.cutoff, this.resonance, this.drive);
+      // the bandpass scale belongs to the Svf path; left set, a switch from bandpass would scale the ladder by 1/Q
+      this.bpScale = 1;
       return;
     }
     const q = 0.5 * Math.pow(40, this.resonance);

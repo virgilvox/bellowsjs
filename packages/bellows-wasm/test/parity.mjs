@@ -137,6 +137,22 @@ const EFFECTS = {
   robot: { params: { mix: 0.7 }, change: ['mix', 0.4], gate: 3e-7 },
   whisper: { params: { mix: 0.8, seed: 5 }, change: ['seed', 9], gate: 6.5e-7 },
   denoise: { params: { amount: 2, mix: 0.9 }, change: ['amount', 3], gate: 1.6e-6 },
+  /* the cutoff change glides in the log domain, coefficients every 16 samples */
+  filter: { params: { cutoff: 600, resonance: 0.5 }, change: ['cutoff', 3000], gate: 6e-6 },
+  'filter/bp24': { engine: 'filter', params: { type: 2, slope: 1, cutoff: 900, resonance: 0.6 }, change: ['resonance', 0.2], gate: 1e-5 },
+  'filter/ladder': { engine: 'filter', params: { type: 9, cutoff: 800, resonance: 0.7, drive: 1.5 }, change: ['cutoff', 2000], gate: 6e-6 },
+  'filter/drive': {
+    engine: 'filter',
+    params: { type: 9, cutoff: 800, resonance: 0.6, drive: 2 },
+    change: ['drive', 2.5],
+    gate: 3e-4,
+    why: 'drive into the resonant ladder\'s tanh stages amplifies rounding, as in the string row: 2e-6 at drive 1.5',
+  },
+  /* a type change resets the filters */
+  'filter/shelf': { engine: 'filter', params: { type: 7, cutoff: 400, gain: 9 }, change: ['type', 8], gate: 4e-6 },
+  /* bandpass to ladder: the bandpass scale must not follow */
+  'filter/switch': { engine: 'filter', params: { type: 2, resonance: 0.9, cutoff: 700 }, change: ['type', 9], gate: 1e-5 },
+  'filter/bell': { engine: 'filter', params: { type: 6, cutoff: 1500, gain: -12, resonance: 0.4, mix: 0.5 }, change: ['mix', 0.8], gate: 4e-7 },
 };
 
 function notes() {

@@ -166,7 +166,7 @@ tp.shape = bellows::LfoShape::kTriangle;
 trem.Init(sr, tp);
 \`\`\`
 
-\`Tremolo\` and \`AutoPan\` take an optional \`Rng*\`, needed only by the sample-and-hold shape. The phaser and the frequency shifter from the same browser file are not ported.
+\`Tremolo\` and \`AutoPan\` take an optional \`Rng*\`, needed only by the sample-and-hold shape. The phaser and the frequency shifter from the same browser file are ported too: see Filter, Phaser, FreqShift, Transient below.
 
 ## Eq6 and Eq3
 
@@ -263,7 +263,7 @@ comp.Init(sr, cp);
 lim.Init(sr);                 // -0.3 dBFS ceiling
 \`\`\`
 
-The transient shaper from the same browser file is not ported.
+The transient shaper from the same browser file is ported as \`Transient\`: see Filter, Phaser, FreqShift, Transient below.
 
 ## Saturator
 
@@ -297,6 +297,49 @@ p.tone = 0.3f;
 p.mix = 0.5f;
 sat.Init(sr, p);
 \`\`\`
+
+## Filter, Phaser, FreqShift, Transient
+
+Four effects ported after the rest, for the WebAssembly build of the library, and checked from there against the TypeScript at 44.1, 48 and 96 kHz with a param changed while they play. Each is a plain class with a \`Params\` struct and no storage of its own.
+
+| class | header | what it is |
+| --- | --- | --- |
+| \`Filter\` | \`bellows/fx/filter.h\` | the engines' filters as an insert: nine state-variable modes at 12 or 24 dB per octave, or the ladder |
+| \`Phaser\` | \`bellows/fx/modfx.h\` | 4 to 8 allpass pairs swept by an LFO, with feedback and a stereo spread |
+| \`FreqShift\` | \`bellows/fx/freqshift.h\` | a Hilbert-pair frequency shifter, inharmonic where a pitch shifter is not |
+| \`Transient\` | \`bellows/fx/dynamics.h\` | attack and sustain shaping from a fast and a slow envelope follower |
+
+The filter's fields:
+
+| field | default | range | what it does |
+| --- | --- | --- | --- |
+| \`type\` | 0 | 0 to 9 | 0 lowpass, 1 highpass, 2 bandpass, 3 notch, 4 peak, 5 allpass, 6 bell, 7 low shelf, 8 high shelf, 9 ladder lowpass |
+| \`cutoff\` | 1000 | 20 to 20000 Hz | glides to a new value with an 8 ms time constant |
+| \`resonance\` | 0.1 | 0 to 1 | Q from 0.5 to 20, or the ladder's resonance as is |
+| \`gain\` | 0.0 | -24 to 24 dB | bell and shelves |
+| \`slope\` | 0 | 0 or 1 | 1 runs two filters in series for 24 dB per octave |
+| \`drive\` | 1.0 | 1 to 10 | ladder only: gain into its saturating stages |
+| \`mix\` | 1.0 | 0 to 1 | dry to wet |
+
+\`\`\`cpp
+#include "bellows/fx/filter.h"
+
+static bellows::Filter filt;
+static bellows::Filter::Params fp;
+
+fp.type = 9.0f;        // the ladder
+fp.cutoff = 800.0f;
+fp.resonance = 0.6f;
+filt.Init(sr, fp);
+
+// from the control loop: the cutoff glides there instead of stepping
+fp.cutoff = 2400.0f;
+filt.SetParams(fp);
+\`\`\`
+
+A field that is not a finite number is ignored and the filter keeps the value it had, as the browser's does, and a change of \`type\` clears the filter state so the switch does not ring. The bandpass is scaled to peak at 0 dB, so raising its resonance narrows it without making it louder.
+
+The tape delay, multitap, the FDN reverb and the six spectral effects were ported at the same time and take their memory from the caller instead: \`TapeDelayExt\` and \`MultitapExt\` in \`bellows/fx/delay.h\`, \`FdnExt\` in \`bellows/fx/reverb.h\`, and \`PitchShiftExt\`, \`FreezeExt\`, \`BlurExt\`, \`RobotExt\`, \`WhisperExt\` and \`DenoiseExt\` in \`bellows/fx/spectral.h\`. Each header has the helper that says how many floats to hand it (\`TapeDelaySamples\`, \`MultitapSamples\`, \`fdn_detail::TotalSamples\`, and \`Samples()\` on each spectral class), so the storage can sit wherever the board has room, external SDRAM included. \`Init\` holds to the capacity it is given whatever rate it is handed, and the ones that return \`bool\` refuse storage that is too small or a rate they cannot use. The memory-safety harness runs each of them on storage sized for 48 kHz at every rate from 24 to 192 kHz, under the address and undefined-behaviour sanitizers.
 
 ## The RAM story: it is the delay line
 

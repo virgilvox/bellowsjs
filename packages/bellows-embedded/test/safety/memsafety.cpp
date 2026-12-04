@@ -44,7 +44,11 @@
  * DelayLineExt, Pluck, Tube, Waveguide, StereoDelay, Chorus, Flanger, Compressor,
  * Limiter (plain and oversampled), Gate, Plate, Saturator (4x and fused 1x),
  * Eq6 and Eq3, then Sampler and Granular, which read caller-owned audio
- * at computed positions. Plate, Saturator and Eq were added because the
+ * at computed positions, then the units ported for bellows-wasm (see
+ * RunWasmPorts): TapeDelayExt, MultitapExt, FdnExt and the six spectral
+ * effects on caller storage, Phaser (its stage count indexes an array),
+ * FreqShift, Transient, Filter (its type picks a mode), Clap, Tom and
+ * NoiseSynth. Plate, Saturator and Eq were added because the
  * list used to stop at Gate while claiming to cover the buffer owners, and
  * Plate is the closest analogue to the Pluck fault: its store_ is carved from
  * TotalSamples(kSampleRate) while every index inside comes from the runtime
@@ -66,6 +70,7 @@
  */
 #include <atomic>
 #include <chrono>
+#include <initializer_list>
 #include <math.h>
 #include <stdio.h>
 #include <thread>
@@ -83,10 +88,15 @@
 #include "bellows/engines/waveguide.h"
 #include "bellows/fx/delay.h"
 #include "bellows/fx/dynamics.h"
+#include "bellows/engines/noisesynth.h"
 #include "bellows/fx/eq.h"
+#include "bellows/fx/filter.h"
+#include "bellows/fx/freqshift.h"
 #include "bellows/fx/modfx.h"
 #include "bellows/fx/plate.h"
+#include "bellows/fx/reverb.h"
 #include "bellows/fx/saturator.h"
+#include "bellows/fx/spectral.h"
 #include "bellows/io/midi_parse.h"
 #include "bellows/kernel.h"
 #include "bellows/platform/teensy.h"
@@ -942,6 +952,229 @@ void DriveFx(FX* fx, const char* name, float rate, const P& lo, const P& hi) {
   printf("  ok %-14s rate=%-8.0f\n", name, rate);
 }
 
+/*
+ * The units ported for bellows-wasm, which take their storage from the
+ * caller, the way the module hands it to them. Each storage owner runs
+ * twice per rate: on storage sized for the design rate, which is the
+ * mismatch that made Pluck write past its array (Init must hold to the cap
+ * it is given, or refuse), and on storage sized for the rate it runs at, so
+ * the full carve is exercised at 192 kHz too. A refusal is a pass here; a
+ * write past the cap is what ASan reports.
+ *
+ * The sizing rate is computed before anything sees it: the *Samples helpers
+ * take an integer rate, and a NaN cast to one is undefined, which is a fault
+ * in the harness and not in the unit.
+ */
+uint32_t SizingRate(float rate) {
+  return (rate > 0.0f && rate < 1.0e6f) ? static_cast<uint32_t>(rate + 0.5f) : 48000u;
+}
+
+template <typename FX>
+void DriveSpectral(float rate, const char* name, const typename FX::Params& lo,
+                   const typename FX::Params& hi) {
+  float* store = static_cast<float*>(calloc(FX::Samples(), sizeof(float)));
+  auto* fx = new FX();
+  if (fx->Init(rate, store, FX::Samples(), lo)) {
+    DriveFx(fx, name, rate, lo, hi);
+  } else {
+    printf("  ok %-14s rate=%-8.0f refused\n", name, rate);
+  }
+  /* one float short: Init must refuse rather than carve past the end */
+  auto* shortfx = new FX();
+  Check(!shortfx->Init(rate, store, FX::Samples() - 1, lo), "spectral Init refuses short storage", 0.0f, 0.0f);
+  delete shortfx;
+  delete fx;
+  free(store);
+}
+
+void RunWasmPorts(float rate) {
+  bellows::Rng rng;
+  rng.Init("memsafety::wasm");
+  for (int sized = 0; sized < 2; ++sized) {
+    const uint32_t sr_i = sized ? SizingRate(rate) : 48000u;
+    const char* tag = sized ? "rate" : "48000";
+    {
+      using T = bellows::TapeDelayExt;
+      const float max_sec = 0.5f;
+      const uint32_t cap = bellows::TapeDelaySamples(sr_i, max_sec);
+      float* l = static_cast<float*>(calloc(cap, sizeof(float)));
+      float* r = static_cast<float*>(calloc(cap, sizeof(float)));
+      T::Params lo, hi;
+      lo.time = 0.0f; lo.feedback = 0.0f; lo.wow = 0.0f; lo.flutter = 0.0f;
+      lo.saturation = 0.0f; lo.tone = 0.0f; lo.hiss = 0.0f; lo.mix = 0.0f;
+      /* past the max_sec the storage was carved for, and the loop at its top */
+      hi.time = 10.0f; hi.feedback = 1.1f; hi.wow = 1.0f; hi.flutter = 1.0f;
+      hi.saturation = 1.0f; hi.tone = 1.0e6f; hi.hiss = 1.0f; hi.mix = 1.0f;
+      auto* fx = new T();
+      fx->Init(rate, l, r, cap, lo, max_sec);
+      printf("  sized %s:\n", tag);
+      DriveFx(fx, "TapeDelayExt", rate, lo, hi);
+      delete fx;
+      free(l);
+      free(r);
+    }
+    {
+      using M = bellows::MultitapExt;
+      const float max_sec = 0.4f;
+      const uint32_t cap = bellows::MultitapSamples(sr_i, max_sec);
+      float* l = static_cast<float*>(calloc(cap, sizeof(float)));
+      float* r = static_cast<float*>(calloc(cap, sizeof(float)));
+      M::Params lo, hi;
+      for (int k = 0; k < M::kTaps; ++k) {
+        lo.time[k] = 0.0f;
+        lo.level[k] = 0.0f;
+        hi.time[k] = 10.0f;
+        hi.level[k] = 1.0f;
+      }
+      lo.diffusion = 0.0f; lo.mix = 0.0f;
+      hi.diffusion = 1.0f; hi.mix = 1.0f;
+      auto* fx = new M();
+      if (fx->Init(rate, l, r, cap, lo, max_sec)) {
+        DriveFx(fx, "MultitapExt", rate, lo, hi);
+      } else {
+        printf("  ok %-14s rate=%-8.0f refused\n", "MultitapExt", rate);
+      }
+      delete fx;
+      free(l);
+      free(r);
+    }
+    {
+      using F = bellows::FdnExt;
+      constexpr uint32_t kPct = 300, kPredelayMs = 250;
+      const uint32_t n = bellows::fdn_detail::TotalSamples(sr_i, kPct, kPredelayMs);
+      float* store = static_cast<float*>(calloc(n, sizeof(float)));
+      F::Params lo, hi;
+      lo.size = 0.0f; lo.decay = 0.0f; lo.damp = 0.0f; lo.chorus = 0.0f; lo.predelay = 0.0f; lo.mix = 0.0f;
+      /* size and predelay past the carve: each length must stop at its line */
+      hi.size = 100.0f; hi.decay = 100.0f; hi.damp = 1.0e6f; hi.chorus = 1.0f; hi.predelay = 10.0f; hi.mix = 1.0f;
+      auto* fx = new F();
+      if (fx->Init(rate, store, n, kPct, kPredelayMs, lo, 8.0f)) {
+        DriveFx(fx, "FdnExt", rate, lo, hi);
+      } else {
+        printf("  ok %-14s rate=%-8.0f refused\n", "FdnExt", rate);
+      }
+      delete fx;
+      free(store);
+    }
+  }
+  {
+    bellows::PitchShiftExt::Params lo, hi;
+    lo.semitones = -100.0f; lo.mix = 0.0f;
+    hi.semitones = 100.0f; hi.mix = 1.0f;
+    DriveSpectral<bellows::PitchShiftExt>(rate, "PitchShiftExt", lo, hi);
+  }
+  {
+    bellows::FreezeExt::Params lo, hi;
+    lo.freeze = 0.0f; lo.mix = 0.0f;
+    hi.freeze = 1.0f; hi.mix = 1.0f;
+    DriveSpectral<bellows::FreezeExt>(rate, "FreezeExt", lo, hi);
+  }
+  {
+    bellows::BlurExt::Params lo, hi;
+    lo.amount = -1.0f; lo.mix = 0.0f; lo.seed = NAN;
+    hi.amount = 10.0f; hi.mix = 1.0f; hi.seed = 1.0e30f;
+    DriveSpectral<bellows::BlurExt>(rate, "BlurExt", lo, hi);
+  }
+  {
+    bellows::RobotExt::Params lo, hi;
+    lo.mix = 0.0f;
+    hi.mix = 1.0f;
+    DriveSpectral<bellows::RobotExt>(rate, "RobotExt", lo, hi);
+  }
+  {
+    bellows::WhisperExt::Params lo, hi;
+    lo.mix = 0.0f; lo.seed = -1.0e30f;
+    hi.mix = 1.0f; hi.seed = INFINITY;
+    DriveSpectral<bellows::WhisperExt>(rate, "WhisperExt", lo, hi);
+  }
+  {
+    bellows::DenoiseExt::Params lo, hi;
+    lo.amount = 0.0f; lo.mix = 0.0f;
+    hi.amount = 100.0f; hi.mix = 1.0f;
+    DriveSpectral<bellows::DenoiseExt>(rate, "DenoiseExt", lo, hi);
+  }
+  {
+    using P = bellows::Phaser;
+    P::Params lo, hi;
+    /* stages chooses how many of the allpass array run: past both ends */
+    lo.rate = 0.0f; lo.freqlo = 0.0f; lo.freqhi = 0.0f; lo.feedback = -1.0f; lo.stages = -3.0f; lo.spread = 0.0f; lo.mix = 0.0f;
+    hi.rate = 100.0f; hi.freqlo = 1.0e6f; hi.freqhi = 1.0e6f; hi.feedback = 1.0f; hi.stages = 1000.0f; hi.spread = 1.0f; hi.mix = 1.0f;
+    auto* fx = new P();
+    fx->Init(rate, lo);
+    DriveFx(fx, "Phaser", rate, lo, hi);
+    P::Params nan_stages = hi;
+    nan_stages.stages = NAN;
+    DriveFx(fx, "Phaser NaN", rate, nan_stages, hi);
+    delete fx;
+  }
+  {
+    using Q = bellows::FreqShift;
+    Q::Params lo, hi;
+    lo.shift = -1.0e6f; lo.mix = 0.0f;
+    hi.shift = 1.0e6f; hi.mix = 1.0f;
+    auto* fx = new Q();
+    fx->Init(rate, lo);
+    DriveFx(fx, "FreqShift", rate, lo, hi);
+    delete fx;
+  }
+  {
+    using X = bellows::Transient;
+    X::Params lo, hi;
+    lo.attack = -10.0f; lo.sustain = -10.0f;
+    hi.attack = 10.0f; hi.sustain = 10.0f;
+    auto* fx = new X();
+    fx->Init(rate, lo);
+    DriveFx(fx, "Transient", rate, lo, hi);
+    delete fx;
+  }
+  {
+    using F = bellows::Filter;
+    F::Params lo, hi;
+    lo.type = -5.0f; lo.cutoff = 0.0f; lo.resonance = -1.0f; lo.gain = -100.0f; lo.slope = 0.0f; lo.drive = 0.0f; lo.mix = 0.0f;
+    hi.cutoff = 1.0e6f; hi.resonance = 5.0f; hi.gain = 100.0f; hi.slope = 1.0f; hi.drive = 100.0f; hi.mix = 1.0f;
+    auto* fx = new F();
+    fx->Init(rate, lo);
+    /* every mode, and a type past the last one */
+    for (int t = 0; t <= 10; ++t) {
+      hi.type = static_cast<float>(t == 10 ? 50 : t);
+      DriveFx(fx, "Filter", rate, lo, hi);
+    }
+    /* a struct of NaNs is ignored field by field: the filter keeps playing */
+    F::Params nan;
+    nan.type = NAN; nan.cutoff = NAN; nan.resonance = NAN; nan.gain = NAN; nan.slope = NAN; nan.drive = NAN; nan.mix = NAN;
+    DriveFx(fx, "Filter NaN", rate, nan, hi);
+    delete fx;
+  }
+  {
+    bellows::Clap::Params p;
+    p.decay = 10.0f; p.spread = 1.0f; p.tone = 1.0e6f;
+    auto* v = new bellows::Clap();
+    v->Init(rate, &rng, p);
+    DriveVoice(v, "Clap", rate);
+    delete v;
+  }
+  {
+    bellows::Tom::Params p;
+    p.decay = 10.0f; p.sweep = 1.0f; p.noise = 1.0f;
+    auto* v = new bellows::Tom();
+    v->Init(rate, &rng, p);
+    DriveVoice(v, "Tom", rate);
+    delete v;
+  }
+  {
+    bellows::NoiseSynth::Params p;
+    p.color = static_cast<bellows::NoiseColor>(4);
+    p.filter_mode = static_cast<bellows::NoiseFilterMode>(2);
+    p.cutoff = 1.0e6f; p.resonance = 1.0f; p.env_amount = 10.0f; p.key_track = 1.0f;
+    p.attack = 0.0f; p.decay = 0.0f; p.sustain = 1.0f; p.release = 0.0f;
+    p.f_attack = 0.0f; p.f_decay = 0.0f; p.f_sustain = 1.0f; p.f_release = 0.0f; p.pan = 1.0f;
+    auto* v = new bellows::NoiseSynth();
+    v->Init(rate, &rng, p);
+    DriveVoice(v, "NoiseSynth", rate);
+    delete v;
+  }
+}
+
 void RunRate(float rate) {
   printf("rate %.0f (design 48000)\n", rate);
   bellows::Rng rng;
@@ -1375,7 +1608,10 @@ int main() {
   printf("delay line clamps\n");
   CheckRateAndClampPrimitives();
   CheckDelayClamps();
-  for (int i = 0; i < kNumRates; ++i) RunRate(kRates[i]);
+  for (int i = 0; i < kNumRates; ++i) {
+    RunRate(kRates[i]);
+    RunWasmPorts(kRates[i]);
+  }
   if (g_failures != 0) {
     printf("\nmemsafety: %d invariant failure(s)\n", g_failures);
     return 1;

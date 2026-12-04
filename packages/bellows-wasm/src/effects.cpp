@@ -7,6 +7,7 @@
 #include "bellows/fx/delay.h"
 #include "bellows/fx/dynamics.h"
 #include "bellows/fx/eq.h"
+#include "bellows/fx/filter.h"
 #include "bellows/fx/freqshift.h"
 #include "bellows/fx/modfx.h"
 #include "bellows/fx/plate.h"
@@ -254,6 +255,11 @@ Fx* NewFx(int unit, float sr, const float* vals, float aux) {
       return NewSeeded<WhisperExt, ParamsWhisper, 1>(sr, vals);
     case kUnitDenoise:
       return NewSpectral<DenoiseExt, ParamsDenoise>(sr, vals);
+    case kUnitFilter: {
+      auto* w = MakeFx<Filter, ParamsFilter>(vals);
+      w->f.Init(sr, w->p);
+      return w;
+    }
     default:
       return nullptr;
   }

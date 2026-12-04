@@ -280,10 +280,10 @@ plays, in a voice nobody chose.
 
 Every engine and effect the TypeScript registers now has a C++ counterpart here. The rows above
 are the original set; the later ports (clap, tom, the noise synth, the sampler and granular, the
-tape delay, multitap, the FDN reverb, transient, phaser, frequency shifter and the six spectral
-effects) are checked from `packages/bellows-wasm`, which plays each one through the real kernel
-against the TypeScript at 44.1, 48 and 96 kHz with a live param change, compiled to WebAssembly
-from these headers. The sampler and granular read audio from memory the caller owns, as a board
+tape delay, multitap, the FDN reverb, transient, phaser, frequency shifter, the filter and the
+six spectral effects) are checked from `packages/bellows-wasm`, which plays each one through the
+real kernel against the TypeScript at 44.1, 48 and 96 kHz with a live param change, compiled to
+WebAssembly from these headers. The sampler and granular read audio from memory the caller owns, as a board
 would hand them a flash array.
 
 The theory row covers pitch rather than audio, because a wrong tuning table is silent and no
@@ -303,7 +303,7 @@ src/bellows/
            hilbert fft stft
   engines/ drums pluck va fm additive wavetable waveguide tube modal westcoast formant
            harmonic noisesynth sampler granular
-  fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral
+  fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral filter
   theory/  notes scales chords tuning
   seq/     euclid arp automata lsystem tempomap
   io/      midi_parse.h
