@@ -42,7 +42,9 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 /* Chrome with the DevTools protocol on a pipe-free port: poll #out until the page has written it. */
-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + join(PKG, 'build', 'chrome-profile'), '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+/* CI runners restrict the user namespaces Chrome's sandbox needs; the page loads only this server */
+const sandbox = process.env.CI ? ['--no-sandbox'] : [];
+const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', ...sandbox, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + join(PKG, 'build', 'chrome-profile'), '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((resolve, reject) => {
   let s = '';
   chrome.stderr.on('data', (d) => {
@@ -111,6 +113,13 @@ for (const r of res.kernelRows) {
   if (!ok) bad++;
   process.stdout.write(`  ${r.name.padEnd(12)} rel ${r.rel.toExponential(1).padStart(8)}   ${same ? 'same samples as Node' : `DIFFERENT from Node (${r.wasmHash} against ${node})`}${ok ? '' : '  FAIL'}\n`);
 }
-const total = res.rows.length + res.kernelRows.length;
+process.stdout.write('\ndirect inputs and outputs through the processor, the module kernel against KernelEngine\n\n');
+for (const r of res.ioRows) {
+  /* silence on both sides would compare equal: each pass carries a routed channel or the inputs */
+  const ok = r.same && r.rms > 1e-3;
+  if (!ok) bad++;
+  process.stdout.write(`  ${r.name.padEnd(12)} rms ${r.rms.toExponential(1).padStart(8)}   ${r.same ? 'same samples' : 'DIFFERENT ' + r.rel.toExponential(1)}${ok ? '' : '  FAIL'}\n`);
+}
+const total = res.rows.length + res.kernelRows.length + res.ioRows.length;
 process.stdout.write(`\n${bad ? 'FAILED' : 'ok'}: ${total - bad} of ${total} rows\n`);
 if (bad) process.exit(1);

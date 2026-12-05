@@ -64,6 +64,29 @@ export const KERNEL_ROWS = [
   ],
 ];
 
+/* Direct inputs and outputs through the real processor (Bellows.boot({ outputs, inputs })): a tier 3
+ * engine, foreign to both kernels, so the two renders must be the same samples. Input 1 is a stereo
+ * pair of oscillators and input 2 a mono one; each output is rendered in its own pass. */
+export const IO_SCORE = [
+  { type: 'defOp', kind: 'engine', code: TIER3 },
+  { type: 'createChannel', id: 0, engineId: 'tier3-sine', params: {}, seed: 'io0' },
+  { type: 'channelOutput', id: 0, output: 1 },
+  { type: 'createChannel', id: 1, engineId: 'tier3-sine', params: {}, seed: 'io1' },
+  { type: 'createInputChannel', id: 10, input: 1 },
+  { type: 'channelGain', id: 10, gain: 0.5 },
+  { type: 'channelPan', id: 10, pan: 0.3 },
+  { type: 'channelOutput', id: 10, output: 2 },
+  { type: 'createInputChannel', id: 11, input: 2 },
+  {
+    type: 'events',
+    events: [
+      { time: 0, kind: 0, target: 0, a: 1, b: 220, c: 0.8 },
+      { time: 0.1, kind: 0, target: 1, a: 2, b: 330, c: 0.8 },
+      { time: 0.5, kind: 1, target: 0, a: 1, b: 0, c: 0 },
+    ],
+  },
+];
+
 export function rel(a, b) {
   let d = 0, s = 0;
   for (const ch of ['left', 'right']) for (let i = 0; i < a[ch].length; i++) { d += (a[ch][i] - b[ch][i]) ** 2; s += a[ch][i] ** 2; }

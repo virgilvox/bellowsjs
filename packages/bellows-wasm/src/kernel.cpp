@@ -25,6 +25,11 @@
  * Maps in the TypeScript (channels, buses, a channel's sends) keep insertion order, and setting
  * an existing key keeps its place; the ordered lists here do the same, because the order things
  * are mixed in is the order their rounding lands in.
+ *
+ * Direct outputs (KernelIO in the TypeScript) are buffers here that the JavaScript side copies
+ * out to the host's arrays after each block; a channel routed to one adds into it instead of the
+ * master, with the same rounding. A direct input is a foreign channel whose JavaScript source
+ * reads the host's input, so this file needs nothing for it.
  */
 #include <math.h>
 #include <stdint.h>
@@ -193,6 +198,8 @@ struct Channel {
   Vec<Send> sends;
   float* sl = nullptr;
   float* sr = nullptr;
+  /* 0 the master mix, k direct output k (channelOutput) */
+  int output = 0;
 };
 
 struct Bus {
@@ -378,6 +385,17 @@ struct Kernel {
   float* mix_r = nullptr;
   float* out_l = nullptr;
   float* out_r = nullptr;
+  /*
+   * The host's direct outputs: io_n of them, numbered 1 to io_n, each a left and a right buffer
+   * of n floats (output k's left at io_bufs + (2k - 2) n, its right n further on) and a channel
+   * count the JavaScript side writes before every block. A count of 0 means the host's output
+   * has no channels, and what is routed there plays in the master, as in the TypeScript; 1 is
+   * mono, both sides adding into the one buffer; 2 is stereo. io_n is 0 when the host has none.
+   */
+  int io_n = 0;
+  int io_cap = 0;
+  int32_t* io_counts = nullptr; /* io_cap + 1 entries, [0] unused */
+  float* io_bufs = nullptr;
   bool processed = false;
   RampSlot ramps[kRampSlots];
   int active_ramps = 0;
@@ -572,9 +590,21 @@ struct Kernel {
       Bus* b = buses[i];
       for (int k = 0; k < N; ++k) b->sl[k] = b->sr[k] = 0.0f;
     }
+    for (int o = 1; o <= io_n; ++o) {
+      if (io_counts[o] < 1) continue;
+      float* d = io_bufs + 2 * (o - 1) * N;
+      for (int k = 0; k < 2 * N; ++k) d[k] = 0.0f;
+    }
     for (int i = 0; i < channels.n; ++i) {
       Channel* c = channels[i];
       RunChain(c->fx, c->sl, c->sr, N);
+      /* a channel routed to a direct output the host provided goes there instead of the master */
+      float* to_l = mix_l;
+      float* to_r = mix_r;
+      if (c->output > 0 && c->output <= io_n && io_counts[c->output] >= 1) {
+        to_l = io_bufs + 2 * (c->output - 1) * N;
+        to_r = io_counts[c->output] >= 2 ? to_l + N : to_l;
+      }
       for (int k = 0; k < N; ++k) {
         const double g = c->gain.Next();
         const double p = c->pan.Next();
@@ -585,8 +615,8 @@ struct Kernel {
         const double r = static_cast<double>(c->sr[k]) * gr;
         c->sl[k] = static_cast<float>(l);
         c->sr[k] = static_cast<float>(r);
-        mix_l[k] = static_cast<float>(static_cast<double>(mix_l[k]) + l);
-        mix_r[k] = static_cast<float>(static_cast<double>(mix_r[k]) + r);
+        to_l[k] = static_cast<float>(static_cast<double>(to_l[k]) + l);
+        to_r[k] = static_cast<float>(static_cast<double>(to_r[k]) + r);
       }
       for (int s = 0; s < c->sends.n; ++s) {
         Send& send = c->sends[s];
@@ -693,10 +723,46 @@ BW_EXPORT(bw_k_free) void bw_k_free(Kernel* k) {
   free(k->mix_r);
   free(k->out_l);
   free(k->out_r);
+  free(k->io_counts);
+  free(k->io_bufs);
   delete k;
 }
 
 BW_EXPORT(bw_k_out) float* bw_k_out(Kernel* k, int right) { return right ? k->out_r : k->out_l; }
+
+/*
+ * The number of direct outputs the host has from the next block on, 0 for none. Storage grows to
+ * the largest n asked for and is never shrunk. Returns 0, leaving the previous number, when the
+ * storage cannot grow; the counts and buffers then stay where bw_k_direct_counts and
+ * bw_k_direct_bufs said they were. They move only when this returns 1 for an n past any before.
+ */
+BW_EXPORT(bw_k_direct) int bw_k_direct(Kernel* k, int n) {
+  if (n < 0) n = 0;
+  if (n > k->io_cap) {
+    int32_t* counts = static_cast<int32_t*>(calloc(n + 1, sizeof(int32_t)));
+    float* bufs = static_cast<float*>(calloc(static_cast<size_t>(2) * k->n * n, sizeof(float)));
+    if (!counts || !bufs) {
+      free(counts);
+      free(bufs);
+      return 0;
+    }
+    free(k->io_counts);
+    free(k->io_bufs);
+    k->io_counts = counts;
+    k->io_bufs = bufs;
+    k->io_cap = n;
+  }
+  k->io_n = n;
+  return 1;
+}
+BW_EXPORT(bw_k_direct_counts) int32_t* bw_k_direct_counts(Kernel* k) { return k->io_counts; }
+BW_EXPORT(bw_k_direct_bufs) float* bw_k_direct_bufs(Kernel* k) { return k->io_bufs; }
+
+/* channelOutput: 0 the master, k direct output k. A k past the host's outputs plays in the master. */
+BW_EXPORT(bw_k_channel_output) void bw_k_channel_output(Kernel* k, int id, int output) {
+  bwasm::Channel* c = k->FindChannel(id);
+  if (c) c->output = output > 0 ? output : 0;
+}
 BW_EXPORT(bw_k_meter) double* bw_k_meter(Kernel* k) { return k->meter; }
 BW_EXPORT(bw_k_set_frame) void bw_k_set_frame(Kernel* k, double f) { k->frame = f; }
 BW_EXPORT(bw_k_frame) double bw_k_frame(Kernel* k) { return k->frame; }

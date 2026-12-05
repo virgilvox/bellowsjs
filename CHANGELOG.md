@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.3
+
+A plugin kernel can route direct inputs and outputs, and the filter effect's ladder plays at its
+own level after a switch from bandpass. Nothing else changes.
+
+### Added
+
+- **`BellowsPlugin.directIO`.** A kernel plugin that routes direct inputs and outputs as
+  KernelEngine does says so with `directIO: true`, and an instance booted with it keeps
+  `Bellows.boot({ outputs, inputs })`: `b.outputs`, `b.inputs`, `route()`, `outputNode()` and
+  `inputChannel()` work as they do without a plugin kernel. bellows-wasm 0.3 declares it, so its
+  WebAssembly kernel routes them. A kernel plugin without the field has none, as in 0.5.2.
+
+### Fixed
+
+- **`filter`: the ladder after a bandpass.** Switching `type` from bandpass (2) to the ladder (9)
+  kept the bandpass's 1/Q output scale on the ladder, so at resonance 0.9 a live switch left it
+  23 dB quiet. A filter created as a ladder, and every other switch, were unaffected.
+
 ## 0.5.2
 
 Bellows can share its sound with the rest of a Web Audio graph, both ways, and gains a filter

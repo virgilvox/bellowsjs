@@ -299,3 +299,43 @@ jobs:
         # computes in double and the C++ in float. This is the thing that
         # catches a port drifting away from the source of truth.
         run: npm run parity:check
+
+  wasm:
+    name: WebAssembly against TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: the toolchain the module is built with
+        # packages/bellows-wasm builds with clang's wasm32 target, which
+        # Ubuntu's LLVM has, and links with rust-lld against Rust's wasm32
+        # compiler-builtins, which carries the libm the module uses. rustup is
+        # on the runner image; the target is not. Nothing ran these tests
+        # before this job: they needed a toolchain only a developer's machine
+        # had, so a change could break the module with every check green.
+        run: |
+          rustup target add wasm32-unknown-unknown
+          echo "BELLOWS_WASM_CLANG=$(command -v clang)" >> "$GITHUB_ENV"
+          clang --version | head -1
+      - name: build the TypeScript bundle the generator reads
+        run: npm run build -w packages/bellows
+      - name: generated unit tables are in sync with the TypeScript
+        # A ParamSpec added or renamed in TypeScript without regenerating
+        # leaves the module setting the wrong field by index.
+        run: npm run gen:check -w packages/bellows-wasm
+      - name: every unit and the kernel against the TypeScript
+        # Builds the module, then four suites: each unit through the kernel at
+        # three rates against its gate, the module's kernel against
+        # KernelEngine bit for bit (direct inputs and outputs included), the
+        # sample banks, and the FFT and STFT.
+        run: npm test -w packages/bellows-wasm
+      - name: the plugin in headless Chrome, through the worklet
+        # The path a page takes: addModule, the processor choosing the kernel,
+        # the processor's own arrays for the direct outputs. Each render must
+        # hash the same as Node's.
+        working-directory: packages/bellows-wasm
+        run: node tools/browser-test.mjs --chrome="$(command -v google-chrome)"

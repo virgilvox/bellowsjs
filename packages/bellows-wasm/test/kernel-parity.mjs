@@ -16,6 +16,10 @@
  * Native rows play the units the module carries, under their TypeScript ids, and are gated
  * like test/parity.mjs: the RMS of the difference over the RMS of the TypeScript render.
  *
+ * The direct inputs and outputs (KernelIO) are an exact row of their own, driven block by block,
+ * since renderOffline passes no io: every direct output array and the master, bit for bit, with
+ * the io's shape changing between blocks.
+ *
  * Then the path: the plugin's worklet script, run in a worklet scope on this thread, must give
  * what register() and renderOffline gave, bit for bit.
  *
@@ -528,6 +532,129 @@ function nativeRows() {
   return rows;
 }
 
+
+/* ---------------- direct inputs and outputs ---------------- */
+
+/* A kernel to drive block by block with KernelIO, which renderOffline never passes: the instance a
+ * one-block render built (KernelEngine, or the module's by name). Both get the same silent block. */
+function kernelFor(sr, kernelName) {
+  let k;
+  renderOffline([], { seconds: 128 / sr, sampleRate: sr, kernelName, onBlock: (e) => (k = e) });
+  return k;
+}
+
+/* The io for block b: how many outputs and of what width, which inputs, and blocks with none. */
+function ioShape(b) {
+  if (b >= 60 && b < 66) return null; // no io: routed channels in the master, inputs silent
+  if (b >= 90 && b < 100) return { outs: [2, 1], ins: [2] }; // fewer outputs than before
+  if (b >= 140) return { outs: [2, 1, 0, 3, 2, 2, 1], ins: [2, 1, 2] }; // more than ever: the module grows
+  return { outs: [2, 1, 0, 3], ins: [2, 1] };
+}
+
+function ioRow() {
+  const va = jsEngine('va');
+  const pluck = jsEngine('pluck');
+  const sat = jsEffect('saturator');
+  const chorus = jsEffect('chorus');
+  const plate = jsEffect('plate');
+  const setup = [
+    { type: 'createBus', id: 0, chain: [{ effectId: plate, params: { mix: 1, decay: 0.5 } }], returnLevel: 0.4 },
+    { type: 'createChannel', id: 0, engineId: pluck, params: { decay: 2 }, seed: 'io0' },
+    { type: 'channelFx', id: 0, chain: [{ effectId: sat, params: { drive: 2 } }] },
+    { type: 'send', channelId: 0, busId: 0, level: 0.5 },
+    { type: 'channelOutput', id: 0, output: 1 },
+    { type: 'createChannel', id: 1, engineId: va, params: { cutoff: 900 }, seed: 'io1' },
+    { type: 'channelOutput', id: 1, output: 2 },
+    { type: 'createChannel', id: 2, engineId: va, params: {}, seed: 'io2' },
+    { type: 'channelOutput', id: 2, output: 3 }, // an output with no channels: the master
+    { type: 'createChannel', id: 3, engineId: pluck, params: {}, seed: 'io3' },
+    { type: 'channelOutput', id: 3, output: 9 }, // past the host's outputs: the master
+    { type: 'createChannel', id: 4, engineId: va, params: { cutoff: 2000 }, seed: 'io4' },
+    { type: 'channelOutput', id: 4, output: 4 }, // three channels: the third is zeros
+    { type: 'createInputChannel', id: 10, input: 1 },
+    { type: 'channelFx', id: 10, chain: [{ effectId: chorus, params: { mix: 0.5 } }] },
+    { type: 'channelGain', id: 10, gain: 0.7 },
+    { type: 'channelPan', id: 10, pan: -0.5 },
+    { type: 'createInputChannel', id: 11, input: 2 }, // a mono input feeds both sides
+    { type: 'send', channelId: 11, busId: 0, level: 0.3 },
+    { type: 'createInputChannel', id: 12, input: 3 }, // not connected until the io grows
+    { type: 'channelOutput', id: 12, output: 5 },
+    { type: 'createInputChannel', id: 13, input: 0 }, // ignored
+    { type: 'channelOutput', id: 13, output: 1 }, // no such channel
+    {
+      type: 'events',
+      events: [
+        N(0.01, 0, 1, 220), N(0.03, 1, 2, 330), N(0.05, 2, 3, 262), N(0.07, 3, 4, 392), N(0.09, 4, 5, 165),
+        N(0.1, 10, 6, 440), PR(0.12, 10, P.cutoff, 300), RMP(0.13, 11, P.decay, 0.1, 0.2), ALL(0.2, 10),
+        O(0.5, 0, 1), O(0.55, 1, 2), N(0.6, 0, 7, 247), N(0.62, 1, 8, 294), O(0.9, 0, 7),
+      ],
+    },
+  ];
+  const timedMsgs = [
+    [0.15, { type: 'channelOutput', id: 10, output: 1 }],
+    [0.25, { type: 'channelGain', id: 0, gain: 0.4 }],
+    [0.3, { type: 'channelOutput', id: 1, output: 0 }],
+    [0.35, { type: 'createChannel', id: 0, engineId: pluck, params: { decay: 1 }, seed: 'io0b' }], // replaced in place: back in the master
+    [0.38, { type: 'channelOutput', id: 2, output: NaN }],
+    [0.4, { type: 'removeChannel', id: 4 }],
+    [0.42, { type: 'createInputChannel', id: 3, input: 1 }], // an engine channel replaced by an input
+    [0.44, { type: 'channelOutput', id: 3, output: 2.7 }],
+    [0.46, { type: 'channelOutput', id: 11, output: Infinity }],
+    [0.48, { type: 'channelOutput', id: 10, output: -3 }],
+    [0.5, { type: 'createChannel', id: 12, engineId: va, params: {}, seed: 'io12' }], // an input replaced by an engine
+    [0.52, { type: 'channelOutput', id: 12, output: 6 }],
+    [0.7, { type: 'panic' }],
+  ];
+  return { setup, timedMsgs, seconds: 1.0 };
+}
+
+/* Every array the host would see, block after block, in one Float32Array. */
+function renderIO(row, sr, kernelName) {
+  const k = kernelFor(sr, kernelName);
+  for (const m of row.setup) k.apply(m);
+  const N = 128;
+  const blocks = Math.ceil((row.seconds * sr) / N);
+  const done = new Set();
+  const outL = new Float32Array(N);
+  const outR = new Float32Array(N);
+  const rec = [];
+  for (let b = 0; b < blocks; b++) {
+    const t = ((b + 1) * N) / sr;
+    row.timedMsgs.forEach(([at, msg], i) => {
+      if (!done.has(i) && t + 1e-9 >= at) {
+        k.apply(msg);
+        done.add(i);
+      }
+    });
+    const shape = ioShape(b);
+    let io;
+    if (shape) {
+      // outputs[0] is the master pair, which the kernel never touches; the rest start as garbage
+      const outputs = [[new Float32Array(N), new Float32Array(N)]];
+      for (const w of shape.outs) outputs.push(Array.from({ length: w }, () => new Float32Array(N).fill(0.123)));
+      const inputs = shape.ins.map((w, j) =>
+        Array.from({ length: w }, (_, c) => {
+          const a = new Float32Array(N);
+          for (let i = 0; i < N; i++) a[i] = 0.3 * Math.sin((2 * Math.PI * (300 + 110 * j + 50 * c) * (b * N + i)) / sr);
+          return a;
+        }),
+      );
+      io = { outputs, inputs };
+    }
+    k.process(outL, outR, io);
+    rec.push(outL.slice(), outR.slice());
+    if (io) for (let o = 1; o < io.outputs.length; o++) for (const ch of io.outputs[o]) rec.push(ch.slice());
+  }
+  const total = rec.reduce((n, a) => n + a.length, 0);
+  const flat = new Float32Array(total);
+  let at = 0;
+  for (const a of rec) {
+    flat.set(a, at);
+    at += a.length;
+  }
+  return flat;
+}
+
 /* ---------------- run ---------------- */
 
 function render(row, sr, kernelName) {
@@ -572,6 +699,18 @@ for (const [name, row] of Object.entries(exactRows())) {
     const c = compare(ts, wk);
     if (!c.same) failed++;
     process.stdout.write(`  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}\n`);
+  }
+}
+
+if (pick('io')) {
+  const row = ioRow();
+  for (const sr of [44100, 48000]) {
+    count++;
+    const a = renderIO(row, sr);
+    const b = renderIO(row, sr, KERNEL_NAME);
+    const c = compare({ left: a, right: a.subarray(0, 0) }, { left: b, right: b.subarray(0, 0) });
+    if (!c.same) failed++;
+    process.stdout.write(`  ${('io @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}   every direct output, block by block\n`);
   }
 }
 

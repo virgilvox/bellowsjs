@@ -185,4 +185,29 @@ describe('the facade', () => {
     const b = await boot();
     await expect(b.use(kernelPlugin)).rejects.toThrow(/brings its own kernel/);
   });
+
+  it('keeps direct inputs and outputs under a kernel that declares it routes them, and only then', async () => {
+    const bootIO = async (plugin: BellowsPlugin) => {
+      const b = await Bellows.boot({
+        seed: 'k',
+        workletUrl: 'fake://worklet',
+        context: new Ctx() as unknown as AudioContext,
+        plugins: [plugin],
+        outputs: 2,
+        inputs: 1,
+      });
+      live.push(b);
+      return b;
+    };
+    const plain = await bootIO(kernelPlugin);
+    expect([plain.outputs, plain.inputs]).toEqual([0, 0]);
+    expect(() => plain.voice('va').route(1)).toThrow(/no direct output 1/);
+    expect(() => plain.inputChannel(1)).toThrow(/no direct input 1/);
+
+    const routing = await bootIO({ ...kernelPlugin, id: 'kernel-io', directIO: true });
+    expect([routing.outputs, routing.inputs]).toEqual([2, 1]);
+    expect(made[1].opts?.processorOptions).toMatchObject({ kernel: 'some-kernel', outputs: 2, inputs: 1 });
+    expect(() => routing.voice('va').route(2)).not.toThrow();
+    expect(() => routing.inputChannel(1)).not.toThrow();
+  });
 });

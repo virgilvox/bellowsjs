@@ -1,4 +1,4 @@
-# bellowsjs 0.5.2 LLM reference
+# bellowsjs 0.5.3 LLM reference
 
 bellowsjs is a browser-native audio engine for synthesis, samples, sequencing,
 analysis, and I/O. One AudioWorklet kernel hosts every voice and effect; musical
@@ -8,7 +8,7 @@ in Node. Every stochastic decision flows from named, seeded PRNG streams.
 License MIT. Site: https://bellows.live  Repo: https://github.com/virgilvox/bellowsjs
 
 This file is generated from the library source and its type declarations.
-Everything in it is exact for version 0.5.2.
+Everything in it is exact for version 0.5.3.
 
 ## Install and import
 
@@ -217,6 +217,8 @@ export declare class Bellows {
     private plugins;
     /** the kernel a boot plugin brought (BellowsPlugin.kernel), or undefined for KernelEngine */
     private kernelName;
+    /** The plugin kernel routes direct inputs and outputs (BellowsPlugin.directIO). */
+    private kernelDirectIO;
     private localDefs;
     private lastMeter;
     private gone;
@@ -331,13 +333,13 @@ export declare class Bellows {
      * C++ port can still land on the same stream by writing the full label path.
      */
     rng(label: string): NamedRng;
-    /** Create an instrument channel running the given engine. */
     /**
-     * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders, since
-     * only KernelEngine routes to them; route() then throws and everything stays in the master.
+     * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders that
+     * does not route them (one whose plugin does not declare directIO); route() then throws and
+     * everything stays in the master.
      */
     get outputs(): number;
-    /** Direct inputs this instance has (boot({ inputs })), 0 when a plugin's kernel renders. */
+    /** Direct inputs this instance has (boot({ inputs })), 0 under a plugin kernel that does not route them. */
     get inputs(): number;
     /**
      * Direct output k (1 based) as a node to connect onward: what the instruments routed to it play.
@@ -352,6 +354,7 @@ export declare class Bellows {
      * offline render it is silent, since nothing feeds the input there.
      */
     inputChannel(k: number): Instrument;
+    /** Create an instrument channel running the given engine. */
     voice(engineId: string, params?: Record<string, number>, opts?: {
         polyphony?: number;
     }): Instrument;

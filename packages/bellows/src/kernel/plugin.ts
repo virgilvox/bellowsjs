@@ -38,6 +38,12 @@ export interface BellowsPlugin {
    * Bellows.boot({ plugins }), the instance renders with that kernel, live and in render().
    */
   kernel?: string;
+  /**
+   * True when that kernel routes direct inputs and outputs (KernelIO) as KernelEngine does. An
+   * instance booted with a kernel that does not declare it has no direct inputs or outputs
+   * (b.outputs and b.inputs are 0), since the kernel would leave every channel in the master.
+   */
+  directIO?: boolean;
 }
 
 const pluginUrls = new Map<string, string>();

@@ -13,9 +13,9 @@ By the end of this page you can render any score in WebAssembly without changing
 
 ## What it is
 
-\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines, the sampler among them, and 24 effects, the spectral ones among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, and is tested against it.
+\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines, the sampler among them, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, and is tested against it.
 
-It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 900 KB, because the plugin is one script that carries the module inline.
+It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 950 KB, because the plugin is one script that carries the module inline.
 
 \`\`\`js
 // npm install bellowsjs bellows-wasm
@@ -36,6 +36,16 @@ With \`{ kernel: true }\` the whole render runs in the module: the event queue a
 Anything the module does not carry still plays: the singing voice from bellows-voice, a def of your own from [Custom DSP](/docs/custom-dsp), another plugin's engine, or a builtin you replaced with \`registerEngine\`. The kernel calls it in JavaScript at the point the TypeScript kernel would, inside the same render, so it sounds exactly as it does there.
 
 The kernel is chosen when the worklet starts, so the plugin goes to \`Bellows.boot\`; \`b.use()\` refuses it once the instance is running. \`b.render()\` renders with the same kernel as live playback. It needs bellowsjs 0.5.1 or later.
+
+Direct outputs and inputs work here too. Boot with \`outputs\` and \`inputs\` beside the plugin, and \`route(k)\`, \`outputNode(k)\` and \`inputChannel(k)\` behave as they do with the TypeScript kernel, the routing done in the module:
+
+\`\`\`js
+const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })], outputs: 1, inputs: 1 });
+b.voice('va').route(1);                   // out of the master, into output 1
+b.inputChannel(1).fx('filter', 'plate');  // any Web Audio source through the module's effects
+\`\`\`
+
+That needs bellowsjs 0.5.3 or later and bellows-wasm 0.3; with an earlier bellowsjs every channel plays in the master.
 
 ## Beside the TypeScript units
 
@@ -65,7 +75,7 @@ A plugin of your own can bring a kernel the same way: \`registerKernel(name, fac
 
 The TypeScript computes in double, because that is what a JavaScript number is, and the C++ computes in float, because that is what a microcontroller wants, so the two are close rather than identical. Each unit is played through the real kernel both ways at 44.1, 48 and 96 kHz, with params off their defaults and one changed while it sounds, and the difference is measured as its RMS over the RMS of the TypeScript render. Most units sit between 1e-7 and 1e-3. The loosest are the ones whose own feedback amplifies rounding (the bowed string, the wavefolder, long modal rings at high rates), up to a few percent.
 
-The kernel itself is exact. On scores whose units all run in JavaScript, so that only the kernel differs, the WebAssembly kernel gives the TypeScript kernel's samples bit for bit, through voice stealing, ramps, gliding gains and sends, buses, channels replaced and removed, and panic. Sample banks, with their round robin shared between channels, match within 2e-5. The same scores rendered in headless Chrome, through the worklet, hash the same as in Node.
+The kernel itself is exact. On scores whose units all run in JavaScript, so that only the kernel differs, the WebAssembly kernel gives the TypeScript kernel's samples bit for bit, through voice stealing, ramps, gliding gains and sends, buses, channels replaced and removed, panic, and every direct output and input. Sample banks, with their round robin shared between channels, match within 2e-5. The same scores rendered in headless Chrome, through the worklet, hash the same as in Node.
 
 ## Speed
 

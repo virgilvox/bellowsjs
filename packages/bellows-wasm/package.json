@@ -1,6 +1,6 @@
 {
   "name": "bellows-wasm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Every bellowsjs engine and effect, and the kernel that plays them, compiled to WebAssembly from the bellows-embedded C++, as a bellowsjs plugin.",
   "license": "MIT",
   "keywords": [

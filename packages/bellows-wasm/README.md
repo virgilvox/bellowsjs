@@ -21,6 +21,17 @@ JavaScript at the point the TypeScript kernel would, so it sounds as it does the
 chosen when the worklet processor is built, so the plugin goes to `Bellows.boot`, not `b.use()`,
 and `b.render()` uses the same kernel. Needs bellowsjs 0.5.1 or later.
 
+Direct outputs and inputs work in the module's kernel as in the TypeScript one: boot with
+`outputs` and `inputs` beside the plugin, and `route(k)`, `outputNode(k)` and `inputChannel(k)`
+do what the bellowsjs README says. That needs bellowsjs 0.5.3 or later, the first to let a plugin
+kernel keep them; with 0.5.1 or 0.5.2 every channel plays in the master.
+
+```js
+const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })], outputs: 1, inputs: 1 });
+b.voice('va').route(1);                  // rendered in WebAssembly, out of output 1
+b.inputChannel(1).fx('filter', 'plate'); // a Web Audio source through the module's effects
+```
+
 **Units beside the TypeScript ones.** `bellowsWasm()` registers each unit as `'wasm-' + id`
 ('wasm-va', 'wasm-plate') next to the TypeScript one, in the TypeScript kernel, to hear the two
 side by side. `bellowsWasm({ replace: true })` registers them under the TypeScript ids instead.
@@ -44,15 +55,15 @@ npm install bellowsjs bellows-wasm
 
 18 engines: va, fm, additive, wavetable, kick, snare, hat, clap, tom, noise, pluck, string, tube,
 modal, westcoast, formant, granular, harmonic, and the sampler, which plays the banks a page
-registers (`sampler:<id>`, and `granular:<id>` for grain banks). 24 effects: delay, tapeDelay,
+registers (`sampler:<id>`, and `granular:<id>` for grain banks). 25 effects: delay, tapeDelay,
 multitap, fdn, plate, compressor, limiter, gate, transient, chorus, flanger, phaser, tremolo,
-autopan, ringmod, freqshift, eq, saturator, pitchshift, freeze, blur, robot, whisper, denoise.
-That is every unit bellowsjs registers. The singing voice lives in bellows-voice and plays in
-JavaScript.
+autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, robot, whisper,
+denoise. That is every unit bellowsjs 0.5.3 registers. The singing voice lives in bellows-voice
+and plays in JavaScript.
 
-The module is 644 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
+The module is 648 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
 plays (bellows-embedded ships 512 to fit a small part's flash). The plugin carries it as base64,
-936 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
+956 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.
 
@@ -60,7 +71,8 @@ with per-size free lists, and libm comes from compiler-builtins at link time.
 
 ```
 src/kernel.cpp       the kernel: packages/bellows/src/kernel/engine.ts carried over line for line
-src/kernel.js        its JavaScript half, a KernelLike: messages to calls, and the foreign units
+src/kernel.js        its JavaScript half, a KernelLike: messages to calls, the foreign units and
+                     the direct inputs and outputs
 src/unit.h           the Voice and Fx interfaces, the adapters over bellows-embedded classes, the
                      param value conversions and the bank interface
 src/voices.cpp       NewVoice: one case per engine
@@ -98,7 +110,7 @@ module yourself, pass `wasmImports()`: the kernel's six callbacks, unused withou
 ```
 npm test -w packages/bellows-wasm     build, then every unit and the kernel against the TypeScript
 cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
-  parity.mjs          every unit through the TypeScript kernel, 45 rows at 44.1, 48 and 96 kHz
+  parity.mjs          every unit through the TypeScript kernel, 53 rows at 44.1, 48 and 96 kHz
   kernel-parity.mjs   the module's kernel against KernelEngine on whole scores
   banks.mjs           sampler and granular voices against the TypeScript, zone features included
   spectral-dsp.mjs    the FFT, windows and STFT against dsp/fft.ts and dsp/stft.ts
@@ -117,13 +129,19 @@ sample the units make is the TypeScript's own and everything the kernel does aro
 compared bit for bit: allocation and stealing, param ramps (retargets, sub-block, zero, infinite
 and absurd durations, cancellation by a set), gains, pans and sends gliding, buses, chains,
 channels replaced in place and removed, panic, a tier 3 def, and a queue long enough to compact.
-All of them are identical, and each of seven deliberate kernel faults made a row differ or fail. The native rows play the module's units on whole scores (the golden piece, every
-engine and effect at once, banks with a shared round robin and a re-registered bank, mixed native
-and foreign), gated like the unit rows. The worklet script must give the calling thread's
-samples bit for bit.
+All of them are identical, and each of seven deliberate kernel faults made a row differ or fail.
+The direct inputs and outputs have an exact row of their own, driven block by block with the io's
+shape changing between blocks (outputs added, dropped and absent, mono, empty and three channel
+outputs, inputs stereo, mono and unconnected), every output array compared; each of seven
+deliberate routing faults made it differ or throw. The native rows play the module's units on whole
+scores (the golden piece, every engine and effect at once, banks with a shared round robin and a
+re-registered bank, mixed native and foreign), gated like the unit rows. The worklet script must
+give the calling thread's samples bit for bit.
 
 `tools/browser-test.mjs` renders through an OfflineAudioContext with the plugin added by
-`addModule`, in both modes, and each render hashes the same as Node's.
+`addModule`, in both modes, and each render hashes the same as Node's. A direct inputs and
+outputs score, oscillators feeding two inputs, renders each output through the real processor
+with both kernels, and they give the same samples.
 
 Through the kernel on one Apple arm64 machine under Node 22, eight voices or one effect at
 48 kHz, the module's kernel ran 1.4 to 2.8 times faster than the TypeScript on the engines and

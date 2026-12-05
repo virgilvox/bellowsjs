@@ -160,7 +160,7 @@ b.ctx.createMediaStreamSource(mic).connect(b.inputNode(1));
 b.inputChannel(1).fx(['filter', { type: 9, cutoff: 800, resonance: 0.6 }], 'plate');
 ```
 
-`route(0)` puts a channel back in the master. An offline render has neither: every channel renders in the master and input channels are silent.
+`route(0)` puts a channel back in the master. An offline render has neither: every channel renders in the master and input channels are silent. A plugin kernel has them when its plugin declares `directIO`, as the WebAssembly kernel in bellows-wasm 0.3 does (bellowsjs 0.5.3 or later); with any other plugin kernel every channel stays in the master.
 
 ## Upgrading to 0.5.0
 

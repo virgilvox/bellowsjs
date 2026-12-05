@@ -170,6 +170,8 @@ export class Bellows {
   private plugins: BellowsPlugin[] = [];
   /** the kernel a boot plugin brought (BellowsPlugin.kernel), or undefined for KernelEngine */
   private kernelName: string | undefined;
+  /** The plugin kernel routes direct inputs and outputs (BellowsPlugin.directIO). */
+  private kernelDirectIO = false;
   private localDefs: Array<{ kind: 'engine' | 'effect'; code: string }> = [];
   private lastMeter: MeterFrame | null = null;
   private gone = false;
@@ -264,6 +266,7 @@ export class Bellows {
     const b = new Bellows(ctx, kernel, opts, ownsContext);
     b.plugins = plugins;
     b.kernelName = kernelName;
+    b.kernelDirectIO = plugins.find((p) => p.kernel)?.directIO === true;
     b.directOutputs = outputs;
     b.directInputs = inputs;
     return b;
@@ -520,18 +523,18 @@ export class Bellows {
   /* instruments                                                   */
   /* ------------------------------------------------------------ */
 
-  /** Create an instrument channel running the given engine. */
   /**
-   * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders, since
-   * only KernelEngine routes to them; route() then throws and everything stays in the master.
+   * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders that
+   * does not route them (one whose plugin does not declare directIO); route() then throws and
+   * everything stays in the master.
    */
   get outputs(): number {
-    return this.kernelName ? 0 : this.directOutputs;
+    return this.kernelName && !this.kernelDirectIO ? 0 : this.directOutputs;
   }
 
-  /** Direct inputs this instance has (boot({ inputs })), 0 when a plugin's kernel renders. */
+  /** Direct inputs this instance has (boot({ inputs })), 0 under a plugin kernel that does not route them. */
   get inputs(): number {
-    return this.kernelName ? 0 : this.directInputs;
+    return this.kernelName && !this.kernelDirectIO ? 0 : this.directInputs;
   }
 
   /**
@@ -573,6 +576,7 @@ export class Bellows {
     return new Instrument(this, id);
   }
 
+  /** Create an instrument channel running the given engine. */
   voice(engineId: string, params: Record<string, number> = {}, opts?: { polyphony?: number }): Instrument {
     const id = this.nextChannel++;
     this.post({

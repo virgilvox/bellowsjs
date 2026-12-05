@@ -127,6 +127,8 @@ function kernelPlugin() {
   return {
     id: 'bellows-wasm:kernel',
     kernel: KERNEL_NAME,
+    /* the module's kernel routes direct inputs and outputs (bellowsjs 0.5.3 reads this) */
+    directIO: true,
     worklet,
     register() {
       if (registered.has('kernel')) return;

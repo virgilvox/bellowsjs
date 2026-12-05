@@ -13,6 +13,10 @@
  * builtin one for an id the module carries runs in the module. Anything else (a def from a
  * plugin, a tier 3 defOp, a builtin someone replaced, a sample bank) runs here, as the
  * TypeScript kernel would run it, and the module calls it back at the same points.
+ *
+ * Direct inputs and outputs (KernelIO, Bellows.boot({ inputs, outputs })) work as in KernelEngine.
+ * An input channel is a foreign channel whose source reads the host's input array for the block;
+ * a channel routed to an output adds into a module buffer that process() copies to the host's.
  */
 
 var KIND_CHANNEL = 0;
@@ -21,6 +25,48 @@ var KIND_MASTER = 2;
 
 function tsClamp(v, lo, hi) {
   return v >= lo ? (v <= hi ? v : hi) : lo;
+}
+
+var NO_CHANNELS = [];
+
+/*
+ * A direct input as a channel's sound: KernelEngine's InputSource, held as a foreign unit so the
+ * module calls it where the TypeScript kernel calls it. `bound` is the host's input for the block
+ * being rendered, empty when nothing is connected; a mono input feeds both sides.
+ */
+class InputSource {
+  constructor(input) {
+    this.input = input;
+    this.bound = NO_CHANNELS;
+    this.activeCount = 0;
+  }
+  noteOn() {}
+  noteOff() {}
+  setParam() {}
+  getParam() {
+    return undefined;
+  }
+  allNotesOff() {}
+  process(l, r, from, to) {
+    const inL = this.bound[0];
+    if (!inL) return;
+    const inR = this.bound[1] ?? inL;
+    for (let i = from; i < to; i++) {
+      l[i] += inL[i];
+      r[i] += inR[i];
+    }
+  }
+}
+
+/* A module buffer into a host's output array: the TypeScript writes only its first blockSize
+ * frames, after filling the whole array with zeros. */
+function copyOut(dst, src) {
+  if (dst.length === src.length) dst.set(src);
+  else if (dst.length < src.length) dst.set(src.subarray(0, dst.length));
+  else {
+    dst.set(src);
+    dst.fill(0, src.length);
+  }
 }
 
 class WasmKernel {
@@ -72,6 +118,13 @@ class WasmKernel {
     this.meterPtr = this.ex.bw_k_meter(this.k);
     this.scratchPtr = 0;
     this.scratchBytes = 0;
+    /* direct outputs: how many the host asked for, how many the module has room for */
+    this.ioWant = 0;
+    this.ioN = 0;
+    this.ioCounts = null;
+    this.ioCountsPtr = 0;
+    this.ioBufs = 0;
+    this.inputCount = 0;
   }
 
   /* ---------------- memory ---------------- */
@@ -182,10 +235,52 @@ class WasmKernel {
     return this.meter()[3];
   }
 
-  process(outL, outR) {
+  process(outL, outR, io) {
+    const outs = io ? io.outputs : undefined;
+    const want = outs && outs.length > 1 ? outs.length - 1 : 0;
+    if (want !== this.ioWant) this.setDirect(want);
+    const n = this.ioN;
+    if (n) {
+      const counts = this.directCounts();
+      for (let o = 1; o <= n; o++) counts[o] = outs[o].length;
+    }
+    if (this.inputCount) {
+      const ins = io ? io.inputs : undefined;
+      for (const c of this.channels.values()) {
+        if (c.source) c.source.bound = (ins && ins[c.source.input - 1]) ?? NO_CHANNELS;
+      }
+    }
     this.ex.bw_k_process(this.k);
     outL.set(this.view(this.outL));
     outR.set(this.view(this.outR));
+    if (want) {
+      const N = this.blockSize;
+      for (let o = 1; o <= want; o++) {
+        const chs = outs[o];
+        for (let j = 0; j < chs.length; j++) {
+          /* an output the module had no room for (out of memory) is silent, its channels in the master */
+          if (j < 2 && o <= n) copyOut(chs[j], this.view(this.ioBufs + 4 * (2 * (o - 1) + j) * N));
+          else chs[j].fill(0);
+        }
+      }
+    }
+  }
+
+  /** The number of direct outputs from this block on; the module keeps its last number if it cannot grow. */
+  setDirect(want) {
+    this.ioWant = want;
+    if (this.ex.bw_k_direct(this.k, want)) this.ioN = want;
+    this.ioCountsPtr = this.ex.bw_k_direct_counts(this.k);
+    this.ioBufs = this.ex.bw_k_direct_bufs(this.k);
+    this.ioCounts = null;
+    this.views.clear();
+  }
+
+  directCounts() {
+    if (!this.ioCounts || this.ioCounts.buffer !== this.ex.memory.buffer) {
+      this.ioCounts = new Int32Array(this.ex.memory.buffer, this.ioCountsPtr, this.ioN + 1);
+    }
+    return this.ioCounts;
   }
 
   apply(msg) {
@@ -193,8 +288,19 @@ class WasmKernel {
     const k = this.k;
     switch (msg.type) {
       case 'createChannel':
-        this.createChannel(msg);
+        this.createChannel(msg, null);
         break;
+      case 'createInputChannel': {
+        const input = Math.floor(msg.input);
+        if (input >= 1) this.createChannel(msg, new InputSource(input));
+        break;
+      }
+      case 'channelOutput': {
+        if (!this.channels.has(msg.id)) break;
+        const out = Math.floor(msg.output);
+        ex.bw_k_channel_output(k, this.idOf(msg.id), out >= 0 ? Math.min(out, 0x7fffffff) : 0);
+        break;
+      }
       case 'removeChannel': {
         const c = this.channels.get(msg.id);
         if (c) this.dropChannel(c);
@@ -393,11 +499,12 @@ class WasmKernel {
     return true;
   }
 
-  createChannel(msg) {
+  /** createChannel, or createInputChannel with its source: a foreign channel whose sound is the input. */
+  createChannel(msg, source) {
     const ex = this.ex;
-    let r = this.resolveEngine(msg.engineId);
+    let r = source ? {} : this.resolveEngine(msg.engineId);
     if (r.native && !WasmKernel.seedFits(msg.seed) && r.def) r = { def: r.def };
-    const params = msg.params ?? {};
+    const params = (source ? null : msg.params) ?? {};
     const rec = [];
     for (const name in params) {
       const v = params[name];
@@ -425,7 +532,7 @@ class WasmKernel {
     const offSeed = offVals + 4 * nvals;
     const base = this.scratch(offSeed + seedBytes + 8);
     if (!r.native) {
-      pool = new this.env.VoicePool(r.def, this.sampleRate, params, this.env.rng(msg.seed), msg.polyphony);
+      pool = source ?? new this.env.VoicePool(r.def, this.sampleRate, params, this.env.rng(msg.seed), msg.polyphony);
       handle = this.hold(pool);
     }
     const mem = ex.memory.buffer;
@@ -448,17 +555,19 @@ class WasmKernel {
     const ok = ex.bw_k_channel(this.k, this.idOf(msg.id), unit, handle, base + offSeed, base + offVals, variant, poly, base + offIds, base, rec.length, r.ref ?? 0);
     if (!ok) {
       this.release(handle);
-      throw new Error(`bellows-wasm: could not create a ${msg.engineId} channel`);
+      throw new Error(`bellows-wasm: could not create a ${source ? 'direct input' : msg.engineId} channel`);
     }
     const old = this.channels.get(msg.id);
     if (old) this.dropChannel(old);
-    this.channels.set(msg.id, { handle, pool, chain: [] });
+    this.channels.set(msg.id, { handle, pool, chain: [], source });
+    if (source) this.inputCount++;
   }
 
   dropChannel(c) {
     this.views.clear();
     this.release(c.handle);
     this.releaseSlots(c.chain);
+    if (c.source) this.inputCount--;
   }
 
   /* ---------------- effects ---------------- */
