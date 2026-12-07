@@ -342,6 +342,9 @@ class Slot
 Transcendental approximations, selected by BELLOWS_FAST_MATH.
 
 functions:
+  float Floor(float x)
+  float Ceil(float x)
+  float RecipPositive(float d)
   float SinPi(float x)
   float Sin(float x)
   float Cos(float x)

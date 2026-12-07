@@ -32,6 +32,12 @@ Nothing else in bellowsjs changes.
   time lands exactly and stays within a few hundredths of a sample of the TypeScript on the way.
   About 450 bytes of flash on a sketch with a delay.
 - **`Filter` (C++): a second `Init` starts over.** It left the Svf modes and state of the first.
+- **ESP32-S3 (and the Cortex-M4) skip two library calls.** `fm::Floor` and `fm::Ceil` floor
+  through an integer conversion where the FPU has no rounding instruction, with exactly floorf's
+  results (gated on 4 million inputs), and replace `floorf` in the fast sine and 2^x, the
+  band-limited oscillator, the wavefolder and the spectral phase wrap. On Xtensa the fast tanh
+  takes its Padé divide as a seed and three Newton steps instead of `__divsf3` (69 cycles there).
+  Cortex-M7 and host builds are unchanged byte for byte. docs/HARDWARE.md has the S3 audit.
 - **WebAssembly kernel: a ramp on a direct input channel** held one of the 32 ramp slots, where
   KernelEngine ignores it, and could drive an engine that later took the channel's id.
 

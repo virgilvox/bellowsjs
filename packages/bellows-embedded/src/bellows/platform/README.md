@@ -304,7 +304,9 @@ not include `bellows/seq/tempomap.h` at all, because that header defaults to
 `double` and calls `log` and `exp` directly rather than through `bellows::fm`
 on purpose, which on this part means soft double.
 
-None of the above applies to an ESP32-S3 or a P4. The guard is
+None of the above applies to an ESP32-S3 or a P4. For the S3, `docs/HARDWARE.md` in the
+repository root measures what its FPU leaves to library calls (divide, square root, floor, every
+libm function), which units call them inside their render loops, and the flags to build with. The guard is
 `ARDUINO_ARCH_ESP32` rather than a C3-only define, so the same header works
 unchanged on a variant that has an FPU, and on those the float engines are
 reachable. What is specific to the C3 is the absence, and that is a property

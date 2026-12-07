@@ -238,9 +238,13 @@ jobs:
         # still compiles, still runs fast, and still makes sound, so the only
         # way to know it is right is to measure it. An early Log2 here was out
         # by 213 cents and nothing caught it.
+        # The second build forces the paths an ESP32 takes by default (the
+        # inline floor, also the Cortex-M4's, and the divide-free reciprocal),
+        # so the host runs them too.
         run: |
           mkdir -p test/parity/build
           npm run --silent fastmath
+          npm run --silent fastmath:xtensa
       - name: value parity for the modules that make no sound
         working-directory: packages/bellows-embedded
         # Scales, chords, euclid, arp, CA, tempo map and MIDI parsing. A wrong
@@ -283,6 +287,7 @@ jobs:
         run: |
           npm run memsafety
           npm run memsafety:fastmath
+          npm run memsafety:xtensa
       - name: BELLOWS_SAMPLE_RATE sizes every compile-time buffer
         working-directory: packages/bellows-embedded
         # config.h says the flag sizes "delay lines, pluck loops". Those two

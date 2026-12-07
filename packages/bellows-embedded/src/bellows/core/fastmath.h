@@ -35,7 +35,80 @@
 namespace bellows {
 namespace fm {
 
+/* floorf, inline where the FPU has no rounding instruction. On Xtensa (the
+ * ESP32 and the S3) and on the Cortex-M4, GCC calls newlib's floorf, a
+ * 63-instruction routine on the S3, so the floor inside Sin and Exp2 cost
+ * more than their polynomials. The Cortex-M7 and the hosts inline floorf to
+ * one instruction, so they keep it. Same result as floorf for every input
+ * (test/parity/fastmath_test.cpp checks it bit for bit), except that -0
+ * floors to +0, which nothing here can tell apart: past 2^23 every float is
+ * already an integer, and NaN and the infinities fall through unchanged.
+ * It is exact, so it serves both math modes. Set BELLOWS_INLINE_FLOOR to 0
+ * or 1 to override the choice. */
+#ifndef BELLOWS_INLINE_FLOOR
+#if (defined(__xtensa__) && defined(__XCHAL_HAVE_FP) && __XCHAL_HAVE_FP) || \
+    (defined(__ARM_ARCH_7EM__) && defined(__ARM_FP) && __ARM_FP == 4)
+#define BELLOWS_INLINE_FLOOR 1
+#else
+#define BELLOWS_INLINE_FLOOR 0
+#endif
+#endif
+
+inline float Floor(float x) {
+#if BELLOWS_INLINE_FLOOR
+  if (!(x > -8388608.0f && x < 8388608.0f)) return x;
+  const float t = static_cast<float>(static_cast<int32_t>(x));
+  return t > x ? t - 1.0f : t;
+#else
+  return floorf(x);
+#endif
+}
+
+/* ceilf by the same route, ceil(x) = -floor(-x), exact; ceilf itself where
+ * the floor stays floorf, since there it is one instruction too. */
+inline float Ceil(float x) {
+#if BELLOWS_INLINE_FLOOR
+  return -Floor(-x);
+#else
+  return ceilf(x);
+#endif
+}
+
 #if BELLOWS_FAST_MATH
+
+/* 1 / d for a positive normal d, without a divide where the divide is a
+ * library call. On Xtensa a float divide is __divsf3, 29 dependent FPU
+ * instructions that Espressif measures at 69 cycles on the S3; this is a
+ * seed from the float's bits (within 12 percent) and three Newton steps,
+ * r = r (2 - d r), each squaring the relative error: 1.4e-2, 2e-4, 4e-8,
+ * then float rounding (fastmath_test.cpp gates it at 3e-7). Every other
+ * target has a divide instruction and keeps it. Set BELLOWS_FAST_RECIP to 0
+ * or 1 to override. */
+#ifndef BELLOWS_FAST_RECIP
+#if defined(__xtensa__) && defined(__XCHAL_HAVE_FP) && __XCHAL_HAVE_FP
+#define BELLOWS_FAST_RECIP 1
+#else
+#define BELLOWS_FAST_RECIP 0
+#endif
+#endif
+
+inline float RecipPositive(float d) {
+#if BELLOWS_FAST_RECIP
+  union {
+    float f;
+    uint32_t i;
+  } u;
+  u.f = d;
+  u.i = 0x7EF311C7u - u.i;
+  float r = u.f;
+  r = r * (2.0f - d * r);
+  r = r * (2.0f - d * r);
+  r = r * (2.0f - d * r);
+  return r;
+#else
+  return 1.0f / d;
+#endif
+}
 
 /* Sine. Wrap to [-pi, pi), fold the outer quadrants into [-pi/2, pi/2]
  * (exact for sine, since sin(pi - x) = sin(x)), then a degree 9 odd
@@ -49,7 +122,7 @@ namespace fm {
 inline float SinPi(float x) {
   const float inv2pi = 0.15915494309189535f;
   float k = x * inv2pi;
-  k -= floorf(k + 0.5f);
+  k -= Floor(k + 0.5f);
   x = k * kTwoPi; /* now in [-pi, pi) */
   const float half_pi = 1.57079632679490f;
   if (x > half_pi) x = kPi - x;
@@ -75,7 +148,11 @@ inline float Tanh(float x) {
   const float x2 = x * x;
   const float num = x * (135135.0f + x2 * (17325.0f + x2 * (378.0f + x2)));
   const float den = 135135.0f + x2 * (62370.0f + x2 * (3150.0f + x2 * 28.0f));
+#if BELLOWS_FAST_RECIP
+  const float y = num * RecipPositive(den); /* den is 135135 to 4.1e6 */
+#else
   const float y = num / den;
+#endif
   return y < -1.0f ? -1.0f : (y > 1.0f ? 1.0f : y);
 }
 
@@ -96,7 +173,7 @@ inline float Exp2(float x) {
   if (isnan(x)) return x;
   if (x < -126.0f) return 0.0f;
   if (x > 126.0f) return 3.4e38f;
-  float xi = floorf(x);
+  float xi = Floor(x);
   float f = x - xi;
   float p =
       1.0f +

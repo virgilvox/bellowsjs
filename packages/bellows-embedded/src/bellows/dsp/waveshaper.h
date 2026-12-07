@@ -31,7 +31,7 @@ inline float HardClip(float x) { return x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x
  * [-1, 1] back into range, repeatedly. Identity while |x * gain| <= 1. */
 inline float Foldback(float x, float gain) {
   float t = x * gain + 1.0f;
-  t = t - 4.0f * floorf(t * 0.25f); /* positive modulo 4 */
+  t = t - 4.0f * fm::Floor(t * 0.25f); /* positive modulo 4 */
   return t < 2.0f ? t - 1.0f : 3.0f - t;
 }
 

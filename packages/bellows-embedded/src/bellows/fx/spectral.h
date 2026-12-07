@@ -60,7 +60,7 @@ using SpectralPhase = BELLOWS_SPECTRAL_PHASE;
 namespace spectral_detail {
 
 /* Wrap to (-pi, pi]: x - 2 pi round(x / 2 pi), round as Math.round. */
-inline float Princarg(float x) { return x - kTwoPi * floorf(x / kTwoPi + 0.5f); }
+inline float Princarg(float x) { return x - kTwoPi * fm::Floor(x / kTwoPi + 0.5f); }
 
 /* 2 pi in the phase type, built from integers: the library is compiled
  * with -fsingle-precision-constant, which would turn a double literal
@@ -70,7 +70,7 @@ inline constexpr SpectralPhase kTwoPiPhase =
     static_cast<SpectralPhase>(7074237752028440LL) / static_cast<SpectralPhase>(1125899906842624LL);
 
 inline double PhaseFloor(double x) { return floor(x); }
-inline float PhaseFloor(float x) { return floorf(x); }
+inline float PhaseFloor(float x) { return fm::Floor(x); }
 /* 2^x, as Math.pow(2, x). */
 inline double PhaseExp2(double x) { return pow(2.0, x); }
 inline float PhaseExp2(float x) { return fm::Pow(2.0f, x); }

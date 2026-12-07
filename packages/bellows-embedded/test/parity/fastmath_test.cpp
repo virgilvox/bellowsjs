@@ -19,6 +19,8 @@
  */
 #include <math.h>
 #include <stdio.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "bellows/core/fastmath.h"
 
@@ -69,6 +71,45 @@ int main() {
   return 0;
 #else
   printf("fastmath accuracy against libm, BELLOWS_FAST_MATH=1\n\n");
+
+  /* Floor and Ceil must equal floorf and ceilf, whichever path this build takes,
+   * except that -0 may come back +0. The inline path is the default only on
+   * Xtensa and the Cortex-M4, so CI also builds this file with
+   * -DBELLOWS_INLINE_FLOOR=1 to run that path on the host. */
+  {
+    int bad = 0;
+    float worst_x = 0.0f;
+    uint32_t s = 0x9e3779b9u;
+    const float edges[] = {0.0f, -0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 0.99999994f, -0.99999994f, 8388607.5f,
+                           -8388607.5f, 8388608.0f, -8388608.0f, 1e30f, -1e30f, INFINITY, -INFINITY, NAN};
+    for (int i = 0; i < 4000000; ++i) {
+      float x;
+      if (i < static_cast<int>(sizeof(edges) / sizeof(edges[0]))) {
+        x = edges[i];
+      } else {
+        s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+        uint32_t bits = s;
+        memcpy(&x, &bits, sizeof(x));
+      }
+      const float a = bellows::fm::Floor(x), b = floorf(x);
+      const float c = bellows::fm::Ceil(x), d = ceilf(x);
+      const bool same = ((isnan(a) && isnan(b)) || a == b) && ((isnan(c) && isnan(d)) || c == d);
+      if (!same) {
+        bad++;
+        worst_x = x;
+      }
+    }
+    printf("Floor, Ceil  inline path %d: %d of 4000000 inputs differ from floorf or ceilf", BELLOWS_INLINE_FLOOR, bad);
+    if (bad) printf(", last at %g", static_cast<double>(worst_x));
+    printf("  %s\n", bad ? "FAIL" : "pass");
+    if (bad) failures++;
+  }
+
+  /* RecipPositive: the divide-free reciprocal Tanh uses, over the range it
+   * is handed (135135 to 4.1e6) and well past it. Relative error. */
+  Gate("Recip", Sweep([](float x) { return bellows::fm::RecipPositive(x); }, [](double x) { return 1.0 / x; },
+                      1.0e-6, 5.0e6, 400000),
+       3.0e-7, Measure::kRel, "Tanh's denominator; a divide where the build keeps one");
 
   /* Sin and Cos: oscillators drive the full circle, and the DSP wraps
    * phase before calling, but range reduction should hold well past that. */

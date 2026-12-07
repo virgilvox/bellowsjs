@@ -107,7 +107,7 @@ class BlepOsc {
  private:
   static inline float BlepResidual(float d) {
     float pos = (d + kBlepKernelHalf) * kBlepTableRes;
-    int i = static_cast<int>(floorf(pos));
+    int i = static_cast<int>(fm::Floor(pos));
     if (i < 0 || i >= kBlepTableLen - 1) return 0.0f;
     float f = pos - static_cast<float>(i);
     float v = kBlepStep[i] + (kBlepStep[i + 1] - kBlepStep[i]) * f;
@@ -116,7 +116,7 @@ class BlepOsc {
 
   static inline float BlampResidual(float d) {
     float pos = (d + kBlepKernelHalf) * kBlepTableRes;
-    int i = static_cast<int>(floorf(pos));
+    int i = static_cast<int>(fm::Floor(pos));
     if (i < 0 || i >= kBlepTableLen - 1) return 0.0f;
     float f = pos - static_cast<float>(i);
     return kBlepRamp[i] + (kBlepRamp[i + 1] - kBlepRamp[i]) * f;
@@ -125,8 +125,8 @@ class BlepOsc {
   inline float SumBlep(float x, float height) const {
     float dt = dt_;
     float w = kBlepKernelHalf * dt;
-    int lo = static_cast<int>(ceilf(x - w));
-    int hi = static_cast<int>(floorf(x + w));
+    int lo = static_cast<int>(fm::Ceil(x - w));
+    int hi = static_cast<int>(fm::Floor(x + w));
     float y = 0.0f;
     for (int m = lo; m <= hi; ++m) y += height * BlepResidual((x - static_cast<float>(m)) * inv_dt_);
     return y;
@@ -135,8 +135,8 @@ class BlepOsc {
   inline float SumBlamp(float x, float mu) const {
     float dt = dt_;
     float w = kBlepKernelHalf * dt;
-    int lo = static_cast<int>(ceilf(x - w));
-    int hi = static_cast<int>(floorf(x + w));
+    int lo = static_cast<int>(fm::Ceil(x - w));
+    int hi = static_cast<int>(fm::Floor(x + w));
     float y = 0.0f;
     for (int m = lo; m <= hi; ++m) y += mu * BlampResidual((x - static_cast<float>(m)) * inv_dt_);
     return y;

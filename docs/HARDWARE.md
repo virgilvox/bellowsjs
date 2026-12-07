@@ -678,6 +678,86 @@ TypeScript, which is a strong position and is not the same as having heard it. O
 `01_OneKick` has been linked to an image; the other four are compile-verified through the
 adapter.
 
+## The ESP32-S3, measured without a board
+
+Two Xtensa LX7 cores at 240 MHz with a single precision FPU, 512 KB of SRAM, and on the SuperMini
+boards 4 MB of flash and 2 MB of PSRAM. Nothing here has been flashed. Every figure comes from the
+esp-14.2.0 toolchain the Arduino ESP32 core 3.3.10 installs, by compiling and disassembling, or is
+sourced as marked.
+
+What the FPU does not do decides the cost:
+
+| operation | on the S3 |
+| --- | --- |
+| float add, multiply, multiply-add | about one a cycle when scheduled; ESP-DSP's float biquad is 17.1 cycles a sample (sourced, ESP-DSP benchmarks) |
+| float divide | no instruction: a call to `__divsf3`, 29 dependent FPU instructions; Espressif measures 69 cycles (sourced, developer.espressif.com, "Floating-Point Units on Espressif SoCs") |
+| square root | a call to `sqrtf`, then `__ieee754_sqrtf`, 31 dependent FPU instructions behind an errno check |
+| `floorf`, `ceilf` | a call into a 63-instruction newlib routine (the Cortex-M7 inlines one `vrintm`) |
+| `cosf` and the rest of libm | about 121 cycles (sourced, Espressif as above) |
+| `double` anything | emulated; Espressif measures `cos` at 1619 cycles |
+
+`-ffast-math` does not change any of those calls. The PIE SIMD unit is integer only, eight 16-bit
+lanes, which is why ESP-DSP's 16-bit FFT is 6.3 times its float FFT; nothing in this library is
+16-bit yet.
+
+**What each unit calls inside its render loop.** `packages/bellows-wasm/src/voices.cpp` and
+`effects.cpp` put every unit behind one interface, so they compile for the S3 as they stand. The
+call graph from each unit's render then gives every library call that sits inside a loop. A call
+inside a loop runs per sample or per coefficient update inside the block, and this method cannot
+tell those apart; a board with `cpu_hal_get_cycle_count()` can. Of 43 render paths:
+
+| build | no library call in a loop | a transcendental | emulated double | a divide | a square root |
+| --- | --- | --- | --- | --- | --- |
+| default | 4 | 34 | 1 (the pitch shifter) | 26 | 11 |
+| `-DBELLOWS_FAST_MATH=1 -DBELLOWS_SPECTRAL_PHASE=float` | 15 | 0 | 0 | 28 | 11 |
+
+So on an S3, build with `BELLOWS_FAST_MATH=1`, `BELLOWS_SPECTRAL_PHASE=float` and
+`BELLOWS_TEMPO_SCALAR=float`, at `-O2` (ESP-IDF's speed guide recommends it over size). Put the
+render in IRAM, run it on core 1, and leave core 0 to Wi-Fi and Bluetooth (sourced, ESP-IDF speed
+guide). Keep I2S DMA buffers in internal RAM. A delay line over about 32 KB in PSRAM runs at PSRAM
+speed once it outgrows the cache (sourced, ESP-IDF external RAM guide). The 512 KB of SRAM holds
+`s5_all`'s 223 KB, so the PSRAM is for long delays and sample banks. `platform/esp32c3.h` is the
+I2S adapter for the S3 too.
+
+**Two of the S3's costs are gone as of 2026-12-07.**
+- **`fm::Floor` and `fm::Ceil`.** They do the floor through an integer conversion where the FPU
+  has no rounding instruction (Xtensa, and the Cortex-M4, which also calls `floorf`), and stay
+  `floorf` and `ceilf` everywhere else. They give exactly floorf's and ceilf's results:
+  `fastmath_test.cpp` checks 4 million inputs, edges, infinities and NaN, on both paths. They
+  replace the floor inside `fm::Sin` and `fm::Exp2`, the band-limited oscillator's edge lookups,
+  `Foldback` (12 a sample in the west coast engine) and the spectral phase wrap. On the S3 each
+  call trades a windowed call into the 63-instruction routine for about seven instructions inline.
+  On the Cortex-M4 the oscillator sketches got 56 to 212 bytes smaller and the saturator's 52
+  larger. The M7 builds are byte-identical, and so is
+  every number in this document.
+- **`fm::RecipPositive`.** It takes the fast tanh's Padé divide off the S3: a seed from the
+  float's bits and three Newton steps, gated at 3e-7 relative. With it, `fm::Tanh` builds to 94
+  straight-line instructions with no call, against 83 plus `__divsf3`. The ladder filter evaluates
+  tanh nine times a sample, so this removes nine 69-cycle divides from every ladder sample. It is on
+  only for Xtensa, since every other target has a divide instruction. CI forces both Xtensa paths
+  on the host (`npm run fastmath:xtensa`, `npm run memsafety:xtensa`).
+
+**What is left on the S3 is divides.** In a fast-math build the heaviest render paths still
+divide inside their loops at 12 to 18 sites: VA, the string, the filter, harmonic, the noise synth,
+west coast. Most of those are coefficient updates inside the block rather than per-sample work.
+Counting them per sample needs a board. Where one turns out to be per sample, the cure is the one
+above: hold the reciprocal at the block, or carry it with a Newton step.
+
+**Can it be made smaller without losing quality?** Flash, no further at today's parity:
+- What is left is the BLEP table compression in "Measured and deliberately not taken": the same
+  -86.6 dB of alias rejection in 514 bytes against 8196.
+- It fails parity only because the TypeScript would keep the full table. If the TypeScript took
+  the compressed table too, parity would hold. That moves the browser's samples by about 7e-4 on
+  the formant row at the same alias rejection, which is a decision about the sound, not a
+  measurement.
+
+RAM is still the item first on the list above, `int16` delay storage, and it is still unbuilt.
+On an S3 RAM binds less than on a Daisy, because the SuperMini's 512 KB of SRAM and 2 MB of PSRAM
+hold every delay this library makes short of the 4 second stereo maximum (2.0 MB).
+
+The singing voice is a separate package. Its study for this part, with an operation census of the
+whole engine priced at these costs, is `docs/ESP32-S3.md` in bellows-voice.
+
 ## Board tiers
 
 **Tier 1, the full set with room to spare.** Daisy Seed3 or Seed2 DFM (480 MHz Cortex-M7, 64 MB
