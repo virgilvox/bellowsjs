@@ -1129,10 +1129,10 @@ the same as anyone being able to use it.
     `arduino-cli` prints on failure too, and called two broken examples fine. The 0.1.1 run on
     2026-08-20 also diffed the zip against the mirror clone that had been compiled by hand,
     `diff -rq` reporting only `.git` and `.gitignore`.
-- Library test suite: 100 files, 1465 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
+- Library test suite: 100 files, 1466 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
 - `tsc --noEmit` clean. Build: `npm run build -w packages/bellows` runs worklet generation, vite (ESM + standalone IIFE), declaration emit, and writes `dist/worklet.js`.
 - The Vue workbench builds clean (`vite build`) and type-checks clean (`npm run typecheck -w apps/workbench`, which CI runs as its own step; deliberately not inside the build script, because `.do/app.yaml` deploys the site by running that script and the site's deploy should not hang on a type check). Verified live in Chrome: bench plays and evolves seeded pieces, engine hot-swap works mid-phrase, 8-bar WAV export rendered in about 1.4 s while playing, code mode runs its examples. Its 60 examples are checked against the built library by `npm run check:examples -w apps/workbench`, in CI.
-- Embedded: 52 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 34 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.
+- Embedded: 61 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 35 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.
 - Parity against the TypeScript passes on 42 rows with the PRNG bit exact and the effect input bit exact, plus 428 exactly-compared value rows for the parts that make no sound.
 - The embedded package went through a size pass whose findings are in `docs/HARDWARE.md` under "Making it smaller". Delay buffers are sized exactly rather than rounded to a power of two, which took 25 percent off RAM library-wide with bit-identical output; the oscillator gained per-shape entry points so the linker can drop the residual table a program never reads; and every transcendental now routes through `fm::`, which is what the docs had claimed for months and was not true, so `BELLOWS_FAST_MATH` went from saving nothing on any sketch with an oscillator to saving 23 to 75 percent. Read that section before optimising anything: it also records what was measured and deliberately NOT taken, and why attributing firmware bytes to a header-only library by symbol name does not work.
 
@@ -1914,7 +1914,7 @@ recorded anywhere else, so here it is. Flash on Cortex-M7, measured against the 
 
 | sketch | before | now | delta | why |
 | --- | --- | --- | --- | --- |
-| `s5_all` | 35104 | 35096 | +64 | NaN guards in the delay line, plate, dynamics and fastmath |
+| `s5_all` | 35104 | 35544 | +440 | NaN guards in the delay line, plate, dynamics and fastmath; the delay smoother that lands (2026-12-06) |
 | `s3_pluck` | 6552 | 6728 | +176 | the `MinFreq` clamp and the excitation bound |
 | `s9e_westcoast` | 16784 | 17656 | +872 | the 4x fold oversampler |
 
@@ -1938,8 +1938,8 @@ that follows is worth having in front of you before optimising anything:
 
 | | flash | SRAM |
 | --- | --- | --- |
-| `s5_all`, buffers in internal SRAM | 35096 B | 223324 B, 43 % of a Daisy Seed |
-| `s5_all`, buffers placed externally | 35096 B | about 31 KB, 6 % of a Daisy Seed |
+| `s5_all`, buffers in internal SRAM | 35544 B | 223324 B, 43 % of a Daisy Seed |
+| `s5_all`, buffers placed externally | 35544 B | about 31 KB, 6 % of a Daisy Seed |
 
 A Daisy Seed has 64 MB of SDRAM and a Teensy 4.1 takes soldered PSRAM to 16 MB, so on either
 board the whole ported engine set costs about 31 KB of the scarce memory once the buffers move.

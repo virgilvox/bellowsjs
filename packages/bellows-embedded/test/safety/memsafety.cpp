@@ -1591,6 +1591,95 @@ void RunRate(float rate) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Smoother lands; Filter's slope and a second Init start clean          */
+/* ------------------------------------------------------------------ */
+
+/* A float smoother held as its value stopped short of its target for good
+ * (56 samples on a 1 s to 0.5 s tape delay glide at 96 kHz) and sat in
+ * denormals after a glide to 0. Each glide here must land exactly, and stay
+ * near the double glide on the way: within 0.02 sample plus 4e-6 of the
+ * distance, which float rounding of a 96000 sample distance at 192 kHz
+ * reaches by half (the value form was 56 samples off). A glide to 0 runs 60
+ * time constants, long enough to pass under 1e-20 and be cleared to 0. */
+void CheckSmootherLands() {
+  struct Glide { float tau, from, to; };
+  const Glide glides[] = {{0.15f, 0.12f, 0.08f}, {0.3f, 1.0f, 0.5f}, {0.3f, 0.5f, 1.0f},
+                          {0.1f, 0.03f, 0.3f},  {0.05f, 0.02f, 0.0f}};
+  const float rates[] = {24000.0f, 44100.0f, 48000.0f, 96000.0f, 192000.0f};
+  for (float sr : rates) {
+    for (const Glide& g : glides) {
+      bellows::Smoother s;
+      s.Init(sr, g.tau);
+      s.Snap(g.from * sr);
+      s.SetTarget(g.to * sr);
+      const double c = 1.0 - exp(-1.0 / (static_cast<double>(g.tau) * sr));
+      double ref = static_cast<double>(g.from) * sr;
+      const double tgt = static_cast<double>(g.to) * sr;
+      double worst = 0.0;
+      float v = 0.0f;
+      const long n = static_cast<long>((g.to == 0.0f ? 60.0f : 25.0f) * g.tau * sr);
+      for (long i = 0; i < n; ++i) {
+        ref += c * (tgt - ref);
+        v = s.Process();
+        worst = fmax(worst, fabs(v - ref));
+      }
+      Check(v == static_cast<float>(tgt), "Smoother lands on its target", v, static_cast<float>(tgt));
+      const double gate = 0.02 + 4e-6 * fabs(tgt - static_cast<double>(g.from) * sr);
+      Check(worst < gate, "Smoother tracks the double glide", static_cast<float>(worst), static_cast<float>(gate));
+    }
+  }
+  bellows::Smoother s;
+  s.Init(48000.0f, 0.05f);
+  s.Snap(100.0f);
+  s.SetTarget(NAN);
+  Check(s.Process() == 100.0f, "Smoother ignores a NaN target", s.Value(), 100.0f);
+}
+
+void CheckFilterRestarts() {
+  float l[kBlock], r[kBlock];
+  /* 24 dB switched off and on again must not replay the second stage's old state */
+  bellows::Filter f;
+  bellows::Filter::Params p;
+  p.cutoff = 200.0f;
+  p.resonance = 0.8f;
+  p.slope = 1.0f;
+  f.Init(48000.0f, p);
+  for (int b = 0; b < 75; ++b) {
+    for (int i = 0; i < kBlock; ++i) l[i] = r[i] = 0.8f * sinf(6.2831853f * 180.0f * (b * kBlock + i) / 48000.0f);
+    f.Process(l, r, 0, kBlock);
+  }
+  p.slope = 0.0f;
+  f.SetParams(p);
+  for (int b = 0; b < 375; ++b) {
+    for (int i = 0; i < kBlock; ++i) l[i] = r[i] = 0.0f;
+    f.Process(l, r, 0, kBlock);
+  }
+  p.slope = 1.0f;
+  f.SetParams(p);
+  float peak = 0.0f;
+  for (int b = 0; b < 40; ++b) {
+    for (int i = 0; i < kBlock; ++i) l[i] = r[i] = 0.0f;
+    f.Process(l, r, 0, kBlock);
+    for (int i = 0; i < kBlock; ++i) peak = fmaxf(peak, fabsf(l[i]));
+  }
+  Check(peak < 1e-3f, "Filter: 24 dB back on starts clean", peak, 1e-3f);
+
+  /* a second Init is a fresh filter: lowpass passes DC, and no old state rings */
+  bellows::Filter g;
+  bellows::Filter::Params hp;
+  hp.type = 1.0f;
+  g.Init(48000.0f, hp);
+  for (int i = 0; i < kBlock; ++i) l[i] = r[i] = 0.5f;
+  g.Process(l, r, 0, kBlock);
+  g.Init(48000.0f);
+  for (int b = 0; b < 200; ++b) {
+    for (int i = 0; i < kBlock; ++i) l[i] = r[i] = 1.0f;
+    g.Process(l, r, 0, kBlock);
+  }
+  Check(fabsf(l[kBlock - 1] - 1.0f) < 1e-3f, "Filter: a second Init is lowpass again", l[kBlock - 1], 1.0f);
+}
+
 }  // namespace
 
 int main() {
@@ -1604,6 +1693,8 @@ int main() {
   CheckMidiBend();
   CheckBringUpStages();
   CheckBringUpUnderRenderThread();
+  CheckSmootherLands();
+  CheckFilterRestarts();
 
   printf("delay line clamps\n");
   CheckRateAndClampPrimitives();

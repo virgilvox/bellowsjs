@@ -534,6 +534,8 @@ class WasmKernel {
     if (!r.native) {
       pool = source ?? new this.env.VoicePool(r.def, this.sampleRate, params, this.env.rng(msg.seed), msg.polyphony);
       handle = this.hold(pool);
+      /* -2 marks a direct input for the module: it records no params, so a ramp on it never holds a slot */
+      if (source) unit = -2;
     }
     const mem = ex.memory.buffer;
     const recVals = new Float64Array(mem, base, rec.length);

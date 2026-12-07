@@ -46,14 +46,14 @@ the comparison.
 | `Pluck<20>` (20 Hz lowest note) | 6728 B | 29988 B |
 | `Va` | 28640 B | 1376 B |
 | `Eq3` | 7072 B | 1392 B |
-| `StereoDelay<100>` | 1768 B | 39584 B |
-| `StereoDelay<500>` | 1760 B | 193184 B |
+| `StereoDelay<100>` | 1928 B | 39584 B |
+| `StereoDelay<500>` | 1920 B | 193184 B |
 | `theory/` (scales, chords, tunings, notes) | 2624 B | 116 B |
 | `seq/` (euclid, arp, CA, lsystem, tempomap) | 5296 B | 900 B |
 | `Fm` | 5384 B | 1536 B |
-| `Plate` | 5824 B | 156736 B |
+| `Plate` | 5984 B | 156736 B |
 | `kernel` | 6208 B | 2492 B |
-| everything, constructed and driven | 35096 B | 223324 B |
+| everything, constructed and driven | 35544 B | 223324 B |
 
 Run `./tools/size-report.sh` to reproduce it, or `./tools/check-header.sh bellows/engines/va.h`
 for one module.
@@ -174,7 +174,7 @@ the row says.
 Needs C++17, which every current core for these parts provides. No exceptions, no RTTI, no STL
 containers, no heap.
 
-On a Daisy Seed the whole ported engine set is about 34 KB, which fits in the STM32H750's 128 KB
+On a Daisy Seed the whole ported engine set is about 35 KB, which fits in the STM32H750's 128 KB
 of internal flash with room to spare, so it needs no bootloader at all.
 
 ## Build flags

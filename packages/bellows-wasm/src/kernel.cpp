@@ -343,9 +343,14 @@ void PoolAllOff(Channel* c) {
   }
 }
 
+/* unit kInputUnit: a direct input channel. Its source has no params, so nothing is recorded and a
+ * ramp on it takes the immediate path, as InputSource.getParam() returning undefined does in
+ * KernelEngine. Recorded, a ramp held one of the 32 slots there that the TypeScript never takes. */
+constexpr int kInputUnit = -2;
+
 void PoolSetParam(Channel* c, int name, double value) {
   if (!Finite(value)) return;
-  RecSet(c, name, value);
+  if (c->unit != kInputUnit) RecSet(c, name, value);
   if (c->foreign >= 0) {
     host_ch_param(c->foreign, name, value);
     return;

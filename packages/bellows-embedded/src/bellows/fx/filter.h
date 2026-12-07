@@ -21,7 +21,7 @@
  * 0, as Svf.next and LadderFilter.next take it in the TypeScript, and
  * still reaches the dry path.
  *
- * Six filters, no buffers: 4 Svf and 2 LadderFilter, about 140 bytes. */
+ * Six filters, no buffers: 4 Svf and 2 LadderFilter, 320 bytes on a 64 bit host. */
 #pragma once
 #include <math.h>
 
@@ -54,8 +54,13 @@ class Filter {
 
   void Init(float sample_rate, const Params& p) {
     const float sr = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    for (Svf& f : svf_) f.Init(sr);
+    /* a second Init starts over: lowpass modes and clear state, whatever the first left */
+    for (Svf& f : svf_) {
+      f.Init(sr);
+      f.SetMode(SvfMode::kLp);
+    }
     for (LadderFilter& f : ladder_) f.Init(sr);
+    Reset();
     glide_ = 1.0f - fm::Exp(-static_cast<float>(kStep) / (kGlideSeconds * sr));
     type_ = 0;
     slope_ = 0;
@@ -88,7 +93,15 @@ class Filter {
     }
     if (isfinite(p.resonance)) resonance_ = Clamp(p.resonance, 0.0f, 1.0f);
     if (isfinite(p.gain)) gain_ = Clamp(p.gain, -24.0f, 24.0f);
-    if (isfinite(p.slope)) slope_ = p.slope >= 0.5f ? 1 : 0;
+    if (isfinite(p.slope)) {
+      const int s = p.slope >= 0.5f ? 1 : 0;
+      /* the second stage sat idle at 12 dB with its old state; clear it so 24 dB starts clean */
+      if (s == 1 && slope_ == 0) {
+        svf_[2].Reset();
+        svf_[3].Reset();
+      }
+      slope_ = s;
+    }
     if (isfinite(p.drive)) drive_ = Clamp(p.drive, 1.0f, 10.0f);
     if (isfinite(p.mix)) mix_ = Clamp(p.mix, 0.0f, 1.0f);
     Update();

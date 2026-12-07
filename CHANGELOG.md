@@ -2,8 +2,9 @@
 
 ## 0.5.3
 
-A plugin kernel can route direct inputs and outputs, and the filter effect's ladder plays at its
-own level after a switch from bandpass. Nothing else changes.
+A plugin kernel can route direct inputs and outputs, and two fixes to the filter effect: the
+ladder plays at its own level after a switch from bandpass, and 24 dB starts clean after 12.
+Nothing else in bellowsjs changes.
 
 ### Added
 
@@ -15,9 +16,24 @@ own level after a switch from bandpass. Nothing else changes.
 
 ### Fixed
 
+- **`filter`: 24 dB after 12.** Turning `slope` back on ran the second stage from the state it
+  held when it was switched off, so a filter that had rung at 24 dB, played at 12 and returned
+  to 24 burst on silence (a peak of 14.7 in the test). The second stage now starts clean.
 - **`filter`: the ladder after a bandpass.** Switching `type` from bandpass (2) to the ladder (9)
   kept the bandpass's 1/Q output scale on the ladder, so at resonance 0.9 a live switch left it
   23 dB quiet. A filter created as a ladder, and every other switch, were unaffected.
+
+### Embedded and WebAssembly (bellows-embedded, bellows-wasm 0.3)
+
+- **Delay times land.** The C++ `Smoother` held its value in float, and a glide stopped once each
+  step fell under half an ulp: a tape delay gliding from 1 s to 0.5 s at 96 kHz stopped 56
+  samples short and stayed there, and a predelay glided to 0 sat in denormals for the rest of the
+  session. It now holds the distance to the target, so every delay, plate, reverb and multitap
+  time lands exactly and stays within a few hundredths of a sample of the TypeScript on the way.
+  About 450 bytes of flash on a sketch with a delay.
+- **`Filter` (C++): a second `Init` starts over.** It left the Svf modes and state of the first.
+- **WebAssembly kernel: a ramp on a direct input channel** held one of the 32 ramp slots, where
+  KernelEngine ignores it, and could drive an engine that later took the channel's id.
 
 ## 0.5.2
 

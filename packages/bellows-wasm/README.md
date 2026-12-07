@@ -24,7 +24,8 @@ and `b.render()` uses the same kernel. Needs bellowsjs 0.5.1 or later.
 Direct outputs and inputs work in the module's kernel as in the TypeScript one: boot with
 `outputs` and `inputs` beside the plugin, and `route(k)`, `outputNode(k)` and `inputChannel(k)`
 do what the bellowsjs README says. That needs bellowsjs 0.5.3 or later, the first to let a plugin
-kernel keep them; with 0.5.1 or 0.5.2 every channel plays in the master.
+kernel keep them. Under the module's kernel with 0.5.2, `b.outputs` and `b.inputs` read 0 and
+`route(k)`, `outputNode(k)` and `inputChannel(k)` throw; 0.5.1 has none of them.
 
 ```js
 const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })], outputs: 1, inputs: 1 });
@@ -61,9 +62,9 @@ autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, ro
 denoise. That is every unit bellowsjs 0.5.3 registers. The singing voice lives in bellows-voice
 and plays in JavaScript.
 
-The module is 648 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
+The module is 649 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
 plays (bellows-embedded ships 512 to fit a small part's flash). The plugin carries it as base64,
-956 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
+958 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.
 
@@ -110,7 +111,7 @@ module yourself, pass `wasmImports()`: the kernel's six callbacks, unused withou
 ```
 npm test -w packages/bellows-wasm     build, then every unit and the kernel against the TypeScript
 cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
-  parity.mjs          every unit through the TypeScript kernel, 53 rows at 44.1, 48 and 96 kHz
+  parity.mjs          every unit through the TypeScript kernel, 55 rows at 44.1, 48 and 96 kHz
   kernel-parity.mjs   the module's kernel against KernelEngine on whole scores
   banks.mjs           sampler and granular voices against the TypeScript, zone features included
   spectral-dsp.mjs    the FFT, windows and STFT against dsp/fft.ts and dsp/stft.ts

@@ -13,7 +13,7 @@ By the end of this page you can render any score in WebAssembly without changing
 
 ## What it is
 
-\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines, the sampler among them, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, and is tested against it.
+\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, and is tested against it.
 
 It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 950 KB, because the plugin is one script that carries the module inline.
 
@@ -45,7 +45,7 @@ b.voice('va').route(1);                   // out of the master, into output 1
 b.inputChannel(1).fx('filter', 'plate');  // any Web Audio source through the module's effects
 \`\`\`
 
-That needs bellowsjs 0.5.3 or later and bellows-wasm 0.3; with an earlier bellowsjs every channel plays in the master.
+That needs bellowsjs 0.5.3 or later and bellows-wasm 0.3. Under the module's kernel with 0.5.2, \`b.outputs\` and \`b.inputs\` read 0 and \`route(k)\`, \`outputNode(k)\` and \`inputChannel(k)\` throw; 0.5.1 has none of them.
 
 ## Beside the TypeScript units
 

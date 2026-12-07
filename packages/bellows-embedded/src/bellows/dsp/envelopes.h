@@ -85,21 +85,51 @@ class ExpDecay {
   float sr_ = 48000.0f, level_ = 0.0f, coef_ = 0.0f;
 };
 
+/* A one-pole glide toward a target, as src/dsp/envelopes.ts's Smoother.
+ *
+ * It holds the distance left to the target, not the value. Held as the value
+ * in float, v += c * (t - v) stops moving once c * (t - v) falls under half
+ * an ulp of v: a tape delay gliding from 1 s to 0.5 s at 96 kHz stopped 56
+ * samples short and stayed there, where the double TypeScript lands. Held as
+ * the distance, d -= c * d keeps its relative precision all the way down, so
+ * the glide stays within a few hundredths of a sample of the double one and
+ * lands exactly: the value is the target once the distance is under half
+ * its ulp. A distance under 1e-20 is cleared, which keeps the multiply out of
+ * denormals (the value form sat in them for good after a glide to 0).
+ *
+ * The coefficient takes the series for 1 - exp(-x) when x is small: in float
+ * the subtraction keeps about three digits for a 0.3 s glide at 96 kHz, which
+ * bent the glide's time by up to 0.1 percent. A non-finite target is ignored,
+ * as in the TypeScript. */
 class Smoother {
  public:
   void Init(float sample_rate, float time_sec) {
-    coef_ = time_sec <= 0.0f ? 1.0f : 1.0f - fm::Exp(-1.0f / (time_sec * sample_rate));
+    if (!(time_sec > 0.0f)) {
+      coef_ = 1.0f;
+      return;
+    }
+    const float x = 1.0f / (time_sec * sample_rate);
+    coef_ = x < 0.03f ? x * (1.0f - x * (0.5f - x * (1.0f / 6.0f))) : 1.0f - fm::Exp(-x);
   }
-  void SetTarget(float v) { target_ = v; }
-  void Snap(float v) { target_ = v; v_ = v; }
+  void SetTarget(float v) {
+    if (!isfinite(v) || v == target_) return;
+    d_ = v - (target_ - d_);
+    target_ = v;
+  }
+  void Snap(float v) {
+    if (!isfinite(v)) return;
+    target_ = v;
+    d_ = 0.0f;
+  }
   inline float Process() {
-    v_ += coef_ * (target_ - v_);
-    return v_;
+    d_ -= coef_ * d_;
+    if (fabsf(d_) < 1e-20f) d_ = 0.0f;
+    return target_ - d_;
   }
-  float Value() const { return v_; }
+  float Value() const { return target_ - d_; }
 
  private:
-  float coef_ = 1.0f, target_ = 0.0f, v_ = 0.0f;
+  float coef_ = 1.0f, target_ = 0.0f, d_ = 0.0f;
 };
 
 }  // namespace bellows

@@ -60,7 +60,7 @@ comparison below (five symbols summed by hand across two builds). Those still ro
 
 ## The short version
 
-Code size is not the constraint: the whole ported engine set is about 34 KB of flash, which fits
+Code size is not the constraint: the whole ported engine set is about 35 KB of flash, which fits
 in the Daisy Seed's 128 KB of internal flash with room to spare. That is measured. The known
 constraints are delay memory and, on non-M7 parts, double precision, and both are build-time
 knobs.
@@ -184,12 +184,12 @@ it. Measured, Cortex-M7:
 | `s1_kick` | 3760 B | 936 B | 75 % |
 | `s3_pluck` | 6728 B | 2468 B | 63 % |
 | `s9g_tube` | 5096 B | 3124 B | 38 % |
-| `p1_drums` | 20808 B | 12884 B | 38 % |
+| `p1_drums` | 21296 B | 13356 B | 37 % |
 | `s9e_westcoast` | 17656 B | 12088 B | 31 % |
 | `s4_va` | 28640 B | 20728 B | 27 % |
-| `p2_poly8` | 31136 B | 22800 B | 26 % |
+| `p2_poly8` | 31664 B | 23312 B | 26 % |
 | `s9f_formant` | 28368 B | 21044 B | 25 % |
-| `s5_all` | 35096 B | 26176 B | 25 % |
+| `s5_all` | 35544 B | 26580 B | 25 % |
 | `s9m_seq` | 5296 B | 5296 B | 0 % |
 
 The sequencing row is 0 percent and should be: it is integer and small-float work over const
@@ -304,7 +304,7 @@ it, so these are real costs and not a floor. Reproduce with `./tools/size-report
 | `seq/` (euclid, arp, CA, lsystem, tempomap) | 5296 B | 900 B | fixed capacity, no allocation |
 | `engines/fm` | 5384 B | 1536 B | SineOsc only, so no BLEP tables |
 | `fx/saturator` | 5568 B | 10136 B | with the oversampler |
-| `fx/plate` | 5824 B | 156736 B | Dattorro tank, the RAM is the tank |
+| `fx/plate` | 5984 B | 156736 B | Dattorro tank, the RAM is the tank |
 | `engines/modal` | 5944 B | 1584 B | five material tables in flash |
 | `kernel` | 6208 B | 2492 B | event queue plus block splitting |
 | `engines/westcoast` | 17656 B | 2564 B | BLEP tables dominate |
@@ -329,12 +329,12 @@ four-way rule as the VA table above:
 
 | `s5_all` | bytes | share of flash |
 | --- | --- | --- |
-| `kBlepStep` and `kBlepRamp` residual tables | 16392 | 47 % |
+| `kBlepStep` and `kBlepRamp` residual tables | 16392 | 46 % |
 | newlib, libm and libc together | 10002 | 28 % |
-| every line of bellows DSP | 5118 | 15 % |
-| the sketch's own `main` | 3076 | 9 % |
+| every line of bellows DSP | 5824 | 16 % |
+| the sketch's own `main` | 2816 | 8 % |
 
-Those four sum to 34588 of the 35096 bytes the size report prints. The 508 byte gap is unsized
+Those four sum to 35034 of the 35544 bytes the size report prints. The 510 byte gap is unsized
 symbols plus the part of `.data` that the symbol-type filter does not see, and it is left
 explicit rather than absorbed into one of the rows, because absorbing it is how the previous
 version of this table ended up claiming 35 percent for the DSP.
@@ -380,7 +380,7 @@ without calling the helper.
 
 The engines whose shape is fixed at construction now call the helpers, and that is where the
 saving actually lands: `s9e_westcoast` went 27064 to 17656 bytes and
-`p1_drums` 29448 to 20808, each keeping only the table it reads. A program that
+`p1_drums` 29448 to 21296, each keeping only the table it reads. A program that
 mixes both styles, like `s5_all`, pays about 150 bytes for carrying the two dispatch paths, which
 is the honest cost of the choice being per call site rather than global.
 
@@ -502,10 +502,10 @@ anything the size report actually builds:
 | kick only | `s1_kick` | 3760 B | 1100 B |
 | kick only, `BELLOWS_FAST_MATH=1` | `s1_kick` with the flag | 936 B | 1084 B |
 | three piece kit | `s2_kit` | 28248 B | 1532 B |
-| kit plus EQ and a 250 ms delay | `p1_drums` | 20808 B | 98776 B |
-| 8 voice VA poly, EQ, 250 ms delay | `p2_poly8` | 31136 B | 100280 B |
-| 8 VA plus 8 `Pluck<80>` plus kit, EQ, delay | `p3_workstation` | 34904 B | 160408 B |
-| everything constructed and driven at once | `s5_all` | 35096 B | 223324 B |
+| kit plus EQ and a 250 ms delay | `p1_drums` | 21296 B | 98776 B |
+| 8 voice VA poly, EQ, 250 ms delay | `p2_poly8` | 31664 B | 100280 B |
+| 8 VA plus 8 `Pluck<80>` plus kit, EQ, delay | `p3_workstation` | 35344 B | 160408 B |
+| everything constructed and driven at once | `s5_all` | 35544 B | 223324 B |
 
 And the shipped examples, whose numbers come from the same logic headers the sketches compile,
 so they cannot drift from the code:
@@ -523,17 +523,17 @@ Against real boards, using the largest profile:
 | Board | Flash | RAM | flash used | RAM used |
 | --- | --- | --- | --- | --- |
 | Teensy 4.1 | 8 MB | 1 MB (512 ITCM + 512 OCRAM), plus soldered PSRAM to 16 MB | 0.4 % | 21 % |
-| Daisy Seed / Seed3 | 128 KB internal, 8 MB QSPI | 512 KB SRAM, 64 MB SDRAM | 27 % of internal flash, 93.7 KB spare | 43 % |
+| Daisy Seed / Seed3 | 128 KB internal, 8 MB QSPI | 512 KB SRAM, 64 MB SDRAM | 27 % of internal flash, 93.3 KB spare | 43 % |
 | RP2350 | external, 2 to 16 MB | 520 KB | under 1 % | 42 % |
 | ESP32-S3 | 8 to 16 MB | 512 KB, plus 8 MB octal PSRAM | under 1 % | 43 % |
 
 The Daisy row is the striking one. The STM32H750 has only 128 KB of internal flash, which is why
 libDaisy ships a bootloader that executes in place from the 8 MB QSPI. The whole ported engine
-set is 34 KB, so it fits in internal flash and needs no bootloader at all.
+set is 35 KB, so it fits in internal flash and needs no bootloader at all.
 
 Restated plainly: on every board here that has megabytes of flash, bellows is a rounding error
 against it; on the one board where flash is tight, the whole ported set is 27 percent of the
-STM32H750's internal 128 KB and still leaves 93.7 KB free. RAM is the number that actually moves,
+STM32H750's internal 128 KB and still leaves 93.3 KB free. RAM is the number that actually moves,
 at 42 to 43 percent of a 512 KB part, and delay buffers are 86 percent of that. An earlier
 revision of this paragraph said "well under one percent of flash and under half the RAM on every
 viable board", which the Daisy row of the table directly above it contradicts, and the Daisy row

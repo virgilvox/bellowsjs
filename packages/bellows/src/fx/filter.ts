@@ -89,9 +89,16 @@ class Filter implements Effect {
       case 'gain':
         this.gain = clamp(value, -24, 24);
         break;
-      case 'slope':
-        this.slope = value >= 0.5 ? 1 : 0;
+      case 'slope': {
+        const s = value >= 0.5 ? 1 : 0;
+        // the second stage sat idle at 12 dB with its old state; clear it so 24 dB starts clean
+        if (s === 1 && this.slope === 0) {
+          this.svf[2].reset();
+          this.svf[3].reset();
+        }
+        this.slope = s;
         break;
+      }
       case 'drive':
         this.drive = clamp(value, 1, 10);
         break;

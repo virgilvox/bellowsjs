@@ -586,6 +586,8 @@ function ioRow() {
       events: [
         N(0.01, 0, 1, 220), N(0.03, 1, 2, 330), N(0.05, 2, 3, 262), N(0.07, 3, 4, 392), N(0.09, 4, 5, 165),
         N(0.1, 10, 6, 440), PR(0.12, 10, P.cutoff, 300), RMP(0.13, 11, P.decay, 0.1, 0.2), ALL(0.2, 10),
+        // an input has no params: this ramp must not start, or it holds a slot and drives the engine that replaces id 10
+        RMP(0.14, 10, P.cutoff, 8000, 0.6),
         O(0.5, 0, 1), O(0.55, 1, 2), N(0.6, 0, 7, 247), N(0.62, 1, 8, 294), O(0.9, 0, 7),
       ],
     },
@@ -603,6 +605,8 @@ function ioRow() {
     [0.48, { type: 'channelOutput', id: 10, output: -3 }],
     [0.5, { type: 'createChannel', id: 12, engineId: va, params: {}, seed: 'io12' }], // an input replaced by an engine
     [0.52, { type: 'channelOutput', id: 12, output: 6 }],
+    [0.54, { type: 'createChannel', id: 10, engineId: va, params: { cutoff: 600 }, seed: 'io10' }], // an input replaced by an engine mid-ramp
+    [0.56, { type: 'events', events: [N(0.56, 10, 9, 196)] }],
     [0.7, { type: 'panic' }],
   ];
   return { setup, timedMsgs, seconds: 1.0 };

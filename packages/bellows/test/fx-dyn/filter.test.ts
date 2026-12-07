@@ -63,6 +63,23 @@ describe('filter', () => {
     expect(level(switched)).toBeCloseTo(fresh, 6);
   });
 
+  it('turning 24 dB back on starts the second stage clean', () => {
+    const fx = filterDef.create(SR, { type: 0, cutoff: 200, resonance: 0.8, slope: 1 });
+    const n = Math.round(0.2 * SR);
+    const l = sineBuf(n, 180, SR, 0.8);
+    processBlocks(fx, l, l.slice());
+    fx.setParam('slope', 0);
+    const quiet = new Float32Array(SR);
+    processBlocks(fx, quiet, quiet.slice());
+    fx.setParam('slope', 1);
+    const after = new Float32Array(SR / 10);
+    const afterR = after.slice();
+    processBlocks(fx, after, afterR);
+    let peak = 0;
+    for (const x of after) peak = Math.max(peak, Math.abs(x));
+    expect(peak).toBeLessThan(1e-3);
+  });
+
   it('mix 0 is the dry signal exactly', () => {
     const fx = filterDef.create(SR, { type: 0, cutoff: 200, mix: 0 });
     const src = sineBuf(1024, 5000, SR, 0.5);
