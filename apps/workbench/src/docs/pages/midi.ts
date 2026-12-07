@@ -5,7 +5,7 @@ const page: DocPage = {
   title: 'MIDI',
   blurb: 'Hardware input, MPE, and reading and writing standard MIDI files.',
   prev: 'analysis',
-  next: 'custom-dsp',
+  next: 'inputs-and-outputs',
   body: `
 By the end of this page you can play any engine from a hardware keyboard and move scores in and out as standard MIDI files.
 
@@ -104,7 +104,7 @@ const bytes = writeMidi(tracks, 480); // ArrayBuffer, tpq 480
 
 \`writeMidi(tracks, ticksPerQuarter)\` emits a standard file any DAW opens; parsing it back through \`toScore\` returns the two notes at beats 0 and 1, which makes round-trip tests one assertion long. For raw bytes from other sources, \`parseMidiMessage([0x90, 60, 100])\` decodes a single channel message without any port machinery.
 
-That covers getting notes in from the physical world. The final page goes the other direction, extending the engine itself: [Custom DSP](/docs/custom-dsp).
+That covers getting notes in from the physical world. Sound itself comes in and goes out through [Inputs and outputs](/docs/inputs-and-outputs).
 `,
 };
 

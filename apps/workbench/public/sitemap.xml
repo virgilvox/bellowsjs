@@ -76,6 +76,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://bellows.live/docs/inputs-and-outputs</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://bellows.live/docs/custom-dsp</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

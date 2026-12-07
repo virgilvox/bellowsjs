@@ -19,6 +19,7 @@ import soundfontsAndSamples from './pages/soundfonts-and-samples';
 import renderingAndExport from './pages/rendering-and-export';
 import analysis from './pages/analysis';
 import midi from './pages/midi';
+import inputsAndOutputs from './pages/inputs-and-outputs';
 import customDsp from './pages/custom-dsp';
 import webassembly from './pages/webassembly';
 
@@ -37,7 +38,7 @@ export const DOC_GROUPS: DocGroup[] = [
   { label: 'Pitch', pages: [theory, tuning] },
   { label: 'Mix and sample', pages: [effects, soundfontsAndSamples] },
   { label: 'Output', pages: [renderingAndExport, analysis] },
-  { label: 'Extend', pages: [midi, customDsp, webassembly] },
+  { label: 'Extend', pages: [midi, inputsAndOutputs, customDsp, webassembly] },
 ];
 
 /** All pages in reading order. */

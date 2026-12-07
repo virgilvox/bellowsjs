@@ -47,6 +47,8 @@ Dynamics: \`compressor\` (with knee, makeup, and lookahead), \`limiter\` (ceilin
 
 EQ and color: \`eq\` (six parametric bands, addressed \`b0freq\`, \`b0gain\`, \`b0q\` through \`b5...\`), \`saturator\` (four curves, tone tilt).
 
+Filter: \`filter\` (\`type\` 0 to 8 are lowpass, highpass, bandpass, notch, peak, allpass, bell, low shelf and high shelf, at 12 or 24 dB per octave with \`slope\`; 9 is the four stage ladder lowpass with its \`drive\`). The cutoff glides, so a swept control does not zipper, and the bandpass peaks at 0 dB whatever its resonance.
+
 Modulation: \`chorus\`, \`flanger\`, \`phaser\`, \`tremolo\`, \`autopan\`, \`ringmod\`, \`freqshift\` (a true frequency shifter, inharmonic where a pitch shifter is not).
 
 Spectral: \`pitchshift\` (semitones), \`freeze\` (hold the current spectrum), \`blur\`, \`robot\`, \`whisper\`, \`denoise\`.
