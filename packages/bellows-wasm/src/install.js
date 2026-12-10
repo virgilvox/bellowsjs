@@ -56,6 +56,15 @@ function fxAux(id, params) {
   return opt && params && typeof params[opt] === 'number' ? params[opt] : 0;
 }
 
+/* The module's compute type in bytes: 8 when it was built double, so param arrays (vals, zone
+ * fields) are f64 there, as the JS numbers they come from; 4 for a float build. */
+function realBytes(ex) {
+  return ex.bw_real_bytes ? ex.bw_real_bytes() : 4;
+}
+function realView(ex, ptr, n) {
+  return realBytes(ex) === 8 ? new Float64Array(ex.memory.buffer, ptr, n) : new Float32Array(ex.memory.buffer, ptr, n);
+}
+
 function install(hook, module, manifest, cfg) {
   const ex = new WebAssembly.Instance(module, noKernelImports()).exports;
   ex.bw_init();
@@ -64,7 +73,7 @@ function install(hook, module, manifest, cfg) {
   /* One scratch area for creation arguments: the longest spec list, then a label. */
   let most = 0;
   for (const u of manifest) most = Math.max(most, u.params.length);
-  const valsPtr = ex.bw_alloc(4 * most);
+  const valsPtr = ex.bw_alloc(realBytes(ex) * most);
   const LABEL_BYTES = 512;
   const labelPtr = ex.bw_alloc(LABEL_BYTES);
 
@@ -79,7 +88,7 @@ function install(hook, module, manifest, cfg) {
     return io;
   }
   function putVals(u, params) {
-    const v = new Float32Array(ex.memory.buffer, valsPtr, u.params.length);
+    const v = realView(ex, valsPtr, u.params.length);
     for (let i = 0; i < u.params.length; i++) {
       const p = u.params[i];
       const x = params ? params[p.name] : undefined;
@@ -143,11 +152,17 @@ function install(hook, module, manifest, cfg) {
     process(outL, outR, from, to) {
       for (let f = from; f < to; f += N) {
         const n = to - f < N ? to - f : N;
-        ex.bw_voice_run(this.h, n);
-        const s = view();
+        /* the voice adds into our own samples, so each is rounded once, as out[i] += y is */
+        let s = view();
         for (let i = 0; i < n; i++) {
-          outL[f + i] += s[i];
-          outR[f + i] += s[N + i];
+          s[i] = outL[f + i];
+          s[N + i] = outR[f + i];
+        }
+        ex.bw_voice_mix(this.h, n);
+        s = view();
+        for (let i = 0; i < n; i++) {
+          outL[f + i] = s[i];
+          outR[f + i] = s[N + i];
         }
       }
     }

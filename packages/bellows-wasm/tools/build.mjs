@@ -3,7 +3,8 @@
  * Build the plugin.
  *
  *   build/bellows.wasm  src/abi.cpp, voices.cpp and effects.cpp and the bellows-embedded headers, compiled by
- *                       bellows-embedded/tools/wasm/host.mjs (clang, rust-lld, musl libm)
+ *                       bellows-embedded/tools/wasm/host.mjs (clang, rust-lld, musl libm) with
+ *                       BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
  *   build/include/      the wavetable morph table at 2048 points, the length the TypeScript
  *                       engine builds. The embedded header ships 512 to fit a small part's
  *                       flash; generated here, ahead of it on the include path, the module
@@ -36,6 +37,11 @@ writeFileSync(tables, await generateWavetableHeader(false, 2048));
 buildWasm(['abi.cpp', 'voices.cpp', 'effects.cpp', 'kernel.cpp', 'banks.cpp'].map((f) => join(PKG, 'src', f)), wasm, {
   include: [join(PKG, 'build', 'include'), join(EMB, 'src'), join(PKG, 'src')],
   runtime: join(PKG, 'src', 'rt.c'),
+  /* The module computes in double, as the TypeScript does, so it plays the TypeScript's samples
+   * (bellows-embedded's BELLOWS_REAL; float is what a microcontroller builds). BELLOWS_WASM_REAL=float
+   * builds the float library instead, which the parity scripts use to guard the float build. */
+  defines: ['BELLOWS_REAL=' + (process.env.BELLOWS_WASM_REAL || 'double')],
+  strip: true,
 });
 
 const bytes = readFileSync(wasm);

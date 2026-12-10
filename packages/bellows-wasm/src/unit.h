@@ -27,26 +27,29 @@
 
 namespace bwasm {
 
+using bellows::real;
+using bellows::operator""_r;
+
 constexpr int kMaxRate = 192000;
 constexpr int kIoFrames = 128;
 
 /* Field conversions, each the one the TypeScript setParam applies. */
-inline void Put(float& f, float v) { f = v; }
-inline void Put(bool& f, float v) { f = v >= 0.5f; }
-inline int RoundClamp(float v, int lo, int hi) {
+inline void Put(real& f, real v) { f = v; }
+inline void Put(bool& f, real v) { f = v >= 0.5_r; }
+inline int RoundClamp(real v, int lo, int hi) {
   /* Math.round, then clamp: halves round up. Clamped in float first, so a NaN or a value past
    * int range never reaches the conversion (NaN lands on lo). */
-  if (!(v >= static_cast<float>(lo))) return lo;
-  if (v >= static_cast<float>(hi)) return hi;
-  const float r = v + 0.5f;
+  if (!(v >= static_cast<real>(lo))) return lo;
+  if (v >= static_cast<real>(hi)) return hi;
+  const real r = v + 0.5_r;
   int i = static_cast<int>(r);
-  if (static_cast<float>(i) > r) --i;
+  if (static_cast<real>(i) > r) --i;
   return i > hi ? hi : i;
 }
-inline void Put(bellows::LfoShape& f, float v) { f = static_cast<bellows::LfoShape>(RoundClamp(v, 0, 4)); }
-inline void Put(bellows::SatCurve& f, float v) { f = static_cast<bellows::SatCurve>(RoundClamp(v, 0, 3)); }
-inline void Put(bellows::NoiseColor& f, float v) { f = static_cast<bellows::NoiseColor>(RoundClamp(v, 0, 4)); }
-inline void Put(bellows::NoiseFilterMode& f, float v) { f = static_cast<bellows::NoiseFilterMode>(RoundClamp(v, 0, 2)); }
+inline void Put(bellows::LfoShape& f, real v) { f = static_cast<bellows::LfoShape>(RoundClamp(v, 0, 4)); }
+inline void Put(bellows::SatCurve& f, real v) { f = static_cast<bellows::SatCurve>(RoundClamp(v, 0, 3)); }
+inline void Put(bellows::NoiseColor& f, real v) { f = static_cast<bellows::NoiseColor>(RoundClamp(v, 0, 4)); }
+inline void Put(bellows::NoiseFilterMode& f, real v) { f = static_cast<bellows::NoiseFilterMode>(RoundClamp(v, 0, 2)); }
 
 }  // namespace bwasm
 
@@ -60,11 +63,11 @@ using bellows::Rng;
 
 struct Voice {
   virtual ~Voice() {}
-  virtual void On(float hz, float vel) = 0;
+  virtual void On(real hz, real vel) = 0;
   virtual void Off() = 0;
   virtual void Run(float* l, float* r, int n) = 0;
   virtual bool Active() const = 0;
-  virtual void Set(int i, float v) = 0;
+  virtual void Set(int i, real v) = 0;
 };
 
 template <class V, class S>
@@ -72,14 +75,14 @@ struct VoiceOf final : Voice {
   V v;
   typename V::Params p;
   Rng rng, rng2;
-  void Fill(const float* vals) {
+  void Fill(const real* vals) {
     for (int i = 0; i < S::kCount; ++i) S::Set(p, i, vals[i]);
   }
-  void On(float hz, float vel) override { v.NoteOn(hz, vel); }
+  void On(real hz, real vel) override { v.NoteOn(hz, vel); }
   void Off() override { v.NoteOff(); }
   void Run(float* l, float* r, int n) override { v.Process(l, r, 0, n); }
   bool Active() const override { return v.Active(); }
-  void Set(int i, float x) override {
+  void Set(int i, real x) override {
     /* past the spec: a name the voice takes outside it (CALLS in tools/gen-units.mjs) */
     if (i >= S::kCount) {
       S::Call(v, i - S::kCount, x);
@@ -103,7 +106,7 @@ inline const char* Join(const char* a, const char* b) {
 /* Voices that take no stream ignore `label`. The streams are the ones the TypeScript voice draws
  * from: its own, or a fork of it, by the same label. */
 template <class V, class S>
-VoiceOf<V, S>* Make(const float* vals) {
+VoiceOf<V, S>* Make(const real* vals) {
   auto* w = new VoiceOf<V, S>;
   w->Fill(vals);
   return w;
@@ -112,14 +115,14 @@ VoiceOf<V, S>* Make(const float* vals) {
 /* Creates a voice of an engine unit, or returns null for a unit that is not an engine. label is
  * the voice's PRNG label (the JS NamedRng label), vals every param in spec order, variant a
  * unit specific build choice (the string's second polarization). */
-Voice* NewVoice(int unit, float sr, const char* label, const float* vals, int variant);
+Voice* NewVoice(int unit, real sr, const char* label, const real* vals, int variant);
 
 /* ---------------- effects ---------------- */
 
 struct Fx {
   virtual ~Fx() {}
   virtual void Run(float* l, float* r, int n) = 0;
-  virtual void Set(int i, float v) = 0;
+  virtual void Set(int i, real v) = 0;
   virtual void Reset() = 0;
 };
 
@@ -127,11 +130,11 @@ template <class F, class S>
 struct FxOf final : Fx {
   F f;
   typename F::Params p;
-  void Fill(const float* vals) {
+  void Fill(const real* vals) {
     for (int i = 0; i < S::kCount; ++i) S::Set(p, i, vals[i]);
   }
   void Run(float* l, float* r, int n) override { f.Process(l, r, 0, n); }
-  void Set(int i, float x) override {
+  void Set(int i, real x) override {
     S::Set(p, i, x);
     f.SetParams(p);
   }
@@ -145,11 +148,11 @@ struct FxStore final : Fx {
   typename F::Params p;
   float* store = nullptr;
   ~FxStore() override { free(store); }
-  void Fill(const float* vals) {
+  void Fill(const real* vals) {
     for (int i = 0; i < S::kCount; ++i) S::Set(p, i, vals[i]);
   }
   void Run(float* l, float* r, int n) override { f.Process(l, r, 0, n); }
-  void Set(int i, float x) override {
+  void Set(int i, real x) override {
     S::Set(p, i, x);
     f.SetParams(p);
   }
@@ -157,7 +160,7 @@ struct FxStore final : Fx {
 };
 
 template <class F, class S>
-FxOf<F, S>* MakeFx(const float* vals) {
+FxOf<F, S>* MakeFx(const real* vals) {
   auto* w = new FxOf<F, S>;
   w->Fill(vals);
   return w;
@@ -166,7 +169,7 @@ FxOf<F, S>* MakeFx(const float* vals) {
 /* Creates an effect unit, or returns null. aux: the unit's create-time capacity option, the
  * longest time in seconds for the delays (their maxSeconds) and the largest size for the fdn (its
  * maxSize), 0 when not given; unused by the rest. */
-Fx* NewFx(int unit, float sr, const float* vals, float aux);
+Fx* NewFx(int unit, real sr, const real* vals, real aux);
 
 /* ---------------- banks (banks.cpp) ---------------- */
 
@@ -214,11 +217,11 @@ Bank* NewSamplerBank(int zone_count);
  * left channel and data_r the right one or null, both `frames` long and separate malloc blocks.
  * On success the bank owns both and frees any data the zone held before. Returns false, and
  * takes nothing, for a bad bank, index or field count, or null data_l with frames > 0. */
-bool SetSamplerZone(Bank* bank, int index, const float* fields, int field_count, float* data_l, float* data_r,
+bool SetSamplerZone(Bank* bank, int index, const real* fields, int field_count, float* data_l, float* data_r,
                     uint32_t frames);
 
 /* A grain bank over `frames` mono frames recorded at sample_rate; takes ownership of data. */
-Bank* NewGrainBank(float* data, uint32_t frames, float sample_rate);
+Bank* NewGrainBank(float* data, uint32_t frames, real sample_rate);
 
 void FreeBank(Bank* bank);
 
@@ -227,6 +230,6 @@ void FreeBank(Bank* bank);
  * other pairing. vals is every param of the unit's spec in spec order, label the voice's stream
  * (the granular draws from it; the sampler takes none). The bank is not const: a sampler voice
  * advances its round robin counter. */
-Voice* NewBankVoice(int unit, float sr, const char* label, const float* vals, Bank* bank);
+Voice* NewBankVoice(int unit, real sr, const char* label, const real* vals, Bank* bank);
 
 }  // namespace bwasm

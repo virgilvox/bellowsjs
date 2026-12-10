@@ -299,7 +299,7 @@ it, so these are real costs and not a floor. Reproduce with `./tools/size-report
 | --- | --- | --- | --- |
 | `theory/` (scales, chords, tuning, notes) | 2624 B | 116 B | the differentiator, and it is nearly free |
 | `fx/dynamics` | 3928 B | 10016 B | compressor, limiter lookahead line |
-| `fx/modfx` | 4976 B | 17712 B | chorus, flanger, tremolo, autopan, ringmod |
+| `fx/modfx` | 4992 B | 17712 B | chorus, flanger, tremolo, autopan, ringmod |
 | `engines/tube` | 5096 B | 2460 B | `Tube<80>` bore |
 | `seq/` (euclid, arp, CA, lsystem, tempomap) | 5296 B | 900 B | fixed capacity, no allocation |
 | `engines/fm` | 5384 B | 1536 B | SineOsc only, so no BLEP tables |

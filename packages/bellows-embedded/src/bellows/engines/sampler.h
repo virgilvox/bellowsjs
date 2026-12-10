@@ -49,7 +49,7 @@ enum class LoopMode : uint8_t { kNone = 0, kLoop = 1, kLoopRelease = 2 };
 
 /* Zone amplitude envelope, times in seconds, sustain 0..1 linear. */
 struct SampleZoneEnv {
-  float attack = 0.0f, hold = 0.0f, decay = 0.0f, sustain = 1.0f, release = 0.0f;
+  real attack = 0.0_r, hold = 0.0_r, decay = 0.0_r, sustain = 1.0_r, release = 0.0_r;
 };
 
 /* One zone: the TypeScript SampleZone with each optional field split into
@@ -61,22 +61,22 @@ struct SampleZone {
   const float* data = nullptr;
   const float* data_r = nullptr;
   uint32_t frames = 0;
-  float sample_rate = 44100.0f;
-  float root_key = 60.0f;
-  float fine_tune = 0.0f; /* cents, positive plays sharper */
-  float key_lo = 0.0f, key_hi = 127.0f;
-  float vel_lo = 0.0f, vel_hi = 127.0f;
+  real sample_rate = 44100.0_r;
+  real root_key = 60.0_r;
+  real fine_tune = 0.0_r; /* cents, positive plays sharper */
+  real key_lo = 0.0_r, key_hi = 127.0_r;
+  real vel_lo = 0.0_r, vel_hi = 127.0_r;
   bool has_loop_start = false, has_loop_end = false;
-  float loop_start = 0.0f; /* inclusive */
-  float loop_end = 0.0f;   /* exclusive */
+  real loop_start = 0.0_r; /* inclusive */
+  real loop_end = 0.0_r;   /* exclusive */
   LoopMode loop_mode = LoopMode::kNone;
-  float gain_db = 0.0f;
-  float pan = 0.0f;
+  real gain_db = 0.0_r;
+  real pan = 0.0_r;
   bool has_env = false;
   SampleZoneEnv env;
   bool has_round_robin = false;
-  float round_robin_group = 0.0f;
-  float seq_position = 1.0f; /* 1-based slot in the cycle */
+  real round_robin_group = 0.0_r;
+  real seq_position = 1.0_r; /* 1-based slot in the cycle */
 };
 
 /* The zones of one instrument and the round robin counter every voice
@@ -131,12 +131,12 @@ class SamplerBank {
 
  private:
   static bool Matches(const SampleZone& z, int key, int vel) {
-    const float k = static_cast<float>(key);
-    const float v = static_cast<float>(vel);
+    const real k = static_cast<real>(key);
+    const real v = static_cast<real>(vel);
     return !(k < z.key_lo || k > z.key_hi) && !(v < z.vel_lo || v > z.vel_hi);
   }
 
-  static bool InGroup(const SampleZone& z, float group, int key, int vel) {
+  static bool InGroup(const SampleZone& z, real group, int key, int vel) {
     return z.has_round_robin && z.round_robin_group == group && Matches(z, key, vel);
   }
 
@@ -151,12 +151,12 @@ class SamplerBank {
    * members that sort before it, by a smaller position or an equal one
    * earlier in the bank. first is the group's first matching member. */
   uint32_t RankInGroup(int k, int first, int key, int vel) const {
-    const float group = zones_[k].round_robin_group;
-    const float seq = zones_[k].seq_position;
+    const real group = zones_[k].round_robin_group;
+    const real seq = zones_[k].seq_position;
     uint32_t rank = 0;
     for (int m = first; m < count_; ++m) {
       if (m == k || !InGroup(zones_[m], group, key, vel)) continue;
-      const float s = zones_[m].seq_position;
+      const real s = zones_[m].seq_position;
       if (s < seq || (s == seq && m < k)) ++rank;
     }
     return rank;
@@ -172,22 +172,22 @@ class SamplerBank {
  * resumes with its decay. Release cancels any pending hold. */
 class HoldAdsr {
  public:
-  void Init(float sample_rate) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     adsr_.Init(sr_);
     hold_samples_ = 0;
     hold_left_ = 0;
     peaked_ = false;
   }
 
-  void Set(float attack, float hold, float decay, float sustain, float release) {
+  void Set(real attack, real hold, real decay, real sustain, real release) {
     /* the TypeScript Adsr ignores a call carrying any non-finite argument */
     if (isfinite(attack) && isfinite(decay) && isfinite(sustain) && isfinite(release)) {
       adsr_.Set(attack, decay, sustain, release);
     }
     /* Math.max(0, Math.round(hold * rate)), bounded so the cast is defined */
-    const float h = floorf(hold * sr_ + 0.5f);
-    hold_samples_ = h > 0.0f ? (h < 1.0e9f ? static_cast<int32_t>(h) : 1000000000) : 0;
+    const real h = fm::Floor(hold * sr_ + 0.5_r);
+    hold_samples_ = h > 0.0_r ? (h < 1.0e9_r ? static_cast<int32_t>(h) : 1000000000) : 0;
   }
 
   void Trigger() {
@@ -203,13 +203,13 @@ class HoldAdsr {
     adsr_.Release();
   }
 
-  inline float Next() {
+  inline real Next() {
     if (hold_left_ > 0) {
       --hold_left_;
-      return 1.0f;
+      return 1.0_r;
     }
-    const float v = adsr_.Process();
-    if (!peaked_ && v >= 1.0f) {
+    const real v = adsr_.Process();
+    if (!peaked_ && v >= 1.0_r) {
       peaked_ = true;
       hold_left_ = hold_samples_;
     }
@@ -219,34 +219,45 @@ class HoldAdsr {
   bool Active() const { return hold_left_ > 0 || adsr_.Active(); }
 
  private:
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Adsr adsr_;
   int32_t hold_samples_ = 0, hold_left_ = 0;
   bool peaked_ = false;
 };
 
+namespace sampler_detail {
+template <bool kDouble>
+struct Pos {
+  using T = int64_t;
+};
+template <>
+struct Pos<true> {
+  using T = double;
+};
+}  // namespace sampler_detail
+
 class Sampler {
  public:
   struct Params {
-    float attack = 0.002f;
-    float decay = 0.1f;
-    float sustain = 1.0f;
-    float release = 0.25f;
-    float loop_xfade = 8.0f; /* ms */
-    float veltrack = 100.0f; /* % */
-    float gain = 0.0f;       /* dB */
-    float pan = 0.0f;
+    real attack = 0.002_r;
+    real decay = 0.1_r;
+    real sustain = 1.0_r;
+    real release = 0.25_r;
+    real loop_xfade = 8.0_r; /* ms */
+    real veltrack = 100.0_r; /* % */
+    real gain = 0.0_r;       /* dB */
+    real pan = 0.0_r;
   };
 
   static constexpr int kMaxLayers = 8;
 
-  void Init(float sample_rate, SamplerBank* bank) {
+  void Init(real sample_rate, SamplerBank* bank) {
     Params d;
     Init(sample_rate, bank, d);
   }
 
-  void Init(float sample_rate, SamplerBank* bank, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, SamplerBank* bank, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     bank_ = bank;
     p_ = p;
     for (auto& lay : layers_) {
@@ -263,22 +274,22 @@ class Sampler {
     p_ = p;
     for (auto& lay : layers_) {
       if (lay.playing && lay.zone && !lay.zone->has_env) {
-        lay.env.Set(p_.attack, 0.0f, p_.decay, p_.sustain, p_.release);
+        lay.env.Set(p_.attack, 0.0_r, p_.decay, p_.sustain, p_.release);
       }
     }
   }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     /* ftom, in double: see PRECISION above */
     const double played = 69.0 + 12.0 * log2(static_cast<double>(freq) / 440.0);
     const int key = RoundClampKey(played);
-    const float v127 = Clamp(floorf(vel * 127.0f + 0.5f), 0.0f, 127.0f);
+    const real v127 = Clamp(fm::Floor(vel * 127.0_r + 0.5_r), 0.0_r, 127.0_r);
     const int vel127 = static_cast<int>(v127);
     const SampleZone* zones[kMaxLayers];
     const uint32_t rr = bank_ ? bank_->NextRoundRobin() : 0u;
     const int n = bank_ ? bank_->ZonesFor(key, vel127, rr, zones, kMaxLayers) : 0;
-    const float vel_gain = 1.0f - (p_.veltrack / 100.0f) * (1.0f - vel * vel);
-    const float engine_gain = fm::DbToGain(p_.gain) * vel_gain;
+    const real vel_gain = 1.0_r - (p_.veltrack / 100.0_r) * (1.0_r - vel * vel);
+    const real engine_gain = fm::DbToGain(p_.gain) * vel_gain;
     for (int i = 0; i < kMaxLayers; ++i) {
       Layer& lay = layers_[i];
       lay.zone = i < n ? zones[i] : nullptr;
@@ -305,21 +316,21 @@ class Sampler {
       const float* data = zone.data;
       const float* data_r = lay.stereo ? zone.data_r : data;
       const uint32_t frames = zone.frames;
-      const int64_t rate = lay.rate;
-      const int64_t xf_start = lay.loop_end - lay.xf_fixed;
-      int64_t pos = lay.pos;
+      const Pos rate = lay.rate;
+      const Pos xf_start = lay.loop_end - lay.xf_fixed;
+      Pos pos = lay.pos;
       for (int i = from; i < to; ++i) {
-        const float g = lay.env.Next();
+        const real g = lay.env.Next();
         if (!lay.env.Active()) {
           lay.playing = false;
           break;
         }
-        float sl, sr;
-        if (lay.looping && lay.xf > 0.0f && pos >= xf_start) {
-          const float t = (static_cast<float>(pos - xf_start) * kPhaseToUnit / lay.xf) * kHalfPi;
-          const float w_out = fm::Cos(t);
-          const float w_in = fm::Sin(t);
-          const int64_t pre = pos - lay.loop_len;
+        real sl, sr;
+        if (lay.looping && lay.xf > 0.0_r && pos >= xf_start) {
+          const real t = XfAngle(pos - xf_start, lay.xf);
+          const real w_out = fm::Cos(t);
+          const real w_in = fm::Sin(t);
+          const Pos pre = pos - lay.loop_len;
           sl = w_out * ReadCubic(data, frames, pos) + w_in * ReadCubic(data, frames, pre);
           sr = lay.stereo ? w_out * ReadCubic(data_r, frames, pos) + w_in * ReadCubic(data_r, frames, pre) : sl;
         } else {
@@ -332,7 +343,7 @@ class Sampler {
         if (lay.looping) {
           /* the TypeScript's `while (pos >= loopEnd) pos -= loopLen`, as the
            * remainder it lands on, so an absurd rate cannot spin here */
-          if (pos >= lay.loop_end) pos = lay.loop_start + (pos - lay.loop_start) % lay.loop_len;
+          if (pos >= lay.loop_end) pos = WrapLoop(pos, lay);
         } else if (pos >= lay.end_pos) {
           lay.playing = false;
           break;
@@ -348,20 +359,24 @@ class Sampler {
   }
 
  private:
-  static constexpr float kHalfPi = 1.57079632679490f;
+  static constexpr real kHalfPi = 1.5707963267948966_r;
   static constexpr double kFixedOne = 4294967296.0; /* 2^32 */
 
-  /* One playing zone. Positions are frames in 32.32 fixed point. */
+  /* A position in frames: 32.32 fixed point in the float build, the JS's own double in the
+   * double build, which then computes what the JS does. */
+  using Pos = sampler_detail::Pos<kRealIsDouble>::T;
+
+  /* One playing zone. */
   struct Layer {
     const SampleZone* zone = nullptr;
     HoldAdsr env;
     bool playing = false, stereo = false, looping = false;
-    int64_t pos = 0, rate = 0;
-    int64_t loop_start = 0, loop_end = 0, loop_len = 0, end_pos = 0;
+    Pos pos = 0, rate = 0;
+    Pos loop_start = 0, loop_end = 0, loop_len = 0, end_pos = 0;
     /* crossfade window in source frames, 0 disables the fade */
-    float xf = 0.0f;
-    int64_t xf_fixed = 0;
-    float gain_l = 0.0f, gain_r = 0.0f;
+    real xf = 0.0_r;
+    Pos xf_fixed = 0;
+    real gain_l = 0.0_r, gain_r = 0.0_r;
   };
 
   /* Frames to 32.32. NaN (a NaN or negative note frequency) lands on 0 and
@@ -375,6 +390,26 @@ class Sampler {
     return static_cast<int64_t>(floor(f * kFixedOne + 0.5));
   }
 
+  /* past the loop end: the remainder in 32.32 (an absurd rate cannot spin), the JS while loop
+   * in double, which a rate bounded by the pitch range ends in a step or two */
+  static int64_t WrapLoop(int64_t pos, const Layer& lay) {
+    const int64_t start = static_cast<int64_t>(lay.loop_start);
+    return start + (pos - start) % static_cast<int64_t>(lay.loop_len);
+  }
+  static double WrapLoop(double pos, const Layer& lay) {
+    int guard = 0;
+    while (pos >= lay.loop_end && guard++ < 1024) pos -= lay.loop_len;
+    return pos;
+  }
+
+  static int64_t ToPosImpl(double frames, int64_t) { return ToFixed(frames); }
+  static double ToPosImpl(double frames, double) { return frames; }
+  static Pos ToPos(double frames) { return ToPosImpl(frames, Pos{}); }
+
+  /* the crossfade's angle, (pos - start) / xf * pi/2, at either position type */
+  static real XfAngle(int64_t d, real xf) { return (static_cast<real>(d) * kPhaseToUnit / xf) * kHalfPi; }
+  static real XfAngle(double d, real xf) { return static_cast<real>((d / xf) * kHalfPi); }
+
   /* clamp(Math.round(x), 0, 127), with NaN landing on 0 as clamp() sends it */
   static int RoundClampKey(double x) {
     const double r = floor(x + 0.5);
@@ -386,39 +421,53 @@ class Sampler {
    * the edges. The TypeScript clamps y0 only below and y2, y3 only above,
    * because the positions it reaches cannot leave the data any other way;
    * both ends are clamped here so a bad zone cannot read out of bounds. */
-  static float ReadCubic(const float* d, uint32_t frames, int64_t pos) {
+  static real ReadCubic(const float* d, uint32_t frames, int64_t pos) {
     const int64_t i = pos >> 32;
-    const float t = static_cast<float>(static_cast<uint32_t>(pos)) * kPhaseToUnit;
+    const real t = static_cast<real>(static_cast<uint32_t>(pos)) * kPhaseToUnit;
     const int64_t last = static_cast<int64_t>(frames) - 1;
-    const float y0 = d[Edge(i - 1, last)];
-    const float y1 = d[Edge(i, last)];
-    const float y2 = d[Edge(i + 1, last)];
-    const float y3 = d[Edge(i + 2, last)];
-    return y1 + 0.5f * t * (y2 - y0 + t * (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3 + t * (3.0f * (y1 - y2) + y3 - y0)));
+    const real y0 = d[Edge(i - 1, last)];
+    const real y1 = d[Edge(i, last)];
+    const real y2 = d[Edge(i + 1, last)];
+    const real y3 = d[Edge(i + 2, last)];
+    return y1 + 0.5_r * t * (y2 - y0 + t * (2.0_r * y0 - 5.0_r * y1 + 4.0_r * y2 - y3 + t * (3.0_r * (y1 - y2) + y3 - y0)));
+  }
+
+  /* the double build's readCubic: the JS floor and fraction of a double position */
+  static real ReadCubic(const float* d, uint32_t frames, double pos) {
+    const double fi = floor(pos);
+    const real t = static_cast<real>(pos - fi);
+    const int64_t i = fi >= -1.0e9 && fi <= 1.0e9 ? static_cast<int64_t>(fi) : 0;
+    const int64_t last = static_cast<int64_t>(frames) - 1;
+    const real y0 = d[Edge(i - 1, last)];
+    const real y1 = d[Edge(i, last)];
+    const real y2 = d[Edge(i + 1, last)];
+    const real y3 = d[Edge(i + 2, last)];
+    return y1 + 0.5_r * t * (y2 - y0 + t * (2.0_r * y0 - 5.0_r * y1 + 4.0_r * y2 - y3 + t * (3.0_r * (y1 - y2) + y3 - y0)));
   }
 
   static int64_t Edge(int64_t i, int64_t last) { return i < 0 ? 0 : (i > last ? last : i); }
 
-  void StartLayer(Layer& lay, const SampleZone& zone, double played, float engine_gain) {
+  void StartLayer(Layer& lay, const SampleZone& zone, double played, real engine_gain) {
     if (!zone.data || zone.frames == 0) {
       lay.playing = false;
       return;
     }
     const double semis = played - zone.root_key + zone.fine_tune / 100.0;
-    lay.rate = ToFixed(exp2(semis / 12.0) * (static_cast<double>(zone.sample_rate) / sr_));
+    lay.rate = ToPos((kRealIsDouble ? pow(2.0, semis / 12.0) : exp2(semis / 12.0)) *
+                     (static_cast<double>(zone.sample_rate) / sr_));
     lay.pos = 0;
     lay.stereo = zone.data_r != nullptr;
     const double data_len = static_cast<double>(zone.frames);
-    lay.end_pos = ToFixed(data_len - 1.0);
+    lay.end_pos = ToPos(data_len - 1.0);
 
-    const float total = fm::DbToGain(zone.gain_db) * engine_gain;
-    const float pan = Clamp(zone.pan + p_.pan, -1.0f, 1.0f);
+    const real total = fm::DbToGain(zone.gain_db) * engine_gain;
+    const real pan = Clamp(zone.pan + p_.pan, -1.0_r, 1.0_r);
     if (lay.stereo) {
       /* stereo zones keep unity per channel at center; pan is a balance */
-      lay.gain_l = total * (1.0f - pan < 1.0f ? 1.0f - pan : 1.0f);
-      lay.gain_r = total * (1.0f + pan < 1.0f ? 1.0f + pan : 1.0f);
+      lay.gain_l = total * (1.0_r - pan < 1.0_r ? 1.0_r - pan : 1.0_r);
+      lay.gain_r = total * (1.0_r + pan < 1.0_r ? 1.0_r + pan : 1.0_r);
     } else {
-      const float angle = ((pan + 1.0f) * kPi) / 4.0f;
+      const real angle = ((pan + 1.0_r) * kPi) / 4.0_r;
       lay.gain_l = total * fm::Cos(angle);
       lay.gain_r = total * fm::Sin(angle);
     }
@@ -426,11 +475,11 @@ class Sampler {
     const double ls = zone.has_loop_start ? zone.loop_start : 0.0;
     const double le = zone.has_loop_end ? zone.loop_end : data_len;
     lay.looping = zone.loop_mode != LoopMode::kNone && le > ls + 1.0 && le <= data_len && ls >= 0.0;
-    lay.xf = 0.0f;
+    lay.xf = 0.0_r;
     lay.xf_fixed = 0;
     if (lay.looping) {
-      lay.loop_start = ToFixed(ls);
-      lay.loop_end = ToFixed(le);
+      lay.loop_start = ToPos(ls);
+      lay.loop_end = ToPos(le);
       lay.loop_len = lay.loop_end - lay.loop_start;
       /* the pre-loop read needs xf frames before the loop start */
       double xf = (static_cast<double>(p_.loop_xfade) / 1000.0) * zone.sample_rate;
@@ -438,21 +487,21 @@ class Sampler {
       if (len - 1.0 < xf) xf = len - 1.0;
       if (ls < xf) xf = ls;
       if (xf >= 1.0) {
-        lay.xf = static_cast<float>(xf);
-        lay.xf_fixed = ToFixed(xf);
+        lay.xf = static_cast<real>(xf);
+        lay.xf_fixed = ToPos(xf);
       }
     }
 
     if (zone.has_env) {
       lay.env.Set(zone.env.attack, zone.env.hold, zone.env.decay, zone.env.sustain, zone.env.release);
     } else {
-      lay.env.Set(p_.attack, 0.0f, p_.decay, p_.sustain, p_.release);
+      lay.env.Set(p_.attack, 0.0_r, p_.decay, p_.sustain, p_.release);
     }
     lay.env.Trigger();
     lay.playing = true;
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   SamplerBank* bank_ = nullptr;
   Params p_;
   Layer layers_[kMaxLayers];

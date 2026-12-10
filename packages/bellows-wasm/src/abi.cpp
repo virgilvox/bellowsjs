@@ -23,33 +23,48 @@ float g_io[2 * kIoFrames];
 
 extern "C" void __wasm_call_ctors(void);
 
+using bellows::real;
+using bellows::operator""_r;
+
+/* Bytes in the compute type (4 or 8): the JavaScript side writes param arrays (vals, zone fields)
+ * at this width. Every scalar crosses as an f64 or f32 export argument by itself. */
+BW_EXPORT(bw_real_bytes) int bw_real_bytes() { return static_cast<int>(sizeof(real)); }
+
 BW_EXPORT(bw_init) void bw_init() { __wasm_call_ctors(); }
 BW_EXPORT(bw_io) float* bw_io() { return bwasm::g_io; }
 BW_EXPORT(bw_io_frames) int bw_io_frames() { return bwasm::kIoFrames; }
 BW_EXPORT(bw_unit_count) int bw_unit_count() { return bwasm::kUnitCount; }
 
 BW_EXPORT(bw_voice_new)
-bwasm::Voice* bw_voice_new(int unit, float sr, const char* label, const float* vals, int variant) {
+bwasm::Voice* bw_voice_new(int unit, real sr, const char* label, const real* vals, int variant) {
   return bwasm::NewVoice(unit, sr, label, vals, variant);
 }
-BW_EXPORT(bw_voice_on) void bw_voice_on(bwasm::Voice* v, float hz, float vel) { v->On(hz, vel); }
+BW_EXPORT(bw_voice_on) void bw_voice_on(bwasm::Voice* v, real hz, real vel) { v->On(hz, vel); }
 BW_EXPORT(bw_voice_off) void bw_voice_off(bwasm::Voice* v) { v->Off(); }
-BW_EXPORT(bw_voice_set) void bw_voice_set(bwasm::Voice* v, int i, float x) { v->Set(i, x); }
+BW_EXPORT(bw_voice_set) void bw_voice_set(bwasm::Voice* v, int i, real x) { v->Set(i, x); }
 BW_EXPORT(bw_voice_active) int bw_voice_active(bwasm::Voice* v) { return v->Active() ? 1 : 0; }
 /* Renders n frames (at most kIoFrames) from silence into bw_io(); returns Active() after. */
 BW_EXPORT(bw_voice_run) int bw_voice_run(bwasm::Voice* v, int n) {
   float* l = bwasm::g_io;
   float* r = bwasm::g_io + bwasm::kIoFrames;
-  for (int i = 0; i < n; ++i) l[i] = r[i] = 0.0f;
+  for (int i = 0; i < n; ++i) l[i] = r[i] = 0.0_r;
   v->Run(l, r, n);
+  return v->Active() ? 1 : 0;
+}
+/* Renders n frames (at most kIoFrames) ADDING into bw_io() as it stands: the caller loads its own
+ * output there first and reads the sum back, so each sample is rounded to float once, as the
+ * TypeScript's out[i] += y is. bw_voice_run, rendering from silence, rounds twice. */
+BW_EXPORT(bw_voice_mix) int bw_voice_mix(bwasm::Voice* v, int n) {
+  if (n > bwasm::kIoFrames) n = bwasm::kIoFrames;
+  if (n > 0) v->Run(bwasm::g_io, bwasm::g_io + bwasm::kIoFrames, n);
   return v->Active() ? 1 : 0;
 }
 BW_EXPORT(bw_voice_free) void bw_voice_free(bwasm::Voice* v) { delete v; }
 
-BW_EXPORT(bw_fx_new) bwasm::Fx* bw_fx_new(int unit, float sr, const float* vals, float aux) {
+BW_EXPORT(bw_fx_new) bwasm::Fx* bw_fx_new(int unit, real sr, const real* vals, real aux) {
   return bwasm::NewFx(unit, sr, vals, aux);
 }
-BW_EXPORT(bw_fx_set) void bw_fx_set(bwasm::Fx* f, int i, float x) { f->Set(i, x); }
+BW_EXPORT(bw_fx_set) void bw_fx_set(bwasm::Fx* f, int i, real x) { f->Set(i, x); }
 BW_EXPORT(bw_fx_reset) void bw_fx_reset(bwasm::Fx* f) { f->Reset(); }
 /* Processes n frames (at most kIoFrames) of bw_io() in place. */
 BW_EXPORT(bw_fx_run) void bw_fx_run(bwasm::Fx* f, int n) {

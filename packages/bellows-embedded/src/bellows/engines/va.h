@@ -14,28 +14,28 @@ namespace bellows {
 class Va {
  public:
   struct Params {
-    float shape = 0.0f;
-    float detune = 7.0f;
-    float sub = 0.0f;
-    float cutoff = 9000.0f;
-    float resonance = 0.2f;
-    float filter_type = 0.0f;
-    float env_amount = 0.0f;
-    float attack = 0.005f, decay = 0.1f, sustain = 0.8f, release = 0.2f;
-    float f_attack = 0.003f, f_decay = 0.15f, f_sustain = 0.5f, f_release = 0.2f;
-    float drift = 0.0f;
-    float pan = 0.0f;
-    float vel_level = 0.5f;
-    float vel_filter = 0.0f;
+    real shape = 0.0_r;
+    real detune = 7.0_r;
+    real sub = 0.0_r;
+    real cutoff = 9000.0_r;
+    real resonance = 0.2_r;
+    real filter_type = 0.0_r;
+    real env_amount = 0.0_r;
+    real attack = 0.005_r, decay = 0.1_r, sustain = 0.8_r, release = 0.2_r;
+    real f_attack = 0.003_r, f_decay = 0.15_r, f_sustain = 0.5_r, f_release = 0.2_r;
+    real drift = 0.0_r;
+    real pan = 0.0_r;
+    real vel_level = 0.5_r;
+    real vel_filter = 0.0_r;
   };
 
-  void Init(float sample_rate, Rng* rng) {
+  void Init(real sample_rate, Rng* rng) {
     Params d;
     Init(sample_rate, rng, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     rng_ = rng;
     p_ = p;
     osc1_.Init(sample_rate);
@@ -60,19 +60,19 @@ class Va {
    * `!(freq > 0)` rather than `freq <= 0` so a NaN is rejected too: both
    * comparisons are false for NaN, and a NaN freq_ turns every sample from
    * here on into a NaN with no way back. */
-  void SetFreq(float freq) {
-    if (!(freq > 0.0f)) return;
+  void SetFreq(real freq) {
+    if (!(freq > 0.0_r)) return;
     freq_ = freq;
   }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     freq_ = freq;
     vel_ = vel;
-    amp_vel_gain_ = 1.0f - p_.vel_level * (1.0f - vel);
-    d1_ = d2_ = 0.0f;
-    osc1_.Reset(0.0f);
+    amp_vel_gain_ = 1.0_r - p_.vel_level * (1.0_r - vel);
+    d1_ = d2_ = 0.0_r;
+    osc1_.Reset(0.0_r);
     osc2_.Reset(rng_->Next());
-    sub_.Reset(0.0f);
+    sub_.Reset(0.0_r);
     ladder_.Reset();
     svf_.Reset();
     amp_env_.Reset();
@@ -89,8 +89,8 @@ class Va {
 
   void Process(float* l, float* r, int from, int to) {
     if (!amp_env_.Active()) return;
-    bool use_ladder = p_.filter_type < 0.5f;
-    float sub = p_.sub;
+    bool use_ladder = p_.filter_type < 0.5_r;
+    real sub = p_.sub;
     for (int i = from; i < to; ++i) {
       if (ctrl_ <= 0) {
         UpdateControl();
@@ -98,7 +98,7 @@ class Va {
       }
       --ctrl_;
       filt_env_.Process();
-      float y = (osc1_.Process() + osc2_.Process()) * 0.5f + sub * sub_.Process();
+      real y = (osc1_.Process() + osc2_.Process()) * 0.5_r + sub * sub_.Process();
       y = use_ladder ? ladder_.Process(y) : svf_.Process(y);
       y *= amp_env_.Process() * amp_vel_gain_;
       l[i] += y * gain_l_;
@@ -109,10 +109,10 @@ class Va {
   bool Active() const { return amp_env_.Active(); }
 
  private:
-  static float CentsRatio(float c) { return fm::Pow(2.0f, c / 1200.0f); }
+  static real CentsRatio(real c) { return fm::Pow(2.0_r, c / 1200.0_r); }
 
   void Apply() {
-    int si = static_cast<int>(p_.shape + 0.5f);
+    int si = static_cast<int>(p_.shape + 0.5_r);
     if (si < 0) si = 0;
     if (si > 3) si = 3;
     BlepShape s = static_cast<BlepShape>(si);
@@ -120,43 +120,43 @@ class Va {
     osc2_.SetShape(s);
     amp_env_.Set(p_.attack, p_.decay, p_.sustain, p_.release);
     filt_env_.Set(p_.f_attack, p_.f_decay, p_.f_sustain, p_.f_release);
-    float pan = p_.pan < -1.0f ? -1.0f : (p_.pan > 1.0f ? 1.0f : p_.pan);
-    float angle = ((pan + 1.0f) * 3.14159265358979f) / 4.0f;
+    real pan = p_.pan < -1.0_r ? -1.0_r : (p_.pan > 1.0_r ? 1.0_r : p_.pan);
+    real angle = ((pan + 1.0_r) * kPi) / 4.0_r;
     gain_l_ = fm::Cos(angle);
     gain_r_ = fm::Sin(angle);
   }
 
   void UpdateControl() {
-    if (p_.drift > 0.0f) {
-      d1_ = d1_ * 0.999f + (rng_->Next() - 0.5f) * 0.05f;
-      d2_ = d2_ * 0.999f + (rng_->Next() - 0.5f) * 0.05f;
+    if (p_.drift > 0.0_r) {
+      d1_ = d1_ * 0.999_r + (rng_->Next() - 0.5_r) * 0.05_r;
+      d2_ = d2_ * 0.999_r + (rng_->Next() - 0.5_r) * 0.05_r;
     }
-    float half = p_.detune * 0.5f;
-    float dc1 = d1_ * p_.drift * 15.0f;
-    float dc2 = d2_ * p_.drift * 15.0f;
+    real half = p_.detune * 0.5_r;
+    real dc1 = d1_ * p_.drift * 15.0_r;
+    real dc2 = d2_ * p_.drift * 15.0_r;
     osc1_.SetFreq(freq_ * CentsRatio(-half + dc1));
     osc2_.SetFreq(freq_ * CentsRatio(half + dc2));
-    sub_.SetFreq(freq_ * 0.5f);
-    float oct = p_.env_amount * filt_env_.Level() + p_.vel_filter * vel_;
-    float cut = p_.cutoff * fm::Pow(2.0f, oct);
-    float lim = sr_ * 0.45f;
-    if (cut < 20.0f) cut = 20.0f;
+    sub_.SetFreq(freq_ * 0.5_r);
+    real oct = p_.env_amount * filt_env_.Level() + p_.vel_filter * vel_;
+    real cut = p_.cutoff * fm::Pow(2.0_r, oct);
+    real lim = sr_ * 0.45_r;
+    if (cut < 20.0_r) cut = 20.0_r;
     if (cut > lim) cut = lim;
-    if (p_.filter_type < 0.5f) ladder_.Set(cut, p_.resonance);
-    else svf_.Set(cut, 0.5f + p_.resonance * 9.5f);
+    if (p_.filter_type < 0.5_r) ladder_.Set(cut, p_.resonance);
+    else svf_.Set(cut, 0.5_r + p_.resonance * 9.5_r);
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Rng* rng_ = nullptr;
   Params p_;
   BlepOsc osc1_, osc2_, sub_;
   LadderFilter ladder_;
   Svf svf_;
   Adsr amp_env_, filt_env_;
-  float freq_ = 440.0f, vel_ = 1.0f, amp_vel_gain_ = 1.0f;
-  float d1_ = 0.0f, d2_ = 0.0f;
+  real freq_ = 440.0_r, vel_ = 1.0_r, amp_vel_gain_ = 1.0_r;
+  real d1_ = 0.0_r, d2_ = 0.0_r;
   int ctrl_ = 0;
-  float gain_l_ = 0.70710678f, gain_r_ = 0.70710678f;
+  real gain_l_ = 0.70710678_r, gain_r_ = 0.70710678_r;
 };
 
 }  // namespace bellows

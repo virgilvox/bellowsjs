@@ -429,8 +429,8 @@ class WasmKernel {
         throw err;
       }
       const env = z.env;
-      const fieldsPtr = this.scratch(4 * NF);
-      new Float32Array(ex.memory.buffer, fieldsPtr, NF).set([
+      const fieldsPtr = this.scratch(realBytes(ex) * NF);
+      realView(ex, fieldsPtr, NF).set([
         z.sampleRate, z.rootKey, opt(z.fineTune), z.keyLo, z.keyHi, z.velLo, z.velHi, opt(z.loopStart), opt(z.loopEnd),
         z.loopMode === 'loop' ? 1 : z.loopMode === 'loopRelease' ? 2 : 0, opt(z.gainDb), opt(z.pan),
         env ? env.attack : NaN, env ? env.hold : NaN, env ? env.decay : NaN, env ? env.sustain : NaN, env ? env.release : NaN,
@@ -526,10 +526,10 @@ class WasmKernel {
       nvals = u.params.length;
       seedBytes = msg.seed.length + 1;
     }
-    /* layout: rec values (f64), rec ids (i32), vals (f32), seed (utf8) */
+    /* layout: rec values (f64), rec ids (i32), vals (the module's real, kept 8-byte aligned), seed (utf8) */
     const offIds = 8 * rec.length;
-    const offVals = offIds + 4 * rec.length;
-    const offSeed = offVals + 4 * nvals;
+    const offVals = (offIds + 4 * rec.length + 7) & ~7;
+    const offSeed = offVals + realBytes(ex) * nvals;
     const base = this.scratch(offSeed + seedBytes + 8);
     if (!r.native) {
       pool = source ?? new this.env.VoicePool(r.def, this.sampleRate, params, this.env.rng(msg.seed), msg.polyphony);
@@ -545,7 +545,7 @@ class WasmKernel {
       recVals[i] = v;
     });
     if (r.native) {
-      const vals = new Float32Array(mem, base + offVals, nvals);
+      const vals = realView(ex, base + offVals, nvals);
       r.native.u.params.forEach((p, i) => {
         const x = params[p.name];
         vals[i] = typeof x === 'number' ? x : p.default;
@@ -585,8 +585,8 @@ class WasmKernel {
         const native = local ? undefined : this.units.get('effect:' + spec.effectId);
         if (native && def === this.env.builtinEffect(spec.effectId)) {
           const p = spec.params ?? {};
-          const base = this.scratch(4 * native.u.params.length + 8);
-          const vals = new Float32Array(ex.memory.buffer, base, native.u.params.length);
+          const base = this.scratch(realBytes(ex) * native.u.params.length + 8);
+          const vals = realView(ex, base, native.u.params.length);
           native.u.params.forEach((ps, i) => {
             const x = p[ps.name];
             vals[i] = typeof x === 'number' ? x : ps.default;

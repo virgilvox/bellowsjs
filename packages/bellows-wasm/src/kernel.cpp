@@ -37,6 +37,9 @@
 
 #include "unit.h"
 
+using bellows::real;
+
+
 #define BW_EXPORT(name) extern "C" __attribute__((export_name(#name)))
 #define BW_IMPORT(name) extern "C" __attribute__((import_module("env"), import_name(#name)))
 
@@ -312,7 +315,7 @@ void PoolNoteOn(Channel* c, double note, double freq, double vel, double frame) 
   pick->note = note;
   pick->start = frame;
   pick->held = true;
-  pick->voice->On(static_cast<float>(freq), static_cast<float>(vel));
+  pick->voice->On(static_cast<real>(freq), static_cast<real>(vel));
 }
 
 void PoolNoteOff(Channel* c, double note) {
@@ -357,7 +360,7 @@ void PoolSetParam(Channel* c, int name, double value) {
   }
   const int i = UnitParam(c->unit, name);
   if (i < 0) return;
-  const float v = static_cast<float>(value);
+  const real v = static_cast<real>(value);
   for (int k = 0; k < c->slots.n; ++k) c->slots[k].voice->Set(i, v);
 }
 
@@ -802,7 +805,7 @@ BW_EXPORT(bw_k_name_unit) int bw_k_name_unit(int name, int unit, int index) {
  * Returns 0 when a voice cannot be made.
  */
 BW_EXPORT(bw_k_channel)
-int bw_k_channel(Kernel* k, int id, int unit, int foreign, const char* seed, const float* vals, int variant, int poly,
+int bw_k_channel(Kernel* k, int id, int unit, int foreign, const char* seed, const real* vals, int variant, int poly,
                  const int* rec_ids, const double* rec_vals, int rec_n, bwasm::BankRef* bank) {
   using namespace bwasm;
   Channel* c = new Channel;
@@ -824,8 +827,8 @@ int bw_k_channel(Kernel* k, int id, int unit, int foreign, const char* seed, con
     ok = c->slots.Reserve(poly > 0 ? poly : 1);
     for (int i = 0; ok && i < poly; ++i) {
       VoiceLabel(label, sizeof(label), seed, i);
-      Voice* v = bank ? NewBankVoice(unit, static_cast<float>(k->rate), label, vals, bank->bank)
-                      : NewVoice(unit, static_cast<float>(k->rate), label, vals, variant);
+      Voice* v = bank ? NewBankVoice(unit, static_cast<real>(k->rate), label, vals, bank->bank)
+                      : NewVoice(unit, static_cast<real>(k->rate), label, vals, variant);
       if (!v) {
         ok = false;
         break;

@@ -66,10 +66,10 @@ inline constexpr int WtIndexBits(int length) {
 
 class WavetableOsc {
  public:
-  void Init(float sample_rate) { Init(sample_rate, kWtMorph); }
+  void Init(real sample_rate) { Init(sample_rate, kWtMorph); }
 
-  void Init(float sample_rate, const WavetableMip& table) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const WavetableMip& table) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     SetTable(table);
   }
 
@@ -90,49 +90,60 @@ class WavetableOsc {
     level_ = LevelFor(hz_);
   }
 
-  void SetFreq(float hz) {
+  void SetFreq(real hz) {
     hz_ = hz;
     /* The JS clamps hz / sampleRate into 0..0.5; PhaseIncrement clamps at
      * the same half cycle per sample and returns 0 for anything that is not
      * positive, NaN included. */
-    inc_ = PhaseIncrement(hz / sr_);
+    if constexpr (kRealIsDouble) phase_.SetIncrement(Clamp(hz / sr_, 0.0_r, 0.5_r));
+    else phase_.SetIncrement(hz / sr_);
     level_ = LevelFor(hz);
   }
 
   /** 0..1 scan across frames, linear crossfade between neighbours. */
-  void SetPosition(float pos) { pos_ = Clamp(pos, 0.0f, 1.0f); }
+  void SetPosition(real pos) { pos_ = Clamp(pos, 0.0_r, 1.0_r); }
 
-  void Reset(float phase = 0.0f) { phase_ = PhaseFromCycles(phase); }
+  void Reset(real phase = 0.0_r) { phase_.Set(phase); }
 
-  inline float Process() {
+  inline real Process() {
     const float* lvl = t_.data + static_cast<long>(level_) * t_.frames * t_.length;
 
     /* Top index_bits_ of the counter are the sample index, the rest are the
      * fraction between that sample and the next. Both exact, where the JS
      * multiplies its double phase by the length and floors it. */
-    const uint32_t i0 = phase_ >> (32 - index_bits_);
-    const uint32_t i1 = (i0 + 1u) & mask_;
-    const float xf = static_cast<float>(phase_ << index_bits_) * kPhaseToUnit;
+    uint32_t i0, i1;
+    real xf;
+    if constexpr (kRealIsDouble) {
+      /* the double build reads as the JS does: phase times the length, floored */
+      const real x = phase_.Value() * static_cast<real>(t_.length);
+      const real xi = floor(x);
+      xf = x - xi;
+      i0 = static_cast<uint32_t>(xi) & mask_;
+      i1 = (static_cast<uint32_t>(xi) + 1u) & mask_;
+    } else {
+      i0 = phase_.Bits() >> (32 - index_bits_);
+      i1 = (i0 + 1u) & mask_;
+      xf = static_cast<real>(phase_.Bits() << index_bits_) * kPhaseToUnit;
+    }
 
     /* pos_ is clamped into 0..1, so fpos lands in 0..frames-1 and the
      * truncation is a floor. ff > 0 therefore implies f0 <= frames - 2,
      * which is what keeps the second frame read in range: at pos_ = 1
      * exactly, fpos is exactly frames - 1 and ff is 0. */
-    const float fpos = pos_ * static_cast<float>(t_.frames - 1);
+    const real fpos = pos_ * static_cast<real>(t_.frames - 1);
     const int f0 = static_cast<int>(fpos);
-    const float ff = fpos - static_cast<float>(f0);
+    const real ff = fpos - static_cast<real>(f0);
 
     const float* a = lvl + static_cast<long>(f0) * t_.length;
-    const float s0 = a[i0] + (a[i1] - a[i0]) * xf;
-    float y = s0;
-    if (ff > 0.0f) {
+    const real s0 = static_cast<real>(a[i0]) + (static_cast<real>(a[i1]) - a[i0]) * xf;
+    real y = s0;
+    if (ff > 0.0_r) {
       const float* b = a + t_.length;
-      const float s1 = b[i0] + (b[i1] - b[i0]) * xf;
+      const real s1 = static_cast<real>(b[i0]) + (static_cast<real>(b[i1]) - b[i0]) * xf;
       y = s0 + (s1 - s0) * ff;
     }
 
-    /* The wrap is the unsigned overflow. */
-    phase_ += inc_;
+    phase_.Advance();
     return y;
   }
 
@@ -140,12 +151,12 @@ class WavetableOsc {
 
  private:
   /** Smallest mip level whose top harmonic stays below the output Nyquist. */
-  int LevelFor(float hz) const {
-    if (hz <= 0.0f) return 0;
-    const float allowed = sr_ / (2.0f * hz);
+  int LevelFor(real hz) const {
+    if (hz <= 0.0_r) return 0;
+    const real allowed = sr_ / (2.0_r * hz);
     const int last = t_.levels - 1;
     for (int l = 0; l <= last; ++l) {
-      if (static_cast<float>(t_.max_harm[l]) <= allowed) return l;
+      if (static_cast<real>(t_.max_harm[l]) <= allowed) return l;
     }
     /* Reached by a frequency above the Nyquist, and by a NaN one, since
      * every comparison above is false for a NaN. Both give the most band
@@ -155,9 +166,10 @@ class WavetableOsc {
   }
 
   WavetableMip t_ = kWtMorph;
-  float sr_ = 48000.0f;
-  float hz_ = 0.0f, pos_ = 0.0f;
-  uint32_t phase_ = 0u, inc_ = 0u, mask_ = static_cast<uint32_t>(kWtMorphLength - 1);
+  real sr_ = 48000.0_r;
+  real hz_ = 0.0_r, pos_ = 0.0_r;
+  CyclePhase phase_;
+  uint32_t mask_ = static_cast<uint32_t>(kWtMorphLength - 1);
   int index_bits_ = WtIndexBits(kWtMorphLength), level_ = 0;
 };
 

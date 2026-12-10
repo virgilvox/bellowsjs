@@ -60,7 +60,7 @@ using SpectralPhase = BELLOWS_SPECTRAL_PHASE;
 namespace spectral_detail {
 
 /* Wrap to (-pi, pi]: x - 2 pi round(x / 2 pi), round as Math.round. */
-inline float Princarg(float x) { return x - kTwoPi * fm::Floor(x / kTwoPi + 0.5f); }
+inline real Princarg(real x) { return x - kTwoPi * fm::Floor(x / kTwoPi + 0.5_r); }
 
 /* 2 pi in the phase type, built from integers: the library is compiled
  * with -fsingle-precision-constant, which would turn a double literal
@@ -76,7 +76,7 @@ inline double PhaseExp2(double x) { return pow(2.0, x); }
 inline float PhaseExp2(float x) { return fm::Pow(2.0f, x); }
 
 inline SpectralPhase PrincargPhase(SpectralPhase x) {
-  return x - kTwoPiPhase * PhaseFloor(x / kTwoPiPhase + static_cast<SpectralPhase>(0.5f));
+  return x - kTwoPiPhase * PhaseFloor(x / kTwoPiPhase + static_cast<SpectralPhase>(0.5_r));
 }
 
 /*
@@ -88,8 +88,8 @@ inline SpectralPhase PrincargPhase(SpectralPhase x) {
  */
 inline int NextPeak(const float* mag, int nb, int from) {
   for (int k = from < 2 ? 2 : from; k < nb - 2; ++k) {
-    const float m = mag[k];
-    if (m > 1e-9f && m > mag[k - 1] && m > mag[k - 2] && m >= mag[k + 1] && m >= mag[k + 2]) {
+    const real m = mag[k];
+    if (m > 1e-9_r && m > mag[k - 1] && m > mag[k - 2] && m >= mag[k + 1] && m >= mag[k + 2]) {
       return k;
     }
   }
@@ -98,12 +98,12 @@ inline int NextPeak(const float* mag, int nb, int from) {
 
 /* "fx/blur/" + Math.floor(seed), as the JS string concatenation prints
  * it, into buf (at least 48 bytes). */
-inline void SeedLabel(char* buf, const char* prefix, float seed) {
+inline void SeedLabel(char* buf, const char* prefix, real seed) {
   int n = 0;
   for (const char* p = prefix; *p; ++p) buf[n++] = *p;
   const char* word = nullptr;
   if (isnan(seed)) word = "NaN";
-  else if (isinf(seed)) word = seed > 0.0f ? "Infinity" : "-Infinity";
+  else if (isinf(seed)) word = seed > 0.0_r ? "Infinity" : "-Infinity";
   if (word) {
     for (const char* p = word; *p; ++p) buf[n++] = *p;
     buf[n] = 0;
@@ -112,9 +112,9 @@ inline void SeedLabel(char* buf, const char* prefix, float seed) {
   /* A float this large is an integer already, and past 2^63 the cast is
    * undefined; such a seed cannot reach this exactly through a float
    * anyway, so it is pinned rather than printed. */
-  float f = floorf(seed);
-  if (f > 9.2e18f) f = 9.2e18f;
-  if (f < -9.2e18f) f = -9.2e18f;
+  real f = fm::Floor(seed);
+  if (f > 9.2e18_r) f = 9.2e18_r;
+  if (f < -9.2e18_r) f = -9.2e18_r;
   int64_t v = static_cast<int64_t>(f);
   if (v < 0) {
     buf[n++] = '-';
@@ -171,19 +171,19 @@ class Pair {
   uint32_t Bins() const { return common_.Bins(); }
 
   template <class F>
-  void Process(float* l, float* r, int from, int to, float mix, F&& frame) {
+  void Process(float* l, float* r, int from, int to, real mix, F&& frame) {
     if (!ready_) return;
     uint32_t pos = dry_pos_;
     auto left = [&frame](float* re, float* im) { frame(re, im, 0); };
     auto right = [&frame](float* re, float* im) { frame(re, im, 1); };
     for (int i = from; i < to; ++i) {
-      const float dl = dry_l_[pos];
-      const float dr = dry_r_[pos];
+      const real dl = dry_l_[pos];
+      const real dr = dry_r_[pos];
       dry_l_[pos] = l[i];
       dry_r_[pos] = r[i];
       if (++pos == dry_len_) pos = 0;
-      const float wl = proc_l_.Tick(l[i], left);
-      const float wr = proc_r_.Tick(r[i], right);
+      const real wl = proc_l_.Tick(l[i], left);
+      const real wr = proc_r_.Tick(r[i], right);
       l[i] = dl + (wl - dl) * mix;
       r[i] = dr + (wr - dr) * mix;
     }
@@ -195,8 +195,8 @@ class Pair {
     proc_l_.Reset();
     proc_r_.Reset();
     for (uint32_t i = 0; i < dry_len_; ++i) {
-      dry_l_[i] = 0.0f;
-      dry_r_[i] = 0.0f;
+      dry_l_[i] = 0.0_r;
+      dry_r_[i] = 0.0_r;
     }
     dry_pos_ = 0;
   }
@@ -251,8 +251,8 @@ inline constexpr uint32_t Bins(uint32_t n) { return n / 2u + 1u; }
 class PitchShiftExt {
  public:
   struct Params {
-    float semitones = 0.0f;
-    float mix = 1.0f;
+    real semitones = 0.0_r;
+    real mix = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 2048;
@@ -263,12 +263,12 @@ class PitchShiftExt {
     return spectral_detail::Pair::Samples(kFftSize, kHop) + 8u * kBins;
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     (void)sample_rate; /* the algorithm is in samples; nothing depends on the rate */
     ready_ = false;
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
@@ -289,8 +289,8 @@ class PitchShiftExt {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.semitones = Clamp(p_.semitones, -24.0f, 24.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.semitones = Clamp(p_.semitones, -24.0_r, 24.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     ratio_ = spectral_detail::PhaseExp2(static_cast<SpectralPhase>(p_.semitones) /
                                         static_cast<SpectralPhase>(12));
   }
@@ -306,8 +306,8 @@ class PitchShiftExt {
     if (!ready_) return;
     pair_.Reset();
     for (uint32_t k = 0; k < kBins; ++k) {
-      prev_[0][k] = prev_[1][k] = 0.0f;
-      acc_[0][k] = acc_[1][k] = 0.0f;
+      prev_[0][k] = prev_[1][k] = 0.0_r;
+      acc_[0][k] = acc_[1][k] = 0.0_r;
     }
   }
 
@@ -322,14 +322,14 @@ class PitchShiftExt {
     float* prev = prev_[ch];
     float* acc = acc_[ch];
     for (int k = 0; k < nb; ++k) {
-      mag[k] = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
+      mag[k] = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
       pha[k] = fm::Atan2(im[k], re[k]);
     }
     int p = spectral_detail::NextPeak(mag, nb, 2);
     if (p >= 0) {
       float* out_re = out_re_;
       float* out_im = out_im_;
-      for (int k = 0; k < nb; ++k) out_re[k] = out_im[k] = 0.0f;
+      for (int k = 0; k < nb; ++k) out_re[k] = out_im[k] = 0.0_r;
       const P ratio = ratio_;
       int before = -1;
       while (p >= 0) {
@@ -344,16 +344,16 @@ class PitchShiftExt {
             PrincargPhase(static_cast<P>(pha[p]) - static_cast<P>(prev[p]) - omega * hop);
         const P true_omega = omega + delta / hop;
         const int tp =
-            static_cast<int>(spectral_detail::PhaseFloor(static_cast<P>(p) * ratio + static_cast<P>(0.5f)));
+            static_cast<int>(spectral_detail::PhaseFloor(static_cast<P>(p) * ratio + static_cast<P>(0.5_r)));
         if (tp >= 0 && tp <= nb - 1) {
           /* Advance the accumulated synthesis phase at the target bin by the
            * shifted frequency, then rotate the whole region by the single
            * phasor that puts the peak there (identity locking). */
           const P a = PrincargPhase(static_cast<P>(acc[tp]) + true_omega * ratio * hop);
-          acc[tp] = static_cast<float>(a);
-          const float rot = static_cast<float>(a - static_cast<P>(pha[p]));
-          const float cr = fm::Cos(rot);
-          const float ci = fm::Sin(rot);
+          acc[tp] = static_cast<real>(a);
+          const real rot = static_cast<real>(a - static_cast<P>(pha[p]));
+          const real cr = fm::Cos(rot);
+          const real ci = fm::Sin(rot);
           const int off = tp - p;
           int k0 = lo;
           int k1 = hi;
@@ -372,8 +372,8 @@ class PitchShiftExt {
         re[k] = out_re[k];
         im[k] = out_im[k];
       }
-      im[0] = 0.0f;
-      im[nb - 1] = 0.0f;
+      im[0] = 0.0_r;
+      im[nb - 1] = 0.0_r;
     }
     for (int k = 0; k < nb; ++k) prev[k] = pha[k];
   }
@@ -410,8 +410,8 @@ class PitchShiftExt {
 class FreezeExt {
  public:
   struct Params {
-    float freeze = 0.0f;
-    float mix = 1.0f;
+    real freeze = 0.0_r;
+    real mix = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 2048;
@@ -422,12 +422,12 @@ class FreezeExt {
     return spectral_detail::Pair::Samples(kFftSize, kHop) + 9u * kBins;
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     (void)sample_rate;
     ready_ = false;
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
@@ -449,8 +449,8 @@ class FreezeExt {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    on_ = p_.freeze > 0.5f;
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    on_ = p_.freeze > 0.5_r;
   }
 
   bool Ready() const { return ready_; }
@@ -466,7 +466,7 @@ class FreezeExt {
     for (int c = 0; c < 2; ++c) {
       captured_[c] = false;
       for (uint32_t k = 0; k < kBins; ++k) {
-        prev_[c][k] = delta_[c][k] = mag_[c][k] = acc_[c][k] = 0.0f;
+        prev_[c][k] = delta_[c][k] = mag_[c][k] = acc_[c][k] = 0.0_r;
       }
     }
   }
@@ -483,7 +483,7 @@ class FreezeExt {
       /* Track the per-hop phase advance so a freeze can start any time. */
       captured_[ch] = false;
       for (int k = 0; k < nb; ++k) {
-        delta[k] = Princarg(pha[k] - prev[k]);
+        delta[k] = Princarg(static_cast<real>(pha[k]) - prev[k]);
         prev[k] = pha[k];
       }
       return; /* passthrough */
@@ -493,21 +493,21 @@ class FreezeExt {
     if (!captured_[ch]) {
       captured_[ch] = true;
       for (int k = 0; k < nb; ++k) {
-        mag[k] = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
-        delta[k] = Princarg(pha[k] - prev[k]);
+        mag[k] = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
+        delta[k] = Princarg(static_cast<real>(pha[k]) - prev[k]);
         acc[k] = pha[k];
         prev[k] = pha[k];
       }
       return; /* this frame already is the held frame */
     }
     for (int k = 0; k < nb; ++k) {
-      const float a = Princarg(acc[k] + delta[k]);
+      const real a = Princarg(static_cast<real>(acc[k]) + delta[k]);
       acc[k] = a;
       re[k] = mag[k] * fm::Cos(a);
       im[k] = mag[k] * fm::Sin(a);
     }
-    im[0] = 0.0f;
-    im[nb - 1] = 0.0f;
+    im[0] = 0.0_r;
+    im[nb - 1] = 0.0_r;
   }
 
   Params p_;
@@ -533,9 +533,9 @@ class FreezeExt {
 class BlurExt {
  public:
   struct Params {
-    float amount = 0.5f;
-    float mix = 1.0f;
-    float seed = 1.0f;
+    real amount = 0.5_r;
+    real mix = 1.0_r;
+    real seed = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 2048;
@@ -546,15 +546,15 @@ class BlurExt {
     return spectral_detail::Pair::Samples(kFftSize, kHop) + 2u * kBins;
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     ready_ = false;
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    hop_sec_ = static_cast<float>(kHop) / sr_;
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    hop_sec_ = static_cast<real>(kHop) / sr_;
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
     float* at = buf + spectral_detail::Pair::Samples(kFftSize, kHop);
     avg_[0] = at;
@@ -568,13 +568,13 @@ class BlurExt {
   }
 
   void SetParams(const Params& p) {
-    const bool reseed = isnan(p.seed) != isnan(p_.seed) || (!isnan(p.seed) && floorf(p.seed) != floorf(p_.seed));
+    const bool reseed = isnan(p.seed) != isnan(p_.seed) || (!isnan(p.seed) && fm::Floor(p.seed) != fm::Floor(p_.seed));
     p_ = p;
-    p_.amount = Clamp(p_.amount, 0.0f, 1.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.amount = Clamp(p_.amount, 0.0_r, 1.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     /* amount 0..1 maps to a magnitude averaging time of 0..2 seconds. */
-    const float time_sec = p_.amount * 2.0f;
-    coeff_ = time_sec < 1e-3f ? 1.0f : 1.0f - fm::Exp(-hop_sec_ / time_sec);
+    const real time_sec = p_.amount * 2.0_r;
+    coeff_ = time_sec < 1e-3_r ? 1.0_r : 1.0_r - fm::Exp(-hop_sec_ / time_sec);
     if (reseed) Reseed();
   }
 
@@ -597,31 +597,31 @@ class BlurExt {
   void Reset() {
     if (!ready_) return;
     pair_.Reset();
-    for (uint32_t k = 0; k < kBins; ++k) avg_[0][k] = avg_[1][k] = 0.0f;
+    for (uint32_t k = 0; k < kBins; ++k) avg_[0][k] = avg_[1][k] = 0.0_r;
   }
 
  private:
   void Frame(float* re, float* im, int ch) {
     const int nb = static_cast<int>(kBins);
     float* avg = avg_[ch];
-    const float coeff = coeff_;
+    const real coeff = coeff_;
     for (int k = 0; k < nb; ++k) {
-      const float m = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
-      const float a = avg[k] + coeff * (m - avg[k]);
+      const real m = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
+      const real a = avg[k] + coeff * (m - avg[k]);
       avg[k] = a;
-      const float ph = rng_.Next() * kTwoPi;
+      const real ph = rng_.Next() * kTwoPi;
       re[k] = a * fm::Cos(ph);
       im[k] = a * fm::Sin(ph);
     }
-    im[0] = 0.0f;
-    im[nb - 1] = 0.0f;
+    im[0] = 0.0_r;
+    im[nb - 1] = 0.0_r;
   }
 
   Params p_;
   spectral_detail::Pair pair_;
   Rng rng_;
   float* avg_[2] = {nullptr, nullptr};
-  float sr_ = 48000.0f, hop_sec_ = 0.0f, coeff_ = 1.0f;
+  real sr_ = 48000.0_r, hop_sec_ = 0.0_r, coeff_ = 1.0_r;
   bool ready_ = false;
 };
 
@@ -636,7 +636,7 @@ class BlurExt {
 class RobotExt {
  public:
   struct Params {
-    float mix = 1.0f;
+    real mix = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 1024;
@@ -644,12 +644,12 @@ class RobotExt {
   static constexpr uint32_t kBins = spectral_detail::Bins(kFftSize);
   static constexpr uint32_t Samples() { return spectral_detail::Pair::Samples(kFftSize, kHop); }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     (void)sample_rate;
     ready_ = false;
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
@@ -661,7 +661,7 @@ class RobotExt {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
   }
 
   bool Ready() const { return ready_; }
@@ -674,9 +674,9 @@ class RobotExt {
        * window has gain. Plain zero phase would put it at the frame edge
        * and the Hann window would erase it. */
       for (uint32_t k = 0; k < kBins; ++k) {
-        const float m = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
+        const real m = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
         re[k] = (k & 1u) == 0u ? m : -m;
-        im[k] = 0.0f;
+        im[k] = 0.0_r;
       }
     });
   }
@@ -700,8 +700,8 @@ class RobotExt {
 class WhisperExt {
  public:
   struct Params {
-    float mix = 1.0f;
-    float seed = 1.0f;
+    real mix = 1.0_r;
+    real seed = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 1024;
@@ -709,12 +709,12 @@ class WhisperExt {
   static constexpr uint32_t kBins = spectral_detail::Bins(kFftSize);
   static constexpr uint32_t Samples() { return spectral_detail::Pair::Samples(kFftSize, kHop); }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     (void)sample_rate;
     ready_ = false;
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
@@ -727,9 +727,9 @@ class WhisperExt {
   }
 
   void SetParams(const Params& p) {
-    const bool reseed = isnan(p.seed) != isnan(p_.seed) || (!isnan(p.seed) && floorf(p.seed) != floorf(p_.seed));
+    const bool reseed = isnan(p.seed) != isnan(p_.seed) || (!isnan(p.seed) && fm::Floor(p.seed) != fm::Floor(p_.seed));
     p_ = p;
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     if (reseed) Reseed();
   }
 
@@ -747,13 +747,13 @@ class WhisperExt {
     if (!ready_) return;
     pair_.Process(l, r, from, to, p_.mix, [this](float* re, float* im, int) {
       for (uint32_t k = 0; k < kBins; ++k) {
-        const float m = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
-        const float ph = rng_.Next() * kTwoPi;
+        const real m = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
+        const real ph = rng_.Next() * kTwoPi;
         re[k] = m * fm::Cos(ph);
         im[k] = m * fm::Sin(ph);
       }
-      im[0] = 0.0f;
-      im[kBins - 1u] = 0.0f;
+      im[0] = 0.0_r;
+      im[kBins - 1u] = 0.0_r;
     });
   }
 
@@ -782,8 +782,8 @@ class WhisperExt {
 class DenoiseExt {
  public:
   struct Params {
-    float amount = 1.0f;
-    float mix = 1.0f;
+    real amount = 1.0_r;
+    real mix = 1.0_r;
   };
 
   static constexpr uint32_t kFftSize = 2048;
@@ -794,17 +794,17 @@ class DenoiseExt {
     return spectral_detail::Pair::Samples(kFftSize, kHop) + 4u * kBins;
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len) {
+  bool Init(real sample_rate, float* buf, uint32_t len) {
     Params d;
     return Init(sample_rate, buf, len, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t len, const Params& p) {
+  bool Init(real sample_rate, float* buf, uint32_t len, const Params& p) {
     ready_ = false;
-    const float sr = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    const float hop_sec = static_cast<float>(kHop) / sr;
-    rise_ = fm::Pow(10.0f, (kRiseDbPerSec * hop_sec) / 20.0f);
-    smooth_coeff_ = 1.0f - fm::Exp(-hop_sec / kSmoothSec);
+    const real sr = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    const real hop_sec = static_cast<real>(kHop) / sr;
+    rise_ = fm::Pow(10.0_r, (kRiseDbPerSec * hop_sec) / 20.0_r);
+    smooth_coeff_ = 1.0_r - fm::Exp(-hop_sec / kSmoothSec);
     if (buf == nullptr || len < Samples() || !pair_.Init(kFftSize, kHop, buf, len)) return false;
     float* at = buf + spectral_detail::Pair::Samples(kFftSize, kHop);
     smooth_[0] = at;
@@ -819,8 +819,8 @@ class DenoiseExt {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.amount = Clamp(p_.amount, 0.0f, 4.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.amount = Clamp(p_.amount, 0.0_r, 4.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
   }
 
   bool Ready() const { return ready_; }
@@ -836,7 +836,7 @@ class DenoiseExt {
     for (int c = 0; c < 2; ++c) {
       warmup_[c] = 0;
       for (uint32_t k = 0; k < kBins; ++k) {
-        smooth_[c][k] = 0.0f;
+        smooth_[c][k] = 0.0_r;
         floor_[c][k] = INFINITY;
       }
     }
@@ -844,11 +844,11 @@ class DenoiseExt {
 
  private:
   /* Residual magnitude never drops below this fraction of the input. */
-  static constexpr float kFloor = 0.02f;
+  static constexpr real kFloor = 0.02_r;
   /* Noise floor estimate rise rate in dB per second. */
-  static constexpr float kRiseDbPerSec = 1.5f;
+  static constexpr real kRiseDbPerSec = 1.5_r;
   /* One-pole magnitude smoothing time feeding the minimum tracker. */
-  static constexpr float kSmoothSec = 0.05f;
+  static constexpr real kSmoothSec = 0.05_r;
   /* Frames to wait before the floor starts capturing, covering the STFT
    * ramp-in and the smoother's own convergence from zero. */
   static constexpr int kWarmupFrames = 10;
@@ -857,30 +857,30 @@ class DenoiseExt {
     const int nb = static_cast<int>(kBins);
     float* smooth = smooth_[ch];
     float* floor = floor_[ch];
-    const float a = smooth_coeff_;
-    const float rise = rise_;
-    const float amount = p_.amount;
+    const real a = smooth_coeff_;
+    const real rise = rise_;
+    const real amount = p_.amount;
     /* During warmup the frames are the zero-padded STFT ramp-in and the
      * smoother is still converging from zero, so the floor must not
      * capture yet or it would lock onto a near-zero estimate. */
     const bool capture = warmup_[ch] >= kWarmupFrames;
     if (!capture) ++warmup_[ch];
     for (int k = 0; k < nb; ++k) {
-      const float m = fm::Sqrt(re[k] * re[k] + im[k] * im[k]);
+      const real m = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
       /* Smooth the magnitude, track its running minimum with a slow
        * exponential rise so the floor recovers after loud passages. */
-      const float sm = smooth[k] + a * (m - smooth[k]);
+      const real sm = smooth[k] + a * (m - smooth[k]);
       smooth[k] = sm;
-      float f = floor[k];
+      real f = floor[k];
       if (capture) {
-        f = sm < f ? sm : f * rise + 1e-9f;
+        f = sm < f ? sm : f * rise + 1e-9_r;
         floor[k] = f;
       }
       if (isinf(f)) continue; /* warmup: pass the bin through */
-      float target = m - amount * f;
-      const float least = m * kFloor;
+      real target = m - amount * f;
+      const real least = m * kFloor;
       if (target < least) target = least;
-      const float g = m > 1e-12f ? target / m : 0.0f;
+      const real g = m > 1e-12_r ? target / m : 0.0_r;
       re[k] *= g;
       im[k] *= g;
     }
@@ -891,7 +891,7 @@ class DenoiseExt {
   float* smooth_[2] = {nullptr, nullptr};
   float* floor_[2] = {nullptr, nullptr};
   int warmup_[2] = {0, 0};
-  float rise_ = 1.0f, smooth_coeff_ = 1.0f;
+  real rise_ = 1.0_r, smooth_coeff_ = 1.0_r;
   bool ready_ = false;
 };
 
@@ -908,12 +908,12 @@ class SpectralOwned : public Ext {
  public:
   static constexpr uint32_t kStoreSamples = Ext::Samples();
 
-  bool Init(float sample_rate) {
+  bool Init(real sample_rate) {
     typename Ext::Params d;
     return Init(sample_rate, d);
   }
 
-  bool Init(float sample_rate, const typename Ext::Params& p) {
+  bool Init(real sample_rate, const typename Ext::Params& p) {
     return Ext::Init(sample_rate, store_, kStoreSamples, p);
   }
 

@@ -53,12 +53,12 @@ namespace bellows {
 enum class SatCurve { kTanh = 0, kSoft = 1, kFold = 2, kCheby = 3 };
 
 /* Chebyshev weights for harmonics 1 through 5 of the cheby curve. */
-inline constexpr float kSatChebyCoeffs[5] = {0.5f, 0.25f, 0.15f, 0.08f, 0.04f};
+inline constexpr real kSatChebyCoeffs[5] = {0.5_r, 0.25_r, 0.15_r, 0.08_r, 0.04_r};
 /* Tilt pivot and range of the tone control. */
-inline constexpr float kSatTiltPivotHz = 700.0f;
-inline constexpr float kSatTiltRangeDb = 6.0f;
+inline constexpr real kSatTiltPivotHz = 700.0_r;
+inline constexpr real kSatTiltRangeDb = 6.0_r;
 /* Reference level the auto compensation holds constant through the curve. */
-inline constexpr float kSatCompRef = 0.5f;
+inline constexpr real kSatCompRef = 0.5_r;
 
 namespace detail {
 
@@ -105,19 +105,19 @@ class Saturator {
       (kOversample == 4) ? 24u : ((kOversample == 2) ? 16u : 0u);
 
   struct Params {
-    float drive = 2.0f;
+    real drive = 2.0_r;
     SatCurve curve = SatCurve::kTanh;
-    float tone = 0.0f;
-    float output_db = 0.0f;
-    float mix = 1.0f;
+    real tone = 0.0_r;
+    real output_db = 0.0_r;
+    real mix = 1.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     tilt_l_.Init(sample_rate);
     tilt_r_.Init(sample_rate);
     tilt_l_.SetLowpass(kSatTiltPivotHz);
@@ -128,10 +128,10 @@ class Saturator {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.drive = Clamp(p_.drive, 0.1f, 20.0f);
-    p_.tone = Clamp(p_.tone, -1.0f, 1.0f);
-    p_.output_db = Clamp(p_.output_db, -24.0f, 24.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.drive = Clamp(p_.drive, 0.1_r, 20.0_r);
+    p_.tone = Clamp(p_.tone, -1.0_r, 1.0_r);
+    p_.output_db = Clamp(p_.output_db, -24.0_r, 24.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     g_lo_ = fm::DbToGain(-p_.tone * kSatTiltRangeDb);
     g_hi_ = fm::DbToGain(p_.tone * kSatTiltRangeDb);
     out_gain_ = fm::DbToGain(p_.output_db);
@@ -142,17 +142,17 @@ class Saturator {
     if constexpr (kOversample == 1) {
       /* No latency to compensate, so dry and wet are the same sample and
        * the whole effect fuses into one pass with no scratch at all. */
-      const float mix = p_.mix;
-      const float dry_amt = 1.0f - mix;
+      const real mix = p_.mix;
+      const real dry_amt = 1.0_r - mix;
       for (int i = from; i < to; ++i) {
-        const float xl = l[i];
-        const float xr = r[i];
-        const float sl = ShapeOne(xl);
-        const float sr = ShapeOne(xr);
-        const float lp_l = tilt_l_.Process(sl);
-        const float lp_r = tilt_r_.Process(sr);
-        const float wet_l = (g_lo_ * lp_l + g_hi_ * (sl - lp_l)) * comp_;
-        const float wet_r = (g_lo_ * lp_r + g_hi_ * (sr - lp_r)) * comp_;
+        const real xl = l[i];
+        const real xr = r[i];
+        const real sl = ShapeOne(xl);
+        const real sr = ShapeOne(xr);
+        const real lp_l = tilt_l_.Process(sl);
+        const real lp_r = tilt_r_.Process(sr);
+        const real wet_l = (g_lo_ * lp_l + g_hi_ * (sl - lp_l)) * comp_;
+        const real wet_r = (g_lo_ * lp_r + g_hi_ * (sr - lp_r)) * comp_;
         l[i] = (xl * dry_amt + wet_l * mix) * out_gain_;
         r[i] = (xr * dry_amt + wet_r * mix) * out_gain_;
       }
@@ -176,7 +176,7 @@ class Saturator {
    * legal factor it will never instantiate at kOversample 1. */
   static constexpr int kOsFactor = (kOversample == 1) ? 2 : kOversample;
 
-  inline float ShapeOne(float x) const {
+  inline real ShapeOne(real x) const {
     switch (p_.curve) {
       case SatCurve::kTanh:
         return TanhShape(x, p_.drive);
@@ -186,19 +186,19 @@ class Saturator {
         return Foldback(x, p_.drive);
       case SatCurve::kCheby:
       default:
-        return Cheby(Clamp(x * p_.drive, -1.0f, 1.0f));
+        return Cheby(Clamp(x * p_.drive, -1.0_r, 1.0_r));
     }
   }
 
   /* Sum of the first five Chebyshev polynomials of the first kind by the
    * T(n+1) = 2x T(n) - T(n-1) recurrence. */
-  static inline float Cheby(float x) {
-    float t_prev = 1.0f;
-    float t_cur = x;
-    float y = 0.0f;
+  static inline real Cheby(real x) {
+    real t_prev = 1.0_r;
+    real t_cur = x;
+    real y = 0.0_r;
     for (int k = 0; k < 5; ++k) {
       y += kSatChebyCoeffs[k] * t_cur;
-      const float t_next = 2.0f * x * t_cur - t_prev;
+      const real t_next = 2.0_r * x * t_cur - t_prev;
       t_prev = t_cur;
       t_cur = t_next;
     }
@@ -209,14 +209,14 @@ class Saturator {
    * set the wet gain that restores it. Off the audio path, parameter
    * changes only. */
   void UpdateComp() {
-    float acc = 0.0f;
+    real acc = 0.0_r;
     for (int k = 0; k < 64; ++k) {
-      const float y = ShapeOne(kSatCompRef * fm::Sin(kTwoPi * static_cast<float>(k) / 64.0f));
+      const real y = ShapeOne(kSatCompRef * fm::Sin(kTwoPi * static_cast<real>(k) / 64.0_r));
       acc += y * y;
     }
-    const float rms_out = fm::Sqrt(acc / 64.0f);
-    const float rms_in = kSatCompRef * kSqrtHalf;
-    comp_ = Clamp(rms_in / (rms_out > 1e-4f ? rms_out : 1e-4f), 0.05f, 8.0f);
+    const real rms_out = fm::Sqrt(acc / 64.0_r);
+    const real rms_in = kSatCompRef * kSqrtHalf;
+    comp_ = Clamp(rms_in / (rms_out > 1e-4_r ? rms_out : 1e-4_r), 0.05_r, 8.0_r);
   }
 
   void Chunk(float* l, float* r, int from, int to) {
@@ -236,17 +236,17 @@ class Saturator {
       for (int k = 0; k < hi; ++k) up[k] = ShapeOne(up[k]);
       state_.os_r.Down(up, r, from, to);
 
-      const float mix = p_.mix;
-      const float dry_amt = 1.0f - mix;
+      const real mix = p_.mix;
+      const real dry_amt = 1.0_r - mix;
       const int32_t look = static_cast<int32_t>(kLatency);
       for (int j = 0; j < n; ++j) {
         const int i = from + j;
-        const float lp_l = tilt_l_.Process(l[i]);
-        const float wet_l = (g_lo_ * lp_l + g_hi_ * (l[i] - lp_l)) * comp_;
+        const real lp_l = tilt_l_.Process(l[i]);
+        const real wet_l = (g_lo_ * lp_l + g_hi_ * (l[i] - lp_l)) * comp_;
         state_.dl_l.Write(state_.dry_l[j]);
         l[i] = (state_.dl_l.ReadInt(look) * dry_amt + wet_l * mix) * out_gain_;
-        const float lp_r = tilt_r_.Process(r[i]);
-        const float wet_r = (g_lo_ * lp_r + g_hi_ * (r[i] - lp_r)) * comp_;
+        const real lp_r = tilt_r_.Process(r[i]);
+        const real wet_r = (g_lo_ * lp_r + g_hi_ * (r[i] - lp_r)) * comp_;
         state_.dl_r.Write(state_.dry_r[j]);
         r[i] = (state_.dl_r.ReadInt(look) * dry_amt + wet_r * mix) * out_gain_;
       }
@@ -256,7 +256,7 @@ class Saturator {
   Params p_;
   OnePole tilt_l_, tilt_r_;
   detail::SatOsState<(kOversample != 1), kOsFactor, kMaxBlock, kLatency> state_;
-  float comp_ = 1.0f, g_lo_ = 1.0f, g_hi_ = 1.0f, out_gain_ = 1.0f;
+  real comp_ = 1.0_r, g_lo_ = 1.0_r, g_hi_ = 1.0_r, out_gain_ = 1.0_r;
 };
 
 }  // namespace bellows

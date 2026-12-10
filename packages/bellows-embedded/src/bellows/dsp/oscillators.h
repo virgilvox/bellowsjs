@@ -12,11 +12,11 @@ enum class BlepShape { kSaw, kSquare, kTriangle, kSine };
 
 class BlepOsc {
  public:
-  void Init(float sample_rate) { sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE)); }
+  void Init(real sample_rate) { sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE)); }
   void SetShape(BlepShape s) { shape_ = s; }
-  void SetFreq(float hz) {
-    float d = hz / sr_;
-    dt_ = d < 0.0f ? 0.0f : (d > 0.49f ? 0.49f : d);
+  void SetFreq(real hz) {
+    real d = hz / sr_;
+    dt_ = d < 0.0_r ? 0.0_r : (d > 0.49_r ? 0.49_r : d);
     /* The residual sum needs (x - m) / dt once per EDGE, and dt does not
      * change inside that loop, so the reciprocal is taken here instead.
      * Without -ffast-math the compiler will not do this for you: it is not
@@ -26,15 +26,16 @@ class BlepOsc {
      * three for vmul. The instruction count does not move, so the win is
      * latency rather than size, and it is NOT measured: nothing here has
      * run on a board. The bring-up sketch's per-stage CPU readout is where
-     * it gets confirmed or dropped. */
-    inv_dt_ = dt_ > 0.0f ? 1.0f / dt_ : 0.0f;
+     * it gets confirmed or dropped. The double build divides, as the JS
+     * does, so its edges land on the JS's bits. */
+    inv_dt_ = dt_ > 0.0_r ? 1.0_r / dt_ : 0.0_r;
   }
-  void SetPulseWidth(float pw) { pw_ = pw < 0.01f ? 0.01f : (pw > 0.99f ? 0.99f : pw); }
-  void Reset(float phase = 0.0f) { phase_ = phase - floorf(phase); }
+  void SetPulseWidth(real pw) { pw_ = pw < 0.01_r ? 0.01_r : (pw > 0.99_r ? 0.99_r : pw); }
+  void Reset(real phase = 0.0_r) { phase_ = phase - fm::Floor(phase); }
 
   /* Runtime shape, chosen with SetShape. Identical arithmetic to the four
    * methods below, which is where it dispatches. */
-  inline float Process() {
+  inline real Process() {
     switch (shape_) {
       case BlepShape::kSaw: return ProcessSaw();
       case BlepShape::kSquare: return ProcessSquare();
@@ -44,8 +45,8 @@ class BlepOsc {
     /* An enum value outside the four still advances the phase, which is
      * what the old switch did by falling out of its default-less body. */
     phase_ += dt_;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
-    return 0.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
+    return 0.0_r;
   }
 
   /*
@@ -63,112 +64,112 @@ class BlepOsc {
    * SetShape is ignored by these, by definition. Mixing them with
    * Process() on one instance is legal and does what it looks like.
    */
-  inline float ProcessSaw() {
-    const float t = phase_, dt = dt_;
-    float y = 2.0f * t - 1.0f;
-    if (dt > 0.0f) y += SumBlep(t, -2.0f);
+  inline real ProcessSaw() {
+    const real t = phase_, dt = dt_;
+    real y = 2.0_r * t - 1.0_r;
+    if (dt > 0.0_r) y += SumBlep(t, -2.0_r);
     phase_ += dt;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
 
-  inline float ProcessSquare() {
-    const float t = phase_, dt = dt_;
-    float y = t < pw_ ? 1.0f : -1.0f;
-    if (dt > 0.0f) {
-      y += SumBlep(t, 2.0f);
-      y += SumBlep(t - pw_, -2.0f);
+  inline real ProcessSquare() {
+    const real t = phase_, dt = dt_;
+    real y = t < pw_ ? 1.0_r : -1.0_r;
+    if (dt > 0.0_r) {
+      y += SumBlep(t, 2.0_r);
+      y += SumBlep(t - pw_, -2.0_r);
     }
     phase_ += dt;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
 
-  inline float ProcessTriangle() {
-    const float t = phase_, dt = dt_;
-    float y = t < 0.5f ? 4.0f * t - 1.0f : 3.0f - 4.0f * t;
-    if (dt > 0.0f) {
-      const float mu = 8.0f * dt;
+  inline real ProcessTriangle() {
+    const real t = phase_, dt = dt_;
+    real y = t < 0.5_r ? 4.0_r * t - 1.0_r : 3.0_r - 4.0_r * t;
+    if (dt > 0.0_r) {
+      const real mu = 8.0_r * dt;
       y += SumBlamp(t, mu);
-      y += SumBlamp(t - 0.5f, -mu);
+      y += SumBlamp(t - 0.5_r, -mu);
     }
     phase_ += dt;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
 
-  inline float ProcessSine() {
-    const float y = fm::Sin(6.28318530717959f * phase_);
+  inline real ProcessSine() {
+    const real y = fm::Sin(kTwoPi * phase_);
     phase_ += dt_;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
 
  private:
-  static inline float BlepResidual(float d) {
-    float pos = (d + kBlepKernelHalf) * kBlepTableRes;
+  static inline real BlepResidual(real d) {
+    real pos = (d + kBlepKernelHalf) * kBlepTableRes;
     int i = static_cast<int>(fm::Floor(pos));
-    if (i < 0 || i >= kBlepTableLen - 1) return 0.0f;
-    float f = pos - static_cast<float>(i);
-    float v = kBlepStep[i] + (kBlepStep[i + 1] - kBlepStep[i]) * f;
-    return v - (d >= 0.0f ? 1.0f : 0.0f);
+    if (i < 0 || i >= kBlepTableLen - 1) return 0.0_r;
+    real f = pos - static_cast<real>(i);
+    real v = kBlepStep[i] + (kBlepStep[i + 1] - kBlepStep[i]) * f;
+    return v - (d >= 0.0_r ? 1.0_r : 0.0_r);
   }
 
-  static inline float BlampResidual(float d) {
-    float pos = (d + kBlepKernelHalf) * kBlepTableRes;
+  static inline real BlampResidual(real d) {
+    real pos = (d + kBlepKernelHalf) * kBlepTableRes;
     int i = static_cast<int>(fm::Floor(pos));
-    if (i < 0 || i >= kBlepTableLen - 1) return 0.0f;
-    float f = pos - static_cast<float>(i);
+    if (i < 0 || i >= kBlepTableLen - 1) return 0.0_r;
+    real f = pos - static_cast<real>(i);
     return kBlepRamp[i] + (kBlepRamp[i + 1] - kBlepRamp[i]) * f;
   }
 
-  inline float SumBlep(float x, float height) const {
-    float dt = dt_;
-    float w = kBlepKernelHalf * dt;
+  inline real SumBlep(real x, real height) const {
+    real dt = dt_;
+    real w = kBlepKernelHalf * dt;
     int lo = static_cast<int>(fm::Ceil(x - w));
     int hi = static_cast<int>(fm::Floor(x + w));
-    float y = 0.0f;
-    for (int m = lo; m <= hi; ++m) y += height * BlepResidual((x - static_cast<float>(m)) * inv_dt_);
+    real y = 0.0_r;
+    for (int m = lo; m <= hi; ++m) y += height * BlepResidual(kRealIsDouble ? (x - static_cast<real>(m)) / dt : (x - static_cast<real>(m)) * inv_dt_);
     return y;
   }
 
-  inline float SumBlamp(float x, float mu) const {
-    float dt = dt_;
-    float w = kBlepKernelHalf * dt;
+  inline real SumBlamp(real x, real mu) const {
+    real dt = dt_;
+    real w = kBlepKernelHalf * dt;
     int lo = static_cast<int>(fm::Ceil(x - w));
     int hi = static_cast<int>(fm::Floor(x + w));
-    float y = 0.0f;
-    for (int m = lo; m <= hi; ++m) y += mu * BlampResidual((x - static_cast<float>(m)) * inv_dt_);
+    real y = 0.0_r;
+    for (int m = lo; m <= hi; ++m) y += mu * BlampResidual(kRealIsDouble ? (x - static_cast<real>(m)) / dt : (x - static_cast<real>(m)) * inv_dt_);
     return y;
   }
 
-  float sr_ = 48000.0f, phase_ = 0.0f, dt_ = 0.0f, inv_dt_ = 0.0f, pw_ = 0.5f;
+  real sr_ = 48000.0_r, phase_ = 0.0_r, dt_ = 0.0_r, inv_dt_ = 0.0_r, pw_ = 0.5_r;
   BlepShape shape_ = BlepShape::kSaw;
 };
 
 class SineOsc {
  public:
-  void Init(float sample_rate) { sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE)); }
-  void SetFreq(float hz) {
-    float d = hz / sr_;
-    dt_ = d < 0.0f ? 0.0f : (d > 0.5f ? 0.5f : d);
+  void Init(real sample_rate) { sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE)); }
+  void SetFreq(real hz) {
+    real d = hz / sr_;
+    dt_ = d < 0.0_r ? 0.0_r : (d > 0.5_r ? 0.5_r : d);
   }
-  void Reset(float phase = 0.0f) { phase_ = phase - floorf(phase); }
-  inline float Process() {
-    float y = fm::Sin(6.28318530717959f * phase_);
+  void Reset(real phase = 0.0_r) { phase_ = phase - fm::Floor(phase); }
+  inline real Process() {
+    real y = fm::Sin(kTwoPi * phase_);
     phase_ += dt_;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
-  inline float ProcessPm(float pm) {
-    float y = fm::Sin(6.28318530717959f * phase_ + pm);
+  inline real ProcessPm(real pm) {
+    real y = fm::Sin(kTwoPi * phase_ + pm);
     phase_ += dt_;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
+    if (phase_ >= 1.0_r) phase_ -= 1.0_r;
     return y;
   }
 
  private:
-  float sr_ = 48000.0f, phase_ = 0.0f, dt_ = 0.0f;
+  real sr_ = 48000.0_r, phase_ = 0.0_r, dt_ = 0.0_r;
 };
 
 }  // namespace bellows

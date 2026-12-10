@@ -19,7 +19,7 @@
 
 namespace bwasm {
 
-Voice* NewVoice(int unit, float sr, const char* label, const float* vals, int variant) {
+Voice* NewVoice(int unit, real sr, const char* label, const real* vals, int variant) {
   using namespace bellows;
   switch (unit) {
     case kUnitVa: {

@@ -289,7 +289,28 @@ inline float Tan(float x) { return tanf(x); }
 inline float Atan2(float y, float x) { return atan2f(y, x); }
 inline float Sqrt(float x) { return sqrtf(x); }
 
+/* The double build (BELLOWS_REAL=double) calls libm's double functions, the ones the
+ * TypeScript's Math.sin, Math.exp and the rest stand for. */
+inline double Sin(double x) { return sin(x); }
+inline double Cos(double x) { return cos(x); }
+inline double Tanh(double x) { return tanh(x); }
+inline double Exp(double x) { return exp(x); }
+inline double Exp2(double x) { return exp2(x); }
+inline double Log2(double x) { return log2(x); }
+inline double Pow(double base, double e) { return pow(base, e); }
+inline double Log(double x) { return log(x); }
+inline double Tan(double x) { return tan(x); }
+inline double Atan2(double y, double x) { return atan2(y, x); }
+inline double Sqrt(double x) { return sqrt(x); }
+
 #endif
+
+static_assert(!(BELLOWS_FAST_MATH && kRealIsDouble), "BELLOWS_FAST_MATH approximates in float; build BELLOWS_REAL=double without it");
+
+inline double Floor(double x) { return floor(x); }
+inline float Abs(float x) { return fabsf(x); }
+inline double Abs(double x) { return fabs(x); }
+inline double Ceil(double x) { return ceil(x); }
 
 /* Semitone and cent ratios, the two conversions the engines do most. */
 inline float CentsRatio(float cents) { return Exp2(cents * (1.0f / 1200.0f)); }
@@ -297,6 +318,16 @@ inline float SemisRatio(float semis) { return Exp2(semis * (1.0f / 12.0f)); }
 
 /* Decibel conversions, matching dbToGain/gainToDb in the JS. */
 inline float DbToGain(float db) { return Exp2(db * (1.0f / 6.020599913279624f)); }
+
+/* 2^x where the TypeScript writes Math.pow(2, x): exp2 in float as always, pow in double, which
+ * is what the JS computes. */
+inline float PowTwo(float x) { return Exp2(x); }
+inline double PowTwo(double x) { return pow(2.0, x); }
+
+/* In double, the TypeScript's own forms: Math.pow(2, c / 1200), Math.pow(10, db / 20). */
+inline double CentsRatio(double cents) { return pow(2.0, cents / 1200.0); }
+inline double SemisRatio(double semis) { return pow(2.0, semis / 12.0); }
+inline double DbToGain(double db) { return pow(10.0, db / 20.0); }
 
 }  // namespace fm
 }  // namespace bellows

@@ -62,11 +62,26 @@ autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, ro
 denoise. That is every unit bellowsjs 0.5.3 registers. The singing voice lives in bellows-voice
 and plays in JavaScript.
 
-The module is 649 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
-plays (bellows-embedded ships 512 to fit a small part's flash). The plugin carries it as base64,
-958 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
+The module is 602 KB, a third of it the wavetable morph table at the 2048 points the TypeScript
+plays (bellows-embedded ships 512 to fit a small part's flash), stripped of names at link time;
+320 KB gzipped, 221 KB with brotli. The plugin carries it as base64,
+896 KB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.
+
+## The same samples as the TypeScript
+
+The module computes in double where the TypeScript computes in double, and rounds to float exactly
+where the TypeScript writes a Float32Array: bellows-embedded built with `BELLOWS_REAL=double`, its
+compute type, where a microcontroller builds float. Phase accumulators, tables, constants, the
+smoother and the sample positions follow the TypeScript's own forms in that build, and parameters
+cross the ABI as f64. So a unit here plays the TypeScript unit's samples bit for bit: 51 of the 55
+unit rows in `test/parity.mjs` are identical at 44.1, 48 and 96 kHz, and so are the kernel, the
+banks, the FFT and the STFT. The module's libm (musl) and V8's `Math` (fdlibm) differ in the last
+bit of sin, cos, pow, tanh and atan2 on 0.15 to 9.9 percent of inputs (measured, 200000 each),
+which a float output almost always rounds away: the bowed string at 96 kHz shows it at 6e-18, and
+the three effects that accumulate phase from atan2 per bin (pitchshift, freeze, denoise) at 1e-19
+to 3e-6.
 
 ## How it fits
 
@@ -121,9 +136,8 @@ node tools/browser-test.mjs           headless Chrome, through the worklet, agai
 
 `test/parity.mjs` plays each engine as three overlapping notes with params off their defaults
 and one param changed while they sound, and each effect on a VA chord with one param changed
-mid-render. Gates are set at about two and a half times the worst measured figure, with the
-reason beside any looser than 1e-3, and each row was checked to fail on a wrong param mapping or
-a dropped live change.
+mid-render. Every gate is exact (1e-12) but the three libm rows above, which carry their reasons;
+a change of 1e-7 in one envelope constant fails every row that uses it.
 
 `test/kernel-parity.mjs` has two kinds of row. The exact rows play only foreign units, so every
 sample the units make is the TypeScript's own and everything the kernel does around them is
@@ -136,7 +150,8 @@ shape changing between blocks (outputs added, dropped and absent, mono, empty an
 outputs, inputs stereo, mono and unconnected), every output array compared; each of seven
 deliberate routing faults made it differ or throw. The native rows play the module's units on whole
 scores (the golden piece, every engine and effect at once, banks with a shared round robin and a
-re-registered bank, mixed native and foreign), gated like the unit rows. The worklet script must
+re-registered bank, mixed native and foreign), exact but for the every-engine row, which carries
+the freeze and pitch shift channels. The worklet script must
 give the calling thread's samples bit for bit.
 
 `tools/browser-test.mjs` renders through an OfflineAudioContext with the plugin added by
@@ -145,12 +160,15 @@ outputs score, oscillators feeding two inputs, renders each output through the r
 with both kernels, and they give the same samples.
 
 Through the kernel on one Apple arm64 machine under Node 22, eight voices or one effect at
-48 kHz, the module's kernel ran 1.4 to 2.8 times faster than the TypeScript on the engines and
-2.4 to 6.7 times on the effects (the plate most), and a whole mix of 18 channels with an effect
-each, two buses and a master chain 1.8 times faster. Run `test/bench.mjs` rather than quote these.
+48 kHz, the double module ran 1.0 to 2.4 times as fast as the TypeScript on the engines (the VA
+level, where libm's double tanh and pow dominate) and 1.8 to 6.6 times on the effects (the plate
+most), and a whole mix of 18 channels with an effect each, two buses and a master chain 1.4 times
+as fast. The float build ran that mix 1.8 times as fast; exactness costs that much. Run
+`test/bench.mjs` rather than quote these.
 
 ## Building
 
 Needs the toolchain bellows-embedded's `tools/wasm` uses: Homebrew LLVM's clang, rust-lld and
-Rust's `wasm32-unknown-unknown` target. `npm run gen -w packages/bellows-wasm` regenerates the
+Rust's `wasm32-unknown-unknown` target. `BELLOWS_WASM_REAL=float node tools/build.mjs` builds the
+float library instead, which is what a microcontroller runs, for comparing the two. `npm run gen -w packages/bellows-wasm` regenerates the
 two tables after a ParamSpec change; `gen:check` fails when they are stale.

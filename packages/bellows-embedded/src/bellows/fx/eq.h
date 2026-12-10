@@ -27,8 +27,8 @@ namespace bellows {
 
 /* Transcribed from BAND_MODES, BAND_FREQS and BAND_QS in eq.ts. */
 inline constexpr int kEqBands = 6;
-inline constexpr float kEqBandFreq[kEqBands] = {80.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 12000.0f};
-inline constexpr float kEqBandQ[kEqBands] = {0.707f, 1.0f, 1.0f, 1.0f, 1.0f, 0.707f};
+inline constexpr real kEqBandFreq[kEqBands] = {80.0_r, 250.0_r, 800.0_r, 2500.0_r, 6000.0_r, 12000.0_r};
+inline constexpr real kEqBandQ[kEqBands] = {0.707_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r, 0.707_r};
 
 inline SvfMode EqBandMode(int i) {
   if (i == 0) return SvfMode::kLowShelf;
@@ -39,32 +39,32 @@ inline SvfMode EqBandMode(int i) {
 /** One band: a stereo pair of Svfs sharing frequency, gain and q. */
 class EqBand {
  public:
-  void Init(float sample_rate, SvfMode mode, float freq, float q) {
+  void Init(real sample_rate, SvfMode mode, real freq, real q) {
     for (int c = 0; c < 2; ++c) {
       svf_[c].Init(sample_rate);
       svf_[c].SetMode(mode);
     }
     freq_ = freq;
     q_ = q;
-    gain_db_ = 0.0f;
+    gain_db_ = 0.0_r;
     enabled_ = true;
     Update();
   }
 
-  void Set(float freq, float gain_db, float q, bool enabled) {
-    const bool was_active = enabled_ && gain_db_ != 0.0f;
+  void Set(real freq, real gain_db, real q, bool enabled) {
+    const bool was_active = enabled_ && gain_db_ != 0.0_r;
     freq_ = freq;
     gain_db_ = gain_db;
     q_ = q;
     enabled_ = enabled;
-    const bool now_active = enabled_ && gain_db_ != 0.0f;
+    const bool now_active = enabled_ && gain_db_ != 0.0_r;
     if (now_active && !was_active) Reset();
     Update();
   }
 
-  bool Bypassed() const { return !enabled_ || gain_db_ == 0.0f; }
+  bool Bypassed() const { return !enabled_ || gain_db_ == 0.0_r; }
 
-  inline float Process(int ch, float x) { return svf_[ch].Process(x); }
+  inline real Process(int ch, real x) { return svf_[ch].Process(x); }
 
   void Reset() {
     svf_[0].Reset();
@@ -76,7 +76,7 @@ class EqBand {
     for (int c = 0; c < 2; ++c) svf_[c].Set(freq_, q_, gain_db_);
   }
   Svf svf_[2];
-  float freq_ = 1000.0f, gain_db_ = 0.0f, q_ = 1.0f;
+  real freq_ = 1000.0_r, gain_db_ = 0.0_r, q_ = 1.0_r;
   bool enabled_ = true;
 };
 
@@ -84,26 +84,26 @@ class EqBand {
 class Eq6 {
  public:
   struct Band {
-    float freq;
-    float gain_db;
-    float q;
+    real freq;
+    real gain_db;
+    real q;
     bool enabled;
   };
 
   struct Params {
     Band band[kEqBands] = {
-        {80.0f, 0.0f, 0.707f, true},   {250.0f, 0.0f, 1.0f, true},
-        {800.0f, 0.0f, 1.0f, true},    {2500.0f, 0.0f, 1.0f, true},
-        {6000.0f, 0.0f, 1.0f, true},   {12000.0f, 0.0f, 0.707f, true},
+        {80.0_r, 0.0_r, 0.707_r, true},   {250.0_r, 0.0_r, 1.0_r, true},
+        {800.0_r, 0.0_r, 1.0_r, true},    {2500.0_r, 0.0_r, 1.0_r, true},
+        {6000.0_r, 0.0_r, 1.0_r, true},   {12000.0_r, 0.0_r, 0.707_r, true},
     };
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     for (int i = 0; i < kEqBands; ++i) {
       bands_[i].Init(sample_rate, EqBandMode(i), kEqBandFreq[i], kEqBandQ[i]);
     }
@@ -141,33 +141,33 @@ class Eq6 {
 class Eq3 {
  public:
   struct Params {
-    float low_freq = 120.0f, low_gain = 0.0f;
-    float mid_freq = 1000.0f, mid_gain = 0.0f, mid_q = 0.7f;
-    float high_freq = 6000.0f, high_gain = 0.0f;
+    real low_freq = 120.0_r, low_gain = 0.0_r;
+    real mid_freq = 1000.0_r, mid_gain = 0.0_r, mid_q = 0.7_r;
+    real high_freq = 6000.0_r, high_gain = 0.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    low_.Init(sample_rate, SvfMode::kLowShelf, p.low_freq, 0.7071f);
+  void Init(real sample_rate, const Params& p) {
+    low_.Init(sample_rate, SvfMode::kLowShelf, p.low_freq, 0.7071_r);
     mid_.Init(sample_rate, SvfMode::kBell, p.mid_freq, p.mid_q);
-    high_.Init(sample_rate, SvfMode::kHighShelf, p.high_freq, 0.7071f);
+    high_.Init(sample_rate, SvfMode::kHighShelf, p.high_freq, 0.7071_r);
     SetParams(p);
   }
 
   void SetParams(const Params& p) {
-    low_.Set(p.low_freq, p.low_gain, 0.7071f, true);
+    low_.Set(p.low_freq, p.low_gain, 0.7071_r, true);
     mid_.Set(p.mid_freq, p.mid_gain, p.mid_q, true);
-    high_.Set(p.high_freq, p.high_gain, 0.7071f, true);
+    high_.Set(p.high_freq, p.high_gain, 0.7071_r, true);
   }
 
   void Process(float* l, float* r, int from, int to) {
     for (int n = from; n < to; ++n) {
-      float xl = l[n];
-      float xr = r[n];
+      real xl = l[n];
+      real xr = r[n];
       if (!low_.Bypassed()) {
         xl = low_.Process(0, xl);
         xr = low_.Process(1, xr);

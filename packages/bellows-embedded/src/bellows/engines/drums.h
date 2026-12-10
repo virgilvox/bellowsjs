@@ -19,16 +19,16 @@ namespace bellows {
 class Kick {
  public:
   struct Params {
-    float click_tune = 6.0f;
-    float pitch_decay = 0.05f;
-    float decay = 0.4f;
-    float drive = 2.0f;
+    real click_tune = 6.0_r;
+    real pitch_decay = 0.05_r;
+    real decay = 0.4_r;
+    real drive = 2.0_r;
   };
 
-  void Init(float sample_rate) { Params d; Init(sample_rate, d); }
+  void Init(real sample_rate) { Params d; Init(sample_rate, d); }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     amp_.Init(sample_rate);
     pitch_.Init(sample_rate);
@@ -37,38 +37,38 @@ class Kick {
 
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     base_ = freq;
     vel_ = vel;
-    phase_ = 0.0f;
+    phase_ = 0.0_r;
     Apply();
     amp_.Trigger();
     pitch_.Trigger();
   }
 
-  void NoteOff() { amp_.SetTime(0.03f); }
+  void NoteOff() { amp_.SetTime(0.03_r); }
 
   void Process(float* l, float* r, int from, int to) {
     if (!Active()) return;
-    float span = p_.click_tune - 1.0f;
+    real span = p_.click_tune - 1.0_r;
     for (int i = from; i < to; ++i) {
-      float f = base_ * (1.0f + span * pitch_.Process());
+      real f = base_ * (1.0_r + span * pitch_.Process());
       phase_ += f / sr_;
-      if (phase_ >= 1.0f) phase_ -= 1.0f;
-      float y = TanhShape(fm::Sin(kTwoPi * phase_), p_.drive) * amp_.Process() * vel_;
-      l[i] += y * 0.70710678f;
-      r[i] += y * 0.70710678f;
+      if (phase_ >= 1.0_r) phase_ -= 1.0_r;
+      real y = TanhShape(fm::Sin(kTwoPi * phase_), p_.drive) * amp_.Process() * vel_;
+      l[i] += y * kSqrtHalf;
+      r[i] += y * kSqrtHalf;
     }
   }
 
-  bool Active() const { return amp_.Level() > 1e-4f; }
+  bool Active() const { return amp_.Level() > 1e-4_r; }
 
  private:
   void Apply() {
     amp_.SetTime(p_.decay);
     pitch_.SetTime(p_.pitch_decay);
   }
-  float sr_ = 48000.0f, base_ = 50.0f, vel_ = 1.0f, phase_ = 0.0f;
+  real sr_ = 48000.0_r, base_ = 50.0_r, vel_ = 1.0_r, phase_ = 0.0_r;
   Params p_;
   ExpDecay amp_, pitch_;
 };
@@ -76,14 +76,14 @@ class Kick {
 class Snare {
  public:
   struct Params {
-    float tone = 0.5f;
-    float decay = 0.18f;
-    float snap = 0.15f;
+    real tone = 0.5_r;
+    real decay = 0.18_r;
+    real snap = 0.15_r;
   };
 
-  void Init(float sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
+  void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
+  void Init(real sample_rate, Rng* rng, const Params& p) {
     p_ = p;
     osc1_.Init(sample_rate);
     osc1_.SetShape(BlepShape::kTriangle);
@@ -92,7 +92,7 @@ class Snare {
     noise_.Init(sample_rate, NoiseColor::kWhite, rng);
     hp_.Init(sample_rate);
     hp_.SetMode(SvfMode::kHp);
-    hp_.Set(1800.0f, 0.7071f);
+    hp_.Set(1800.0_r, 0.7071_r);
     body_.Init(sample_rate);
     snap_.Init(sample_rate);
     Apply();
@@ -101,12 +101,12 @@ class Snare {
   /* Live change, as setParam does in the JS: both decay times follow at once. */
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     vel_ = vel;
     osc1_.SetFreq(freq);
-    osc2_.SetFreq(freq * 1.6f);
-    osc1_.Reset(0.0f);
-    osc2_.Reset(0.25f);
+    osc2_.SetFreq(freq * 1.6_r);
+    osc1_.Reset(0.0_r);
+    osc2_.Reset(0.25_r);
     hp_.Reset();
     Apply();
     body_.Trigger();
@@ -114,25 +114,25 @@ class Snare {
   }
 
   void NoteOff() {
-    body_.SetTime(0.03f);
-    snap_.SetTime(0.03f);
+    body_.SetTime(0.03_r);
+    snap_.SetTime(0.03_r);
   }
 
   void Process(float* l, float* r, int from, int to) {
     if (!Active()) return;
     /* Equal-power crossfade between shell and noise, as in the JS. */
-    float bg = fm::Cos((p_.tone * kPi) * 0.5f) * vel_;
-    float ng = fm::Sin((p_.tone * kPi) * 0.5f) * vel_;
+    real bg = fm::Cos((p_.tone * kPi) * 0.5_r) * vel_;
+    real ng = fm::Sin((p_.tone * kPi) * 0.5_r) * vel_;
     for (int i = from; i < to; ++i) {
-      float body = (osc1_.ProcessTriangle() + osc2_.ProcessTriangle()) * 0.5f * body_.Process();
-      float nz = hp_.Process(noise_.Process()) * snap_.Process();
-      float y = body * bg + nz * ng;
-      l[i] += y * 0.70710678f;
-      r[i] += y * 0.70710678f;
+      real body = (osc1_.ProcessTriangle() + osc2_.ProcessTriangle()) * 0.5_r * body_.Process();
+      real nz = hp_.Process(noise_.Process()) * snap_.Process();
+      real y = body * bg + nz * ng;
+      l[i] += y * kSqrtHalf;
+      r[i] += y * kSqrtHalf;
     }
   }
 
-  bool Active() const { return body_.Level() > 1e-4f || snap_.Level() > 1e-4f; }
+  bool Active() const { return body_.Level() > 1e-4_r || snap_.Level() > 1e-4_r; }
 
  private:
   void Apply() {
@@ -140,7 +140,7 @@ class Snare {
     snap_.SetTime(p_.snap);
   }
   Params p_;
-  float vel_ = 1.0f;
+  real vel_ = 1.0_r;
   BlepOsc osc1_, osc2_;
   NoiseGen noise_;
   Svf hp_;
@@ -150,14 +150,14 @@ class Snare {
 class Hat {
  public:
   struct Params {
-    float decay = 0.08f;
-    float tone = 1.0f;
+    real decay = 0.08_r;
+    real tone = 1.0_r;
   };
 
-  void Init(float sample_rate) { Params d; Init(sample_rate, d); }
+  void Init(real sample_rate) { Params d; Init(sample_rate, d); }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     for (int i = 0; i < 6; ++i) {
       oscs_[i].Init(sample_rate);
@@ -172,41 +172,41 @@ class Hat {
   /* Live change, as setParam does in the JS: decay and the highpass follow at once. */
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     vel_ = vel;
     for (int i = 0; i < 6; ++i) {
       oscs_[i].SetFreq(freq * kRatios[i]);
-      oscs_[i].Reset(0.0f);
+      oscs_[i].Reset(0.0_r);
     }
     hp_.Reset();
     Apply();
     amp_.Trigger();
   }
 
-  void NoteOff() { amp_.SetTime(0.03f); }
+  void NoteOff() { amp_.SetTime(0.03_r); }
 
   void Process(float* l, float* r, int from, int to) {
     if (!Active()) return;
     for (int i = from; i < to; ++i) {
-      float m = 0.0f;
+      real m = 0.0_r;
       for (int o = 0; o < 6; ++o) m += oscs_[o].ProcessSquare();
-      float y = hp_.Process(m / 6.0f) * amp_.Process() * vel_;
-      l[i] += y * 0.70710678f;
-      r[i] += y * 0.70710678f;
+      real y = hp_.Process(m / 6.0_r) * amp_.Process() * vel_;
+      l[i] += y * kSqrtHalf;
+      r[i] += y * kSqrtHalf;
     }
   }
 
-  bool Active() const { return amp_.Level() > 1e-4f; }
+  bool Active() const { return amp_.Level() > 1e-4_r; }
 
  private:
-  static constexpr float kRatios[6] = {1.0f, 1.4831f, 1.8004f, 2.5459f, 2.6303f, 3.8971f};
+  static constexpr real kRatios[6] = {1.0_r, 1.4831_r, 1.8004_r, 2.5459_r, 2.6303_r, 3.8971_r};
   void Apply() {
     amp_.SetTime(p_.decay);
-    float cut = 7000.0f * p_.tone;
-    float lim = sr_ * 0.45f;
-    hp_.Set(cut < lim ? cut : lim, 0.7071f);
+    real cut = 7000.0_r * p_.tone;
+    real lim = sr_ * 0.45_r;
+    hp_.Set(cut < lim ? cut : lim, 0.7071_r);
   }
-  float sr_ = 48000.0f, vel_ = 1.0f;
+  real sr_ = 48000.0_r, vel_ = 1.0_r;
   Params p_;
   BlepOsc oscs_[6];
   Svf hp_;
@@ -227,15 +227,15 @@ class Hat {
 class Clap {
  public:
   struct Params {
-    float decay = 0.25f;
-    float spread = 0.012f;
-    float tone = 1200.0f;
+    real decay = 0.25_r;
+    real spread = 0.012_r;
+    real tone = 1200.0_r;
   };
 
-  void Init(float sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
+  void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     noise_.Init(sr_, NoiseColor::kWhite, rng);
     bp_.Init(sr_);
@@ -247,7 +247,7 @@ class Clap {
   /* Live change, as setParam does in the JS: the bandpass follows at once. */
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     base_ = freq;
     vel_ = vel;
     t_ = 0;
@@ -259,7 +259,7 @@ class Clap {
     next_burst_ = SpreadSamples();
   }
 
-  void NoteOff() { env_.SetTime(0.03f); }
+  void NoteOff() { env_.SetTime(0.03_r); }
 
   void Process(float* l, float* r, int from, int to) {
     if (!Active()) return;
@@ -272,33 +272,33 @@ class Clap {
         next_burst_ = t_ + SpreadSamples();
       }
       ++t_;
-      float y = bp_.Process(noise_.Process()) * env_.Process() * vel_;
-      l[i] += y * 0.70710678f;
-      r[i] += y * 0.70710678f;
+      real y = bp_.Process(noise_.Process()) * env_.Process() * vel_;
+      l[i] += y * kSqrtHalf;
+      r[i] += y * kSqrtHalf;
     }
   }
 
-  bool Active() const { return env_.Level() > 1e-4f || (burst_ > 0 && burst_ < 3); }
+  bool Active() const { return env_.Level() > 1e-4_r || (burst_ > 0 && burst_ < 3); }
 
  private:
   /* Decay of the first two bursts, seconds. */
-  static constexpr float kBurstTime = 0.006f;
+  static constexpr real kBurstTime = 0.006_r;
 
   void Apply() {
-    float f = p_.tone * (base_ / 220.0f);
-    float lim = sr_ * 0.45f;
-    bp_.Set(f < lim ? f : lim, 2.0f);
+    real f = p_.tone * (base_ / 220.0_r);
+    real lim = sr_ * 0.45_r;
+    bp_.Set(f < lim ? f : lim, 2.0_r);
   }
 
   /* Math.max(1, Math.round(spread * sampleRate)). The low test is negated
    * so a NaN takes it, and the ceiling keeps the cast defined. */
   int32_t SpreadSamples() const {
-    float s = p_.spread * sr_ + 0.5f;
-    if (!(s >= 1.0f)) return 1;
-    return s > 1.0e9f ? 1000000000 : static_cast<int32_t>(s);
+    real s = p_.spread * sr_ + 0.5_r;
+    if (!(s >= 1.0_r)) return 1;
+    return s > 1.0e9_r ? 1000000000 : static_cast<int32_t>(s);
   }
 
-  float sr_ = 48000.0f, base_ = 220.0f, vel_ = 1.0f;
+  real sr_ = 48000.0_r, base_ = 220.0_r, vel_ = 1.0_r;
   Params p_;
   NoiseGen noise_;
   Svf bp_;
@@ -315,20 +315,20 @@ class Clap {
 class Tom {
  public:
   struct Params {
-    float decay = 0.35f;
-    float sweep = 0.08f;
-    float noise = 0.15f;
+    real decay = 0.35_r;
+    real sweep = 0.08_r;
+    real noise = 0.15_r;
   };
 
-  void Init(float sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
+  void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     noise_.Init(sr_, NoiseColor::kWhite, rng);
     lp_.Init(sr_);
     lp_.SetMode(SvfMode::kLp);
-    lp_.Set(3000.0f, 0.7071f);
+    lp_.Set(3000.0_r, 0.7071_r);
     amp_.Init(sr_);
     pitch_.Init(sr_);
     noise_env_.Init(sr_);
@@ -339,10 +339,10 @@ class Tom {
   /* Live change, as setParam does in the JS: both decay times follow at once. */
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     base_ = freq;
     vel_ = vel;
-    phase_ = 0u;
+    phase_.Set(0.0_r);
     lp_.Reset();
     Apply();
     noise_env_.SetTime(kNoiseTime);
@@ -352,43 +352,43 @@ class Tom {
   }
 
   void NoteOff() {
-    amp_.SetTime(0.03f);
-    noise_env_.SetTime(0.03f);
+    amp_.SetTime(0.03_r);
+    noise_env_.SetTime(0.03_r);
   }
 
   void Process(float* l, float* r, int from, int to) {
     if (!Active()) return;
-    const float nz_level = p_.noise;
+    const real nz_level = p_.noise;
     for (int i = from; i < to; ++i) {
-      float f = base_ * (1.0f + kSweepSpan * pitch_.Process());
+      real f = base_ * (1.0_r + kSweepSpan * pitch_.Process());
       /* Advance, then read, in the JS order. */
-      phase_ += PhaseIncrement(f / sr_);
-      float body = fm::Sin(kTwoPi * (static_cast<float>(phase_) * kPhaseToUnit)) * amp_.Process();
-      float nz = lp_.Process(noise_.Process()) * noise_env_.Process() * nz_level;
-      float y = (body + nz) * vel_;
-      l[i] += y * 0.70710678f;
-      r[i] += y * 0.70710678f;
+      phase_.Advance(f / sr_);
+      real body = fm::Sin(kTwoPi * phase_.Value()) * amp_.Process();
+      real nz = lp_.Process(noise_.Process()) * noise_env_.Process() * nz_level;
+      real y = (body + nz) * vel_;
+      l[i] += y * kSqrtHalf;
+      r[i] += y * kSqrtHalf;
     }
   }
 
-  bool Active() const { return amp_.Level() > 1e-4f || noise_env_.Level() > 1e-4f; }
+  bool Active() const { return amp_.Level() > 1e-4_r || noise_env_.Level() > 1e-4_r; }
 
  private:
   /* The pitch starts this far above the note, as a multiplier minus 1. */
-  static constexpr float kSweepSpan = 1.5f;
-  static constexpr float kNoiseTime = 0.02f;
+  static constexpr real kSweepSpan = 1.5_r;
+  static constexpr real kNoiseTime = 0.02_r;
 
   void Apply() {
     amp_.SetTime(p_.decay);
     pitch_.SetTime(p_.sweep);
   }
 
-  float sr_ = 48000.0f, base_ = 100.0f, vel_ = 1.0f;
+  real sr_ = 48000.0_r, base_ = 100.0_r, vel_ = 1.0_r;
   /* Fixed point, as config.h argues for any accumulated cycle position.
    * Against the JS it measures the same as Kick's float accumulator,
    * because the float pitch envelope dominates either way; it is here so
    * a long tail does not drift. */
-  uint32_t phase_ = 0u;
+  SweptPhase phase_;
   Params p_;
   NoiseGen noise_;
   Svf lp_;

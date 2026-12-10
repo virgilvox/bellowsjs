@@ -19,7 +19,8 @@
  * stochastic param on. Both change params while notes sound.
  *
  * The figure is parity.mjs's: RMS of the difference over RMS of the TypeScript render, both
- * channels, worst of 44.1, 48 and 96 kHz, gated at about two and a half times the measurement.
+ * channels, worst of 44.1, 48 and 96 kHz. The module computes as the TypeScript does (double
+ * positions, double params across the ABI), so both rows are exact and gated as exact.
  */
 
 import { readFileSync } from 'node:fs';
@@ -43,8 +44,11 @@ ex.bw_init();
 const N = ex.bw_io_frames();
 const ioPtr = ex.bw_io();
 const FIELDS = ex.bw_bank_zone_fields();
-const fieldsPtr = ex.bw_alloc(4 * FIELDS);
-const valsPtr = ex.bw_alloc(4 * 64);
+/* param arrays are the module's real: f64 in a double build, f32 in a float one */
+const RB = ex.bw_real_bytes ? ex.bw_real_bytes() : 4;
+const real = (ptr, n) => (RB === 8 ? new Float64Array(ex.memory.buffer, ptr, n) : new Float32Array(ex.memory.buffer, ptr, n));
+const fieldsPtr = ex.bw_alloc(RB * FIELDS);
+const valsPtr = ex.bw_alloc(RB * 64);
 const LABEL_BYTES = 512;
 const labelPtr = ex.bw_alloc(LABEL_BYTES);
 const f32 = (ptr, n) => new Float32Array(ex.memory.buffer, ptr, n);
@@ -110,11 +114,17 @@ class WasmVoice {
   process(outL, outR, from, to) {
     for (let f = from; f < to; f += N) {
       const n = to - f < N ? to - f : N;
-      ex.bw_voice_run(this.h, n);
-      const s = f32(ioPtr, 2 * N);
+      /* the voice adds into our samples (bw_voice_mix), one rounding as in the TypeScript */
+      let s = f32(ioPtr, 2 * N);
       for (let i = 0; i < n; i++) {
-        outL[f + i] += s[i];
-        outR[f + i] += s[N + i];
+        s[i] = outL[f + i];
+        s[N + i] = outR[f + i];
+      }
+      ex.bw_voice_mix(this.h, n);
+      s = f32(ioPtr, 2 * N);
+      for (let i = 0; i < n; i++) {
+        outL[f + i] = s[i];
+        outR[f + i] = s[N + i];
       }
     }
   }
@@ -130,7 +140,7 @@ function wasmResolver(kind, bankId, data) {
     bank = ex.bw_bank_sampler_new(data.length);
     data.forEach((z, i) => {
       const frames = z.dataR ? Math.min(z.data.length, z.dataR.length) : z.data.length;
-      f32(fieldsPtr, FIELDS).set(zoneFields(z));
+      real(fieldsPtr, FIELDS).set(zoneFields(z));
       const l = copyIn(z.data, frames);
       const r = z.dataR ? copyIn(z.dataR, frames) : 0;
       if (!ex.bw_bank_sampler_zone(bank, i, fieldsPtr, FIELDS, l, r, frames)) throw new Error(`zone ${i} refused`);
@@ -146,7 +156,7 @@ function wasmResolver(kind, bankId, data) {
     params: u.params,
     polyphony: u.polyphony,
     createVoice(sampleRate, params, rng) {
-      const v = f32(valsPtr, u.params.length);
+      const v = real(valsPtr, u.params.length);
       u.params.forEach((p, i) => (v[i] = typeof params?.[p.name] === 'number' ? params[p.name] : p.default));
       putLabel(rng.label);
       const h = ex.bw_voice_new_bank(unit, sampleRate, labelPtr, valsPtr, bank);
@@ -306,9 +316,7 @@ const SAMPLER = {
     [0.6, { type: 'channelParam', id: 1, name: 'decay', value: 0.1 }],
     [0.62, { type: 'channelParam', id: 1, name: 'loopXfade', value: 4 }],
   ],
-  /* 4.8e-5 measured; half of it is the note frequencies and param values reaching the module as
-   * float32, the rest float envelopes and reads against double */
-  gate: 1.2e-4,
+  gate: 1e-12,
 };
 
 const GRANULAR = {
@@ -337,9 +345,7 @@ const GRANULAR = {
     [0.45, { type: 'channelParam', id: 1, name: 'density', value: 37 }],
     [0.55, { type: 'channelParam', id: 1, name: 'grainSize', value: 120 }],
   ],
-  /* 1.3e-4 measured, nearly all of it position 0.3 and spray 0.2 rounded to float32 at the ABI,
-   * which moves every grain start by up to 6e-4 frames: 1.7e-5 with float-exact values */
-  gate: 3.5e-4,
+  gate: 1e-12,
 };
 
 /* ---------------- compare ---------------- */

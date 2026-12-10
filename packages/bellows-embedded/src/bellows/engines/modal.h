@@ -53,11 +53,11 @@ inline constexpr int kModalTableModes = 8;
 struct ModalMaterial {
   uint8_t count;
   /* Overall decay multiplier for the material. */
-  float decay_base;
-  float ratios[kModalTableModes];
-  float gains[kModalTableModes];
+  real decay_base;
+  real ratios[kModalTableModes];
+  real gains[kModalTableModes];
   /* Per mode T60 multiplier relative to the base decay. */
-  float decays[kModalTableModes];
+  real decays[kModalTableModes];
 };
 
 inline constexpr ModalMaterial kModalMaterials[] = {
@@ -65,40 +65,40 @@ inline constexpr ModalMaterial kModalMaterials[] = {
        cos(x)cosh(x) = 1 (the Euler-Bernoulli beam), normalised to the
        first, which gives 1, 2.757, 5.404, 8.933, 13.344, 18.638. */
     {6,
-     1.0f,
-     {1.0f, 2.756f, 5.404f, 8.933f, 13.345f, 18.638f, 0.0f, 0.0f},
-     {1.0f, 0.7f, 0.45f, 0.3f, 0.18f, 0.1f, 0.0f, 0.0f},
-     {1.0f, 0.7f, 0.5f, 0.35f, 0.25f, 0.18f, 0.0f, 0.0f}},
+     1.0_r,
+     {1.0_r, 2.756_r, 5.404_r, 8.933_r, 13.345_r, 18.638_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.7_r, 0.45_r, 0.3_r, 0.18_r, 0.1_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.7_r, 0.5_r, 0.35_r, 0.25_r, 0.18_r, 0.0_r, 0.0_r}},
     /* Circular membrane, Bessel zero ratios. Physical: the first eight
        zeros of J(m) by magnitude over the first, 1, 1.593, 2.136,
        2.295, 2.653, 2.917, 3.155, 3.500. */
     {8,
-     0.4f,
-     {1.0f, 1.594f, 2.136f, 2.296f, 2.653f, 2.918f, 3.156f, 3.501f},
-     {1.0f, 0.8f, 0.65f, 0.5f, 0.4f, 0.32f, 0.25f, 0.2f},
-     {1.0f, 0.85f, 0.7f, 0.65f, 0.55f, 0.5f, 0.45f, 0.4f}},
+     0.4_r,
+     {1.0_r, 1.594_r, 2.136_r, 2.296_r, 2.653_r, 2.918_r, 3.156_r, 3.501_r},
+     {1.0_r, 0.8_r, 0.65_r, 0.5_r, 0.4_r, 0.32_r, 0.25_r, 0.2_r},
+     {1.0_r, 0.85_r, 0.7_r, 0.65_r, 0.55_r, 0.5_r, 0.45_r, 0.4_r}},
     /* Bell partials with the minor third at 2.4. The first four are the
        hum, prime, tierce and quint of a tuned bell with the prime placed
        at 2; the upper two are voiced, not the nominal (which would be 4). */
     {6,
-     1.8f,
-     {1.0f, 2.0f, 2.4f, 3.0f, 4.5f, 5.33f, 0.0f, 0.0f},
-     {1.0f, 0.85f, 0.6f, 0.5f, 0.3f, 0.25f, 0.0f, 0.0f},
-     {1.0f, 0.8f, 0.7f, 0.55f, 0.4f, 0.35f, 0.0f, 0.0f}},
+     1.8_r,
+     {1.0_r, 2.0_r, 2.4_r, 3.0_r, 4.5_r, 5.33_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.85_r, 0.6_r, 0.5_r, 0.3_r, 0.25_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.8_r, 0.7_r, 0.55_r, 0.4_r, 0.35_r, 0.0_r, 0.0_r}},
     /* Glass: sparse, nearly undamped upper modes. Voiced by ear, not a
        measured or textbook mode family. */
     {5,
-     1.3f,
-     {1.0f, 2.32f, 4.25f, 6.63f, 9.38f, 0.0f, 0.0f, 0.0f},
-     {1.0f, 0.55f, 0.3f, 0.18f, 0.1f, 0.0f, 0.0f, 0.0f},
-     {1.0f, 0.75f, 0.5f, 0.35f, 0.25f, 0.0f, 0.0f, 0.0f}},
+     1.3_r,
+     {1.0_r, 2.32_r, 4.25_r, 6.63_r, 9.38_r, 0.0_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.55_r, 0.3_r, 0.18_r, 0.1_r, 0.0_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.75_r, 0.5_r, 0.35_r, 0.25_r, 0.0_r, 0.0_r, 0.0_r}},
     /* Wood: fast decay, faster still in the upper modes. Voiced by ear,
        not a measured or textbook mode family. */
     {5,
-     0.12f,
-     {1.0f, 2.572f, 4.644f, 6.984f, 9.723f, 0.0f, 0.0f, 0.0f},
-     {1.0f, 0.6f, 0.35f, 0.2f, 0.12f, 0.0f, 0.0f, 0.0f},
-     {1.0f, 0.35f, 0.18f, 0.1f, 0.06f, 0.0f, 0.0f, 0.0f}},
+     0.12_r,
+     {1.0_r, 2.572_r, 4.644_r, 6.984_r, 9.723_r, 0.0_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.6_r, 0.35_r, 0.2_r, 0.12_r, 0.0_r, 0.0_r, 0.0_r},
+     {1.0_r, 0.35_r, 0.18_r, 0.1_r, 0.06_r, 0.0_r, 0.0_r, 0.0_r}},
 };
 
 inline constexpr int kModalMaterialCount =
@@ -107,23 +107,23 @@ inline constexpr int kModalMaterialCount =
 class Modal {
  public:
   struct Params {
-    float material = 0.0f;
-    float decay = 2.0f;
-    float brightness = 0.5f;
-    float strike_hardness = 0.6f;
-    float level = 0.6f;
+    real material = 0.0_r;
+    real decay = 2.0_r;
+    real brightness = 0.5_r;
+    real strike_hardness = 0.6_r;
+    real level = 0.6_r;
   };
 
-  void Init(float sample_rate, Rng* rng) {
+  void Init(real sample_rate, Rng* rng) {
     Params d;
     Init(sample_rate, rng, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     rng_ = rng;
     p_ = p;
-    track_coef_ = fm::Exp(-1.0f / (kTrackTau * sample_rate));
+    track_coef_ = fm::Exp(-1.0_r / (kTrackTau * sample_rate));
   }
 
   void SetParams(const Params& p) {
@@ -131,28 +131,28 @@ class Modal {
     if (live_) UpdateModes();
   }
 
-  void NoteOn(float freq, float vel) {
-    freq_ = Clamp(freq, 20.0f, sr_ * 0.4f);
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    freq_ = Clamp(freq, 20.0_r, sr_ * 0.4_r);
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     gate_ = true;
     live_ = true;
     for (int k = 0; k < kModalMaxModes; ++k) {
-      y1_[k] = 0.0f;
-      y2_[k] = 0.0f;
+      y1_[k] = 0.0_r;
+      y2_[k] = 0.0_r;
     }
     UpdateModes();
 
     /* Raised cosine strike pulse, unit area, so mode amplitudes stay
      * comparable across hardness. Softer = longer = darker. */
-    float hard = Clamp(p_.strike_hardness, 0.0f, 1.0f);
-    float dur_sec = 0.004f * fm::Pow(0.1f, hard); /* 0.0004 / 0.004 */
-    int len = static_cast<int>(dur_sec * sr_ + 0.5f);
+    real hard = Clamp(p_.strike_hardness, 0.0_r, 1.0_r);
+    real dur_sec = 0.004_r * fm::Pow(kRealIsDouble ? 0.0004_r / 0.004_r : 0.1_r, hard); /* 0.0004 / 0.004 */
+    int len = static_cast<int>(dur_sec * sr_ + 0.5_r);
     if (len < 2) len = 2;
     strike_len_ = len;
     strike_pos_ = 0;
-    strike_amp_ = (2.0f * vel_) / static_cast<float>(len);
-    strike_w_ = kTwoPi / static_cast<float>(len);
-    tracker_ = vel_ > 0.01f ? vel_ : 0.01f;
+    strike_amp_ = (2.0_r * vel_) / static_cast<real>(len);
+    strike_w_ = kTwoPi / static_cast<real>(len);
+    tracker_ = vel_ > 0.01_r ? vel_ : 0.01_r;
   }
 
   void NoteOff() {
@@ -163,27 +163,33 @@ class Modal {
 
   void Process(float* l, float* r, int from, int to) {
     if (!live_) return;
-    const float level = p_.level;
+    const real level = p_.level;
     const int count = mode_count_;
     for (int i = from; i < to; ++i) {
-      float x = 0.0f;
+      real x = 0.0_r;
       if (strike_pos_ < strike_len_) {
-        float shape = 0.5f * (1.0f - fm::Cos(strike_w_ * static_cast<float>(strike_pos_)));
-        float jitter = 1.0f + 0.25f * rng_->Bipolar();
-        x = shape * jitter * strike_amp_;
+        /* The JS fills a Float32Array with cos(2 pi i / len) at note on; the double build
+         * computes the same value here and rounds it the same way. */
+        const real arg = kRealIsDouble ? (kTwoPi * static_cast<real>(strike_pos_)) / static_cast<real>(strike_len_)
+                                       : strike_w_ * static_cast<real>(strike_pos_);
+        real shape = 0.5_r * (1.0_r - fm::Cos(arg));
+        real jitter = 1.0_r + 0.25_r * rng_->Bipolar();
+        x = static_cast<float>(shape * jitter * strike_amp_);
         ++strike_pos_;
       }
-      float sum = 0.0f;
+      real sum = 0.0_r;
       for (int k = 0; k < count; ++k) {
-        float y = c1_[k] * y1_[k] - c2_[k] * y2_[k] + g_[k] * x;
+        /* the coefficients and state are stored as float, as in the JS; the products are
+         * taken at the compute type, as the JS takes them in double */
+        real y = static_cast<real>(c1_[k]) * y1_[k] - static_cast<real>(c2_[k]) * y2_[k] + static_cast<real>(g_[k]) * x;
         y2_[k] = y1_[k];
         y1_[k] = y;
         sum += y;
       }
-      float o = sum * level;
+      real o = sum * level;
       l[i] += o;
       r[i] += o;
-      float as = sum < 0.0f ? -sum : sum;
+      real as = sum < 0.0_r ? -sum : sum;
       tracker_ = as > tracker_ ? as : tracker_ * track_coef_;
     }
     if (tracker_ < kSilence && strike_pos_ >= strike_len_) live_ = false;
@@ -192,36 +198,36 @@ class Modal {
   bool Active() const { return live_; }
 
  private:
-  static constexpr float kTrackTau = 0.06f;
-  static constexpr float kSilence = 1e-4f;
+  static constexpr real kTrackTau = 0.06_r;
+  static constexpr real kSilence = 1e-4_r;
   /* Decay cap applied at NoteOff, seconds. */
-  static constexpr float kReleaseT60 = 0.3f;
+  static constexpr real kReleaseT60 = 0.3_r;
 
   void UpdateModes() {
     const ModalMaterial& mat =
-        kModalMaterials[ClampI(static_cast<int>(floorf(p_.material)), 0, kModalMaterialCount - 1)];
-    float tilt = 2.0f * (Clamp(p_.brightness, 0.0f, 1.0f) - 0.5f);
+        kModalMaterials[ClampI(static_cast<int>(fm::Floor(p_.material)), 0, kModalMaterialCount - 1)];
+    real tilt = 2.0_r * (Clamp(p_.brightness, 0.0_r, 1.0_r) - 0.5_r);
     int count = mat.count < kModalMaxModes ? mat.count : kModalMaxModes;
     mode_count_ = count;
     for (int k = 0; k < count; ++k) {
-      float f = freq_ * mat.ratios[k];
-      if (f >= sr_ * 0.45f) {
-        c1_[k] = 0.0f;
-        c2_[k] = 0.0f;
-        g_[k] = 0.0f;
+      real f = freq_ * mat.ratios[k];
+      if (f >= sr_ * 0.45_r) {
+        c1_[k] = 0.0_r;
+        c2_[k] = 0.0_r;
+        g_[k] = 0.0_r;
         continue;
       }
-      float w = (kTwoPi * f) / sr_;
-      float t60 = Clamp(p_.decay, 0.05f, 30.0f) * mat.decay_base * mat.decays[k];
+      real w = (kTwoPi * f) / sr_;
+      real t60 = Clamp(p_.decay, 0.05_r, 30.0_r) * mat.decay_base * mat.decays[k];
       if (!gate_ && t60 > kReleaseT60) t60 = kReleaseT60;
-      float r = fm::Exp(-kLn1000 / (t60 * sr_));
-      c1_[k] = 2.0f * r * fm::Cos(w);
+      real r = fm::Exp(-kLn1000 / (t60 * sr_));
+      c1_[k] = 2.0_r * r * fm::Cos(w);
       c2_[k] = r * r;
       g_[k] = mat.gains[k] * fm::Pow(mat.ratios[k], tilt) * fm::Sin(w);
     }
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Rng* rng_ = nullptr;
   Params p_;
 
@@ -233,11 +239,11 @@ class Modal {
   int mode_count_ = 0;
 
   int strike_len_ = 0, strike_pos_ = 0;
-  float strike_amp_ = 0.0f, strike_w_ = 0.0f;
+  real strike_amp_ = 0.0_r, strike_w_ = 0.0_r;
 
-  float freq_ = 220.0f, vel_ = 1.0f;
+  real freq_ = 220.0_r, vel_ = 1.0_r;
   bool gate_ = false, live_ = false;
-  float tracker_ = 0.0f, track_coef_ = 0.0f;
+  real tracker_ = 0.0_r, track_coef_ = 0.0_r;
 };
 
 }  // namespace bellows

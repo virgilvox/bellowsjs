@@ -38,22 +38,22 @@ class Filter {
   static constexpr int kLadder = 9;
 
   struct Params {
-    float type = 0.0f;
-    float cutoff = 1000.0f;   /* Hz, 20..20000, glides */
-    float resonance = 0.1f;   /* 0..1 */
-    float gain = 0.0f;        /* dB, -24..24, bell and shelves */
-    float slope = 0.0f;       /* 0: 12 dB per octave, 1: 24 (the ladder is always 24) */
-    float drive = 1.0f;       /* 1..10, ladder only */
-    float mix = 1.0f;
+    real type = 0.0_r;
+    real cutoff = 1000.0_r;   /* Hz, 20..20000, glides */
+    real resonance = 0.1_r;   /* 0..1 */
+    real gain = 0.0_r;        /* dB, -24..24, bell and shelves */
+    real slope = 0.0_r;       /* 0: 12 dB per octave, 1: 24 (the ladder is always 24) */
+    real drive = 1.0_r;       /* 1..10, ladder only */
+    real mix = 1.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    const float sr = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const Params& p) {
+    const real sr = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     /* a second Init starts over: lowpass modes and clear state, whatever the first left */
     for (Svf& f : svf_) {
       f.Init(sr);
@@ -61,16 +61,16 @@ class Filter {
     }
     for (LadderFilter& f : ladder_) f.Init(sr);
     Reset();
-    glide_ = 1.0f - fm::Exp(-static_cast<float>(kStep) / (kGlideSeconds * sr));
+    glide_ = 1.0_r - fm::Exp(-static_cast<real>(kStep) / (kGlideSeconds * sr));
     type_ = 0;
     slope_ = 0;
-    target_ = cutoff_ = 1000.0f;
-    resonance_ = 0.1f;
-    gain_ = 0.0f;
-    drive_ = 1.0f;
-    mix_ = 1.0f;
+    target_ = cutoff_ = 1000.0_r;
+    resonance_ = 0.1_r;
+    gain_ = 0.0_r;
+    drive_ = 1.0_r;
+    mix_ = 1.0_r;
     countdown_ = 0;
-    bp_scale_ = 1.0f;
+    bp_scale_ = 1.0_r;
     started_ = false;
     SetParams(p);
     started_ = true;
@@ -78,7 +78,7 @@ class Filter {
 
   void SetParams(const Params& p) {
     if (isfinite(p.type)) {
-      const int t = static_cast<int>(floorf(Clamp(p.type, 0.0f, static_cast<float>(kLadder)) + 0.5f));
+      const int t = static_cast<int>(fm::Floor(Clamp(p.type, 0.0_r, static_cast<real>(kLadder)) + 0.5_r));
       if (t != type_) {
         type_ = t;
         if (t != kLadder) {
@@ -88,13 +88,13 @@ class Filter {
       }
     }
     if (isfinite(p.cutoff)) {
-      target_ = Clamp(p.cutoff, 20.0f, 20000.0f);
+      target_ = Clamp(p.cutoff, 20.0_r, 20000.0_r);
       if (!started_) cutoff_ = target_;
     }
-    if (isfinite(p.resonance)) resonance_ = Clamp(p.resonance, 0.0f, 1.0f);
-    if (isfinite(p.gain)) gain_ = Clamp(p.gain, -24.0f, 24.0f);
+    if (isfinite(p.resonance)) resonance_ = Clamp(p.resonance, 0.0_r, 1.0_r);
+    if (isfinite(p.gain)) gain_ = Clamp(p.gain, -24.0_r, 24.0_r);
     if (isfinite(p.slope)) {
-      const int s = p.slope >= 0.5f ? 1 : 0;
+      const int s = p.slope >= 0.5_r ? 1 : 0;
       /* the second stage sat idle at 12 dB with its old state; clear it so 24 dB starts clean */
       if (s == 1 && slope_ == 0) {
         svf_[2].Reset();
@@ -102,23 +102,23 @@ class Filter {
       }
       slope_ = s;
     }
-    if (isfinite(p.drive)) drive_ = Clamp(p.drive, 1.0f, 10.0f);
-    if (isfinite(p.mix)) mix_ = Clamp(p.mix, 0.0f, 1.0f);
+    if (isfinite(p.drive)) drive_ = Clamp(p.drive, 1.0_r, 10.0_r);
+    if (isfinite(p.mix)) mix_ = Clamp(p.mix, 0.0_r, 1.0_r);
     Update();
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float wet = mix_;
-    const float dry = 1.0f - wet;
+    const real wet = mix_;
+    const real dry = 1.0_r - wet;
     const bool ladder = type_ == kLadder;
     const bool two = !ladder && slope_ == 1;
     for (int i = from; i < to; ++i) {
       if (countdown_-- <= 0) {
         countdown_ = kStep - 1;
         if (cutoff_ != target_) {
-          const float ratio = target_ / cutoff_;
-          const float off = ratio - 1.0f;
-          if ((off < 0.0f ? -off : off) < 1e-4f) {
+          const real ratio = target_ / cutoff_;
+          const real off = ratio - 1.0_r;
+          if ((off < 0.0_r ? -off : off) < 1e-4_r) {
             cutoff_ = target_;
           } else {
             cutoff_ *= fm::Pow(ratio, glide_);
@@ -126,12 +126,12 @@ class Filter {
           Update();
         }
       }
-      const float xl = l[i];
-      const float xr = r[i];
-      const float fl = isfinite(xl) ? xl : 0.0f;
-      const float fr = isfinite(xr) ? xr : 0.0f;
-      float yl;
-      float yr;
+      const real xl = l[i];
+      const real xr = r[i];
+      const real fl = isfinite(xl) ? xl : 0.0_r;
+      const real fr = isfinite(xr) ? xr : 0.0_r;
+      real yl;
+      real yr;
       if (ladder) {
         yl = ladder_[0].Process(fl);
         yr = ladder_[1].Process(fr);
@@ -143,7 +143,7 @@ class Filter {
           yr = svf_[3].Process(yr);
         }
       }
-      const float w = wet * (two ? bp_scale_ * bp_scale_ : bp_scale_);
+      const real w = wet * (two ? bp_scale_ * bp_scale_ : bp_scale_);
       l[i] = dry * xl + w * yl;
       r[i] = dry * xr + w * yr;
     }
@@ -157,34 +157,34 @@ class Filter {
  private:
   /* Samples between coefficient updates while the cutoff glides. */
   static constexpr int kStep = 16;
-  static constexpr float kGlideSeconds = 0.008f;
+  static constexpr real kGlideSeconds = 0.008_r;
 
   void Update() {
     if (type_ == kLadder) {
       for (LadderFilter& f : ladder_) f.Set(cutoff_, resonance_, drive_);
-      bp_scale_ = 1.0f;
+      bp_scale_ = 1.0_r;
       return;
     }
-    const float q = 0.5f * fm::Pow(40.0f, resonance_);
+    const real q = 0.5_r * fm::Pow(40.0_r, resonance_);
     /* The Svf's bandpass peaks at Q; this brings the peak to 0 dB. */
-    bp_scale_ = type_ == 2 ? 1.0f / q : 1.0f;
+    bp_scale_ = type_ == 2 ? 1.0_r / q : 1.0_r;
     for (Svf& f : svf_) f.Set(cutoff_, q, gain_);
   }
 
   /* [L stage 1, R stage 1, L stage 2, R stage 2] */
   Svf svf_[4];
   LadderFilter ladder_[2];
-  float glide_ = 0.0f;
+  real glide_ = 0.0_r;
   int type_ = 0;
   int slope_ = 0;
-  float target_ = 1000.0f;
-  float cutoff_ = 1000.0f;
-  float resonance_ = 0.1f;
-  float gain_ = 0.0f;
-  float drive_ = 1.0f;
-  float mix_ = 1.0f;
+  real target_ = 1000.0_r;
+  real cutoff_ = 1000.0_r;
+  real resonance_ = 0.1_r;
+  real gain_ = 0.0_r;
+  real drive_ = 1.0_r;
+  real mix_ = 1.0_r;
   int countdown_ = 0;
-  float bp_scale_ = 1.0f;
+  real bp_scale_ = 1.0_r;
   bool started_ = false;
 };
 

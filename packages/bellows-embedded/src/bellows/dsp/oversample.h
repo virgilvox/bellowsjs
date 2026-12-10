@@ -31,19 +31,22 @@
  * library runs on.
  */
 #pragma once
+#include "bellows/config.h"
 #include <stdint.h>
 
 namespace bellows {
 
 /* Nonzero odd-index taps of the halfband kernel: indices 1, 3, ..., 31.
  * Symmetric, and they sum to exactly 0.5 so that with the 0.5 center tap
- * the whole filter has unit DC gain. */
+ * the whole filter has unit DC gain. The JS designs them at load in double
+ * (designHalfbandOddTaps); these are its values to seventeen digits, which
+ * a float build rounds to the floats it always held. */
 inline constexpr int kHalfbandOddTaps = 16;
-inline constexpr float kHalfbandOdd[kHalfbandOddTaps] = {
-  -0.0000746390271f, 0.000853939594f, -0.00322899957f, 0.00878936037f,
-  -0.0201708049f, 0.0424680634f, -0.0919110080f, 0.313274088f,
-  0.313274088f, -0.0919110080f, 0.0424680634f, -0.0201708049f,
-  0.00878936037f, -0.00322899957f, 0.000853939594f, -0.0000746390271f,
+inline constexpr real kHalfbandOdd[kHalfbandOddTaps] = {
+  -0.000074639027065050059_r, 0.00085393959353168535_r, -0.0032289995681372753_r, 0.0087893603656612768_r,
+  -0.020170804917093249_r, 0.042468063439226239_r, -0.091911008034451638_r, 0.31327408814832808_r,
+  0.31327408814832813_r, -0.091911008034451638_r, 0.042468063439226239_r, -0.020170804917093263_r,
+  0.0087893603656612768_r, -0.0032289995681372796_r, 0.00085393959353168524_r, -0.000074639027065050655_r,
 };
 /* Center tap index of the 33-tap kernel; the even phase is a pure delay
  * of half that many samples at the low rate. */
@@ -53,7 +56,7 @@ inline constexpr int kHalfbandCenter = 16;
 class HalfbandUpStage {
  public:
   void Reset() {
-    for (int i = 0; i < 32; ++i) hist_[i] = 0.0f;
+    for (int i = 0; i < 32; ++i) hist_[i] = 0.0_r;
     pos_ = 0;
   }
 
@@ -64,12 +67,12 @@ class HalfbandUpStage {
       hist_[pos] = input[i];
       /* Even phase: only the center tap survives, a pure delay. */
       out[o++] = hist_[static_cast<uint32_t>(pos - (kHalfbandCenter >> 1)) & 31u];
-      float acc = 0.0f;
+      real acc = 0.0_r;
       /* Odd phase, scaled by 2 to make up for the zero stuffing. */
       for (int k = 0; k < kHalfbandOddTaps; ++k) {
         acc += kHalfbandOdd[k] * hist_[static_cast<uint32_t>(pos - k) & 31u];
       }
-      out[o++] = 2.0f * acc;
+      out[o++] = 2.0_r * acc;
       pos = (pos + 1) & 31;
     }
     pos_ = pos;
@@ -85,8 +88,8 @@ class HalfbandDownStage {
  public:
   void Reset() {
     for (int i = 0; i < 32; ++i) {
-      hist_e_[i] = 0.0f;
-      hist_o_[i] = 0.0f;
+      hist_e_[i] = 0.0_r;
+      hist_o_[i] = 0.0_r;
     }
     pos_ = 0;
   }
@@ -98,7 +101,7 @@ class HalfbandDownStage {
       hist_e_[pos] = input[i++];
       hist_o_[pos] = input[i++];
       /* y[m] = 0.5 v[2m - 16] + sum_k h[2k + 1] v[2m - 2k - 1] */
-      float acc = 0.5f * hist_e_[static_cast<uint32_t>(pos - (kHalfbandCenter >> 1)) & 31u];
+      real acc = 0.5_r * hist_e_[static_cast<uint32_t>(pos - (kHalfbandCenter >> 1)) & 31u];
       for (int k = 0; k < kHalfbandOddTaps; ++k) {
         acc += kHalfbandOdd[k] * hist_o_[static_cast<uint32_t>(pos - k - 1) & 31u];
       }

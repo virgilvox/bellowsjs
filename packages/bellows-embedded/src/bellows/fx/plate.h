@@ -50,17 +50,17 @@ namespace plate_detail {
 inline constexpr uint32_t kRefRate = 29761;
 /* Peak read position excursion in samples at kRefRate, at mod_depth 1. */
 inline constexpr uint32_t kExcursion = 8;
-inline constexpr float kModDepthMax = 2.0f;
+inline constexpr real kModDepthMax = 2.0_r;
 
 /* Input diffuser lengths and coefficients, in paper order. */
 inline constexpr uint32_t kDiffLen[4] = {142, 107, 379, 277};
-inline constexpr float kDiffG[4] = {0.75f, 0.75f, 0.625f, 0.625f};
+inline constexpr real kDiffG[4] = {0.75_r, 0.75_r, 0.625_r, 0.625_r};
 
 /* Tank element lengths at kRefRate. */
 inline constexpr uint32_t kApA1 = 672, kDelA1 = 4453, kApA2 = 1800, kDelA2 = 3720;
 inline constexpr uint32_t kApB1 = 908, kDelB1 = 4217, kApB2 = 2656, kDelB2 = 3163;
-inline constexpr float kDecayDiff1 = 0.7f;
-inline constexpr float kDecayDiff2 = 0.5f;
+inline constexpr real kDecayDiff1 = 0.7_r;
+inline constexpr real kDecayDiff2 = 0.5_r;
 
 /* Left output tap offsets at kRefRate: B1, B1, apB2, B2, A1, apA2, A2. */
 inline constexpr uint32_t kTapsL[7] = {266, 2974, 1913, 1996, 1990, 187, 1066};
@@ -108,28 +108,28 @@ inline constexpr uint32_t TotalSamples(uint32_t sr, uint32_t predelay_ms) {
  * delayed o samples, taken after the current sample's write. */
 class Allpass {
  public:
-  void Init(float* buf, uint32_t cap, uint32_t len, float g) {
+  void Init(float* buf, uint32_t cap, uint32_t len, real g) {
     dl_.Init(buf, cap);
     len_ = len;
     g_ = g;
   }
 
-  inline float Process(float x) {
-    const float z = dl_.ReadInt(static_cast<int32_t>(len_) - 1);
-    const float v = x + g_ * z;
+  inline real Process(real x) {
+    const real z = dl_.ReadInt(static_cast<int32_t>(len_) - 1);
+    const real v = x + g_ * z;
     dl_.Write(v);
     return z - g_ * v;
   }
 
   /* Modulated read position, for the tank's first diffusers. */
-  inline float ProcessMod(float x, float excursion) {
-    const float z = dl_.ReadCubic(static_cast<float>(len_) - 1.0f + excursion);
-    const float v = x + g_ * z;
+  inline real ProcessMod(real x, real excursion) {
+    const real z = dl_.ReadCubic(static_cast<real>(len_) - 1.0_r + excursion);
+    const real v = x + g_ * z;
     dl_.Write(v);
     return z - g_ * v;
   }
 
-  inline float Tap(uint32_t offset) const {
+  inline real Tap(uint32_t offset) const {
     return dl_.ReadInt(static_cast<int32_t>(offset));
   }
 
@@ -138,7 +138,7 @@ class Allpass {
  private:
   DelayLineExt dl_;
   uint32_t len_ = 1;
-  float g_ = 0.0f;
+  real g_ = 0.0_r;
 };
 
 /* Plain tank delay: write then read the full length, plus output taps. */
@@ -149,12 +149,12 @@ class TankDelay {
     len_ = len;
   }
 
-  inline float Process(float x) {
+  inline real Process(real x) {
     dl_.Write(x);
     return dl_.ReadInt(static_cast<int32_t>(len_));
   }
 
-  inline float Tap(uint32_t offset) const {
+  inline real Tap(uint32_t offset) const {
     return dl_.ReadInt(static_cast<int32_t>(offset));
   }
 
@@ -177,24 +177,24 @@ class TankDelay {
 class PlateExt {
  public:
   struct Params {
-    float decay = 0.5f;
-    float damping = 0.3f;
-    float bandwidth = 0.9995f;
-    float predelay = 0.0f;
-    float mod_depth = 1.0f;
-    float mix = 0.35f;
+    real decay = 0.5_r;
+    real damping = 0.3_r;
+    real bandwidth = 0.9995_r;
+    real predelay = 0.0_r;
+    real mod_depth = 1.0_r;
+    real mix = 0.35_r;
   };
 
-  bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms) {
+  bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms) {
     Params d;
     return Init(sample_rate, buf, buf_len, predelay_ms, d);
   }
 
-  bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms,
+  bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms,
             const Params& p) {
     namespace pd = plate_detail;
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    max_predelay_ = static_cast<float>(predelay_ms) * 0.001f;
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    max_predelay_ = static_cast<real>(predelay_ms) * 0.001_r;
     ready_ = false;
     /* Every one of the thirteen lengths below is scaled by this integer
      * rate, so a rate that is not finite and positive does not just detune
@@ -207,9 +207,9 @@ class PlateExt {
      * kSampleRateMax is the cast ceiling, not a DSP limit: it is exactly
      * representable in float and is 16777216, far above any audio rate,
      * and TotalSamples would overflow uint32_t long before it. */
-    constexpr float kSampleRateMax = 16777216.0f;
-    if (!(sample_rate > 0.0f) || sample_rate > kSampleRateMax) return false;
-    const uint32_t sr_i = static_cast<uint32_t>(sample_rate + 0.5f);
+    constexpr real kSampleRateMax = 16777216.0_r;
+    if (!(sample_rate > 0.0_r) || sample_rate > kSampleRateMax) return false;
+    const uint32_t sr_i = static_cast<uint32_t>(sample_rate + 0.5_r);
     if (buf == nullptr || buf_len < pd::TotalSamples(sr_i, predelay_ms)) return false;
 
     /* Same walk, same order, as TotalSamples. */
@@ -236,15 +236,15 @@ class PlateExt {
       taps_l_[i] = pd::Scale(pd::kTapsL[i], sr_i);
       taps_r_[i] = pd::Scale(pd::kTapsR[i], sr_i);
     }
-    exc_scale_ = static_cast<float>(pd::kExcursion) * sample_rate /
-                 static_cast<float>(pd::kRefRate);
+    exc_scale_ = static_cast<real>(pd::kExcursion) * sample_rate /
+                 static_cast<real>(pd::kRefRate);
 
-    pre_sm_.Init(sample_rate, 0.05f);
+    pre_sm_.Init(sample_rate, 0.05_r);
     lfo_a_.Init(sample_rate);
-    lfo_a_.SetFreq(1.0f);
+    lfo_a_.SetFreq(1.0_r);
     lfo_b_.Init(sample_rate);
-    lfo_b_.SetFreq(0.7f);
-    lfo_b_.Reset(0.25f);
+    lfo_b_.SetFreq(0.7_r);
+    lfo_b_.Reset(0.25_r);
 
     ready_ = true;
     SetParams(p);
@@ -254,12 +254,12 @@ class PlateExt {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.decay = Clamp(p_.decay, 0.0f, 0.98f);
-    p_.damping = Clamp(p_.damping, 0.0f, 0.99f);
-    p_.bandwidth = Clamp(p_.bandwidth, 0.0f, 1.0f);
-    p_.predelay = Clamp(p_.predelay, 0.0f, max_predelay_);
-    p_.mod_depth = Clamp(p_.mod_depth, 0.0f, plate_detail::kModDepthMax);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.decay = Clamp(p_.decay, 0.0_r, 0.98_r);
+    p_.damping = Clamp(p_.damping, 0.0_r, 0.99_r);
+    p_.bandwidth = Clamp(p_.bandwidth, 0.0_r, 1.0_r);
+    p_.predelay = Clamp(p_.predelay, 0.0_r, max_predelay_);
+    p_.mod_depth = Clamp(p_.mod_depth, 0.0_r, plate_detail::kModDepthMax);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     exc_depth_ = p_.mod_depth * exc_scale_;
     pre_sm_.SetTarget(p_.predelay * sr_);
   }
@@ -268,44 +268,44 @@ class PlateExt {
 
   void Process(float* l, float* r, int from, int to) {
     if (!ready_) return;
-    const float decay = p_.decay;
-    const float damp = p_.damping;
-    const float bw = p_.bandwidth;
-    const float mix = p_.mix;
-    const float dry = 1.0f - mix;
+    const real decay = p_.decay;
+    const real damp = p_.damping;
+    const real bw = p_.bandwidth;
+    const real mix = p_.mix;
+    const real dry = 1.0_r - mix;
     for (int i = from; i < to; ++i) {
-      pre_.Write(0.5f * (l[i] + r[i]));
-      float x = pre_.ReadLinear(pre_sm_.Process());
+      pre_.Write(0.5_r * (static_cast<real>(l[i]) + r[i]));
+      real x = pre_.ReadLinear(pre_sm_.Process());
       bw_state_ += bw * (x - bw_state_);
       x = bw_state_;
       x = diff_[3].Process(diff_[2].Process(diff_[1].Process(diff_[0].Process(x))));
 
-      const float exc_a = exc_depth_ == 0.0f ? 0.0f : exc_depth_ * lfo_a_.Process();
-      const float exc_b = exc_depth_ == 0.0f ? 0.0f : exc_depth_ * lfo_b_.Process();
+      const real exc_a = exc_depth_ == 0.0_r ? 0.0_r : exc_depth_ * lfo_a_.Process();
+      const real exc_b = exc_depth_ == 0.0_r ? 0.0_r : exc_depth_ * lfo_b_.Process();
 
       /* Branch A, fed by the diffused input plus branch B's far end. */
-      float a = x + decay * fb_b_;
+      real a = x + decay * fb_b_;
       a = ap_a1_.ProcessMod(a, exc_a);
-      const float d_a = del_a1_.Process(a);
-      damp_a_ += (1.0f - damp) * (d_a - damp_a_);
-      const float out_a = del_a2_.Process(ap_a2_.Process(damp_a_ * decay));
+      const real d_a = del_a1_.Process(a);
+      damp_a_ += (1.0_r - damp) * (d_a - damp_a_);
+      const real out_a = del_a2_.Process(ap_a2_.Process(damp_a_ * decay));
 
       /* Branch B, fed by the diffused input plus branch A's far end from
        * the previous sample, keeping the figure eight symmetric. */
-      float b = x + decay * fb_a_;
+      real b = x + decay * fb_a_;
       b = ap_b1_.ProcessMod(b, exc_b);
-      const float d_b = del_b1_.Process(b);
-      damp_b_ += (1.0f - damp) * (d_b - damp_b_);
-      const float out_b = del_b2_.Process(ap_b2_.Process(damp_b_ * decay));
+      const real d_b = del_b1_.Process(b);
+      damp_b_ += (1.0_r - damp) * (d_b - damp_b_);
+      const real out_b = del_b2_.Process(ap_b2_.Process(damp_b_ * decay));
 
       fb_a_ = out_a;
       fb_b_ = out_b;
 
-      const float yl = 0.6f * (del_b1_.Tap(taps_l_[0]) + del_b1_.Tap(taps_l_[1]) -
+      const real yl = 0.6_r * (del_b1_.Tap(taps_l_[0]) + del_b1_.Tap(taps_l_[1]) -
                                ap_b2_.Tap(taps_l_[2]) + del_b2_.Tap(taps_l_[3]) -
                                del_a1_.Tap(taps_l_[4]) - ap_a2_.Tap(taps_l_[5]) -
                                del_a2_.Tap(taps_l_[6]));
-      const float yr = 0.6f * (del_a1_.Tap(taps_r_[0]) + del_a1_.Tap(taps_r_[1]) -
+      const real yr = 0.6_r * (del_a1_.Tap(taps_r_[0]) + del_a1_.Tap(taps_r_[1]) -
                                ap_a2_.Tap(taps_r_[2]) + del_a2_.Tap(taps_r_[3]) -
                                del_b1_.Tap(taps_r_[4]) - ap_b2_.Tap(taps_r_[5]) -
                                del_b2_.Tap(taps_r_[6]));
@@ -329,19 +329,19 @@ class PlateExt {
     ap_b2_.Reset();
     del_b2_.Reset();
     lfo_a_.Reset();
-    lfo_b_.Reset(0.25f);
-    bw_state_ = 0.0f;
-    damp_a_ = 0.0f;
-    damp_b_ = 0.0f;
-    fb_a_ = 0.0f;
-    fb_b_ = 0.0f;
+    lfo_b_.Reset(0.25_r);
+    bw_state_ = 0.0_r;
+    damp_a_ = 0.0_r;
+    damp_b_ = 0.0_r;
+    fb_a_ = 0.0_r;
+    fb_b_ = 0.0_r;
   }
 
  private:
   /* Both return the capacity claimed, so the carve reads as a running
    * sum instead of a repeated cap expression. */
   static uint32_t InitAllpass(plate_detail::Allpass& ap, float* at, uint32_t len,
-                              uint32_t extra, float g) {
+                              uint32_t extra, real g) {
     const uint32_t cap = plate_detail::Cap(len + extra);
     ap.Init(at, cap, len, g);
     return cap;
@@ -361,10 +361,10 @@ class PlateExt {
   plate_detail::TankDelay del_a1_, del_a2_, del_b1_, del_b2_;
   Lfo lfo_a_, lfo_b_;
   uint32_t taps_l_[7] = {}, taps_r_[7] = {};
-  float sr_ = 48000.0f, max_predelay_ = 0.25f;
-  float exc_scale_ = 0.0f, exc_depth_ = 0.0f;
-  float bw_state_ = 0.0f, damp_a_ = 0.0f, damp_b_ = 0.0f;
-  float fb_a_ = 0.0f, fb_b_ = 0.0f;
+  real sr_ = 48000.0_r, max_predelay_ = 0.25_r;
+  real exc_scale_ = 0.0_r, exc_depth_ = 0.0_r;
+  real bw_state_ = 0.0_r, damp_a_ = 0.0_r, damp_b_ = 0.0_r;
+  real fb_a_ = 0.0_r, fb_b_ = 0.0_r;
   bool ready_ = false;
 };
 
@@ -383,12 +383,12 @@ class Plate : public PlateExt {
   static constexpr uint32_t kStoreSamples =
       plate_detail::TotalSamples(kSampleRate, kMaxPredelayMs);
 
-  bool Init(float sample_rate) {
+  bool Init(real sample_rate) {
     Params d;
     return Init(sample_rate, d);
   }
 
-  bool Init(float sample_rate, const Params& p) {
+  bool Init(real sample_rate, const Params& p) {
     return PlateExt::Init(sample_rate, store_, kStoreSamples, kMaxPredelayMs, p);
   }
 

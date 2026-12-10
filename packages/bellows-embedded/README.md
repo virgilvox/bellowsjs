@@ -183,6 +183,7 @@ of internal flash with room to spare, so it needs no bootloader at all.
 | --- | --- | --- |
 | `BELLOWS_FAST_MATH` | `0` | `1` swaps libm for polynomial approximations. Measured end to end: the kick sketch is 3760 bytes at the default and 936 with the flag. Accuracy is measured against libm by `npm run fastmath` and gated in CI (Sin 3.6e-6, Log2 1.9e-6, pitch within 0.015 cents), but it is not bit-identical to the JavaScript. |
 | `BELLOWS_SAMPLE_RATE` | `48000` | Only sizes compile-time buffers. `Init()` still takes the real rate. |
+| `BELLOWS_REAL` | `float` | The compute type. `double` computes where the JavaScript computes in double and rounds to float where it writes a Float32Array, with the JavaScript's own phase accumulators, tables and constants, so a unit plays the JavaScript's samples (bellows-wasm builds this). `float` is the library as it always was, and what a microcontroller wants. Not with `BELLOWS_FAST_MATH`. |
 | `BELLOWS_BLOCK_SIZE` | `128` | Matches the AudioWorklet quantum and the Teensy Audio Library block. |
 
 In PlatformIO put them in `build_flags`. In the Arduino IDE, edit `src/bellows/config.h` or

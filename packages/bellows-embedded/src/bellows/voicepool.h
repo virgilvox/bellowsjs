@@ -2,6 +2,7 @@
  * parameter: the pool is a plain array, no allocation, and the steal
  * order is the JS order (free, then oldest released, then oldest held). */
 #pragma once
+#include "bellows/config.h"
 #include <stdint.h>
 
 namespace bellows {
@@ -20,7 +21,7 @@ class VoicePool {
    * note ons arrived in. */
   int NoteIdAt(int i) const { return slots_[i].note_id; }
 
-  void NoteOn(int note_id, float freq, float vel, uint32_t frame) {
+  void NoteOn(int note_id, real freq, real vel, uint32_t frame) {
     Slot* pick = nullptr;
     for (auto& s : slots_) if (!s.voice.Active()) { pick = &s; break; }
     if (!pick) for (auto& s : slots_) if (!s.held && (!pick || s.start < pick->start)) pick = &s;

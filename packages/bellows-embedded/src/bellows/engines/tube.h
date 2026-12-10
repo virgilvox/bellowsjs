@@ -43,27 +43,27 @@ class Tube {
   static constexpr uint32_t kMaxSamples = kSampleRate / (2 * kMinFreqHz) + 5;
 
   struct Params {
-    float breath = 0.85f;
-    float noise = 0.1f;
-    float level = 0.7f;
+    real breath = 0.85_r;
+    real noise = 0.1_r;
+    real level = 0.7_r;
     /* Legato params, same contract as the string engine. */
-    float glide = 0.03f;
-    float legato_scratch = 0.15f;
+    real glide = 0.03_r;
+    real legato_scratch = 0.15_r;
   };
 
-  void Init(float sample_rate, Rng* rng) {
+  void Init(real sample_rate, Rng* rng) {
     Params d;
     Init(sample_rate, rng, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
+  void Init(real sample_rate, Rng* rng, const Params& p) {
     /* Same guard Pluck::Init carries, and for the same reason: a rate that
      * is not finite and positive reaches every coefficient below and comes
      * back out as NaN audio on the mix bus. An SDK query that failed is how
      * a caller gets here. Falls back to the rate this instance was sized
      * for. */
-    sr_ = (sample_rate > 0.0f && isfinite(sample_rate)) ? sample_rate
-                                                        : static_cast<float>(kSampleRate);
+    sr_ = (sample_rate > 0.0_r && isfinite(sample_rate)) ? sample_rate
+                                                        : static_cast<real>(kSampleRate);
     p_ = p;
     delay_.Init();
     /* Everything below takes sr_, never the raw argument: guarding the member
@@ -71,28 +71,28 @@ class Tube {
      * exactly the fault the guard was added for. */
     noise_.Init(sr_, NoiseColor::kWhite, rng);
     env_.Init(sr_);
-    env_.Set(0.02f, 0.03f, 1.0f, 0.12f);
-    track_coef_ = fm::Exp(-1.0f / (kTrackTau * sr_));
+    env_.Set(0.02_r, 0.03_r, 1.0_r, 0.12_r);
+    track_coef_ = fm::Exp(-1.0_r / (kTrackTau * sr_));
     /* 30 ms one shot cue for the legato transition, like the string bite */
-    scratch_coef_ = fm::Exp(-1.0f / (0.03f * sr_));
+    scratch_coef_ = fm::Exp(-1.0_r / (0.03_r * sr_));
   }
 
   void SetParams(const Params& p) { p_ = p; }
 
-  void NoteOn(float freq, float vel) {
-    float f = Clamp(freq, static_cast<float>(kMinFreqHz), sr_ / 12.0f);
+  void NoteOn(real freq, real vel) {
+    real f = Clamp(freq, static_cast<real>(kMinFreqHz), sr_ / 12.0_r);
     freq_ = f;
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     delay_.Clear();
-    pr_z_ = 0.0f;
+    pr_z_ = 0.0_r;
     env_.Reset();
     env_.Trigger();
     read_delay_ = BoreDelay(f);
     /* a fresh note owns its pitch: cancel any legato glide in flight */
     glide_left_ = 0;
-    scratch_env_ = 0.0f;
+    scratch_env_ = 0.0_r;
     live_ = true;
-    tracker_ = 0.01f;
+    tracker_ = 0.01_r;
   }
 
   void NoteOff() { env_.Release(); }
@@ -100,14 +100,14 @@ class Tube {
   /* True legato. Glides the sounding bore to target_hz over the glide
    * time. Ignored on an inactive voice: an idle tube has no pitch to
    * move, so the caller wants NoteOn instead. */
-  void Glide(float target_hz) {
+  void Glide(real target_hz) {
     if (!live_) return;
-    float target = Clamp(target_hz, static_cast<float>(kMinFreqHz), sr_ / 12.0f);
-    float semis = 12.0f * fm::Log2(target / freq_);
-    if (semis < 0.0f) semis = -semis;
+    real target = Clamp(target_hz, static_cast<real>(kMinFreqHz), sr_ / 12.0_r);
+    real semis = 12.0_r * fm::Log2(target / freq_);
+    if (semis < 0.0_r) semis = -semis;
     scratch_level_ = (semis < kLegatoScratchSemis ? semis : kLegatoScratchSemis) / kLegatoScratchSemis;
-    scratch_env_ = 1.0f;
-    int dur = static_cast<int>(Clamp(p_.glide, 0.0f, kGlideMaxSec) * sr_ + 0.5f);
+    scratch_env_ = 1.0_r;
+    int dur = static_cast<int>(Clamp(p_.glide, 0.0_r, kGlideMaxSec) * sr_ + 0.5_r);
     if (dur < 1) {
       glide_left_ = 0;
       freq_ = target;
@@ -115,7 +115,7 @@ class Tube {
     } else {
       glide_from_ = freq_;
       glide_to_ = target;
-      glide_dur_ = static_cast<float>(dur);
+      glide_dur_ = static_cast<real>(dur);
       glide_left_ = dur;
     }
   }
@@ -130,36 +130,36 @@ class Tube {
         glide_left_ = 0;
         freq_ = glide_to_;
       } else {
-        float t = 1.0f - static_cast<float>(glide_left_) / glide_dur_;
+        real t = 1.0_r - static_cast<real>(glide_left_) / glide_dur_;
         freq_ = glide_from_ * fm::Pow(glide_to_ / glide_from_, t);
       }
       read_delay_ = BoreDelay(freq_);
     }
-    const float level = p_.level;
-    const float max_pressure = Clamp(p_.breath, 0.0f, 1.0f) * (0.6f + 0.4f * vel_);
-    const float n_amt = Clamp(p_.noise, 0.0f, 1.0f) * 0.4f;
+    const real level = p_.level;
+    const real max_pressure = Clamp(p_.breath, 0.0_r, 1.0_r) * (0.6_r + 0.4_r * vel_);
+    const real n_amt = Clamp(p_.noise, 0.0_r, 1.0_r) * 0.4_r;
     /* legato cue: extra breath noise share for the first 30 ms of a glide */
-    const float n_scr_amt = Clamp(p_.legato_scratch, 0.0f, 1.0f) * scratch_level_ * 0.3f;
+    const real n_scr_amt = Clamp(p_.legato_scratch, 0.0_r, 1.0_r) * scratch_level_ * 0.3_r;
     for (int i = from; i < to; ++i) {
-      float pr = delay_.ReadLinear(read_delay_);
+      real pr = delay_.ReadLinear(read_delay_);
       /* reflection filter: two point average, inverting open end */
-      float refl = -0.95f * 0.5f * (pr + pr_z_);
+      real refl = -0.95_r * 0.5_r * (pr + pr_z_);
       pr_z_ = pr;
-      float breath_p = env_.Process() * max_pressure;
-      float n_eff = n_amt;
-      if (scratch_env_ > 1e-4f) {
+      real breath_p = env_.Process() * max_pressure;
+      real n_eff = n_amt;
+      if (scratch_env_ > 1e-4_r) {
         scratch_env_ *= scratch_coef_;
         n_eff += n_scr_amt * scratch_env_;
       }
-      breath_p *= 1.0f + n_eff * noise_.Process();
-      float pdiff = refl - breath_p;
-      float reed = Clamp(0.7f - 0.3f * pdiff, -1.0f, 1.0f);
-      float s = breath_p + pdiff * reed;
+      breath_p *= 1.0_r + n_eff * noise_.Process();
+      real pdiff = refl - breath_p;
+      real reed = Clamp(0.7_r - 0.3_r * pdiff, -1.0_r, 1.0_r);
+      real s = breath_p + pdiff * reed;
       delay_.Write(s);
-      float o = pr * level;
+      real o = pr * level;
       l[i] += o;
       r[i] += o;
-      float as = pr < 0.0f ? -pr : pr;
+      real as = pr < 0.0_r ? -pr : pr;
       tracker_ = as > tracker_ ? as : tracker_ * track_coef_;
     }
     if (!env_.Active() && tracker_ < kSilence) live_ = false;
@@ -168,34 +168,34 @@ class Tube {
   bool Active() const { return live_; }
 
  private:
-  static constexpr float kTrackTau = 0.05f;
-  static constexpr float kSilence = 1e-4f;
-  static constexpr float kGlideMaxSec = 0.5f;
+  static constexpr real kTrackTau = 0.05_r;
+  static constexpr real kSilence = 1e-4_r;
+  static constexpr real kGlideMaxSec = 0.5_r;
   /* Interval, in semitones, at which the legato cue reaches full level. */
-  static constexpr float kLegatoScratchSemis = 5.0f;
+  static constexpr real kLegatoScratchSemis = 5.0_r;
 
   /* Half period bore minus one sample write-to-read latency and the
    * half sample of the two point average reflection filter. */
-  float BoreDelay(float f) const {
-    float d = sr_ / (2.0f * f) - 1.5f;
-    return d < 1.0f ? 1.0f : d;
+  real BoreDelay(real f) const {
+    real d = sr_ / (2.0_r * f) - 1.5_r;
+    return d < 1.0_r ? 1.0_r : d;
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Params p_;
   DelayLine<kMaxSamples> delay_;
   NoiseGen noise_;
   Adsr env_;
 
-  float read_delay_ = 2.0f, pr_z_ = 0.0f;
-  float freq_ = 200.0f, vel_ = 1.0f;
+  real read_delay_ = 2.0_r, pr_z_ = 0.0_r;
+  real freq_ = 200.0_r, vel_ = 1.0_r;
   bool live_ = false;
-  float tracker_ = 0.0f, track_coef_ = 0.0f;
+  real tracker_ = 0.0_r, track_coef_ = 0.0_r;
 
   /* legato glide, same block-rate scheme as the string */
-  float glide_from_ = 200.0f, glide_to_ = 200.0f, glide_dur_ = 1.0f;
+  real glide_from_ = 200.0_r, glide_to_ = 200.0_r, glide_dur_ = 1.0_r;
   int glide_left_ = 0;
-  float scratch_env_ = 0.0f, scratch_level_ = 0.0f, scratch_coef_ = 0.0f;
+  real scratch_env_ = 0.0_r, scratch_level_ = 0.0_r, scratch_coef_ = 0.0_r;
 };
 
 }  // namespace bellows

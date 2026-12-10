@@ -40,17 +40,17 @@ namespace fdn_detail {
 
 inline constexpr int kLines = 8;
 /* Base line lengths in milliseconds at size 1, snapped to primes in samples. */
-inline constexpr float kBaseMs[kLines] = {23.9f, 26.6f, 29.8f, 32.8f, 36.6f, 40.7f, 44.9f, 49.6f};
+inline constexpr real kBaseMs[kLines] = {23.9_r, 26.6_r, 29.8_r, 32.8_r, 36.6_r, 40.7_r, 44.9_r, 49.6_r};
 /* The same in tenths of a millisecond, for the integer sizing. */
 inline constexpr uint32_t kBaseTenthMs[kLines] = {239, 266, 298, 328, 366, 407, 449, 496};
 /* Input diffuser lengths in tenths of a millisecond (3.1, 4.3, 5.9, 7.9 ms). */
 inline constexpr uint32_t kDiffTenthMs[4] = {31, 43, 59, 79};
-inline constexpr float kDiffG = 0.625f;
+inline constexpr real kDiffG = 0.625_r;
 /* Read position modulation depth in samples at chorus 1. */
-inline constexpr float kModSamples = 5.0f;
+inline constexpr real kModSamples = 5.0_r;
 /* Per line modulation rates in Hz, spread so wobbles never phase lock. */
-inline constexpr float kModHz[kLines] = {0.53f, 0.71f, 0.89f, 1.07f, 1.19f, 0.61f, 0.97f, 1.31f};
-inline constexpr float kSizeMin = 0.25f;
+inline constexpr real kModHz[kLines] = {0.53_r, 0.71_r, 0.89_r, 1.07_r, 1.19_r, 0.61_r, 0.97_r, 1.31_r};
+inline constexpr real kSizeMin = 0.25_r;
 
 inline constexpr bool IsPrime(uint32_t n) {
   if (n < 2u) return false;
@@ -112,15 +112,15 @@ inline constexpr uint32_t TotalSamples(uint32_t sr, uint32_t max_size_pct, uint3
 /* Schroeder allpass on a delay line, used for input diffusion. */
 class Allpass {
  public:
-  void Init(float* buf, uint32_t cap, uint32_t len, float g) {
+  void Init(float* buf, uint32_t cap, uint32_t len, real g) {
     dl_.Init(buf, cap);
     len_ = len;
     g_ = g;
   }
 
-  inline float Process(float x) {
-    const float z = dl_.ReadInt(static_cast<int32_t>(len_) - 1);
-    const float v = x + g_ * z;
+  inline real Process(real x) {
+    const real z = dl_.ReadInt(static_cast<int32_t>(len_) - 1);
+    const real v = x + g_ * z;
     dl_.Write(v);
     return z - g_ * v;
   }
@@ -130,7 +130,7 @@ class Allpass {
  private:
   DelayLineExt dl_;
   uint32_t len_ = 1;
-  float g_ = 0.0f;
+  real g_ = 0.0_r;
 };
 
 }  // namespace fdn_detail
@@ -143,12 +143,12 @@ class Allpass {
 class FdnExt {
  public:
   struct Params {
-    float size = 1.0f;
-    float decay = 2.0f;
-    float damp = 6000.0f;
-    float chorus = 0.3f;
-    float predelay = 0.01f;
-    float mix = 0.35f;
+    real size = 1.0_r;
+    real decay = 2.0_r;
+    real damp = 6000.0_r;
+    real chorus = 0.3_r;
+    real predelay = 0.01_r;
+    real mix = 0.35_r;
   };
 
   /*
@@ -157,19 +157,19 @@ class FdnExt {
    * it is the carve's max_size_pct / 100 otherwise. A max_size past the
    * carve is not an overrun: each length also stops at what its line holds.
    */
-  bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t max_size_pct,
-            uint32_t predelay_ms, const Params& p, float max_size = 0.0f) {
+  bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t max_size_pct,
+            uint32_t predelay_ms, const Params& p, real max_size = 0.0_r) {
     namespace fd = fdn_detail;
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     ready_ = false;
     /* Every length below is scaled by this integer rate, so refuse a rate
      * the cast cannot take, as PlateExt does. */
-    constexpr float kSampleRateMax = 16777216.0f;
-    if (!(sample_rate > 0.0f) || sample_rate > kSampleRateMax) return false;
-    const uint32_t sr_i = static_cast<uint32_t>(sample_rate + 0.5f);
+    constexpr real kSampleRateMax = 16777216.0_r;
+    if (!(sample_rate > 0.0_r) || sample_rate > kSampleRateMax) return false;
+    const uint32_t sr_i = static_cast<uint32_t>(sample_rate + 0.5_r);
     if (buf == nullptr || buf_len < fd::TotalSamples(sr_i, max_size_pct, predelay_ms)) return false;
-    max_size_ = max_size > 0.0f ? max_size : static_cast<float>(max_size_pct) * 0.01f;
-    max_predelay_ = static_cast<float>(predelay_ms) * 0.001f;
+    max_size_ = max_size > 0.0_r ? max_size : static_cast<real>(max_size_pct) * 0.01_r;
+    max_predelay_ = static_cast<real>(predelay_ms) * 0.001_r;
 
     /* Same walk, same order, as TotalSamples. */
     uint32_t off = 0;
@@ -180,7 +180,7 @@ class FdnExt {
       damp_[k].Init(sr_);
       lfo_[k].Init(sr_);
       lfo_[k].SetFreq(fd::kModHz[k]);
-      lfo_[k].Reset(static_cast<float>(k) / static_cast<float>(fd::kLines));
+      lfo_[k].Reset(static_cast<real>(k) / static_cast<real>(fd::kLines));
     }
     for (int k = 0; k < 4; ++k) {
       const uint32_t len = fd::DiffLen(k, sr_i);
@@ -188,11 +188,11 @@ class FdnExt {
       off += fd::Cap(len);
     }
     pre_.Init(buf + off, fd::Cap(fd::PreCap(sr_i, predelay_ms)));
-    pre_sm_.Init(sr_, 0.05f);
+    pre_sm_.Init(sr_, 0.05_r);
 
     ready_ = true;
-    size_set_ = -1.0f;
-    decay_set_ = -1.0f;
+    size_set_ = -1.0_r;
+    decay_set_ = -1.0_r;
     SetParams(p);
     pre_sm_.Snap(p_.predelay * sr_);
     return true;
@@ -204,13 +204,13 @@ class FdnExt {
   void SetParams(const Params& p) {
     p_ = p;
     p_.size = Clamp(p_.size, fdn_detail::kSizeMin, max_size_);
-    p_.decay = Clamp(p_.decay, 0.1f, 20.0f);
-    const float hz = Clamp(p_.damp, 500.0f, 20000.0f);
+    p_.decay = Clamp(p_.decay, 0.1_r, 20.0_r);
+    const real hz = Clamp(p_.damp, 500.0_r, 20000.0_r);
     for (int k = 0; k < fdn_detail::kLines; ++k) damp_[k].SetLowpass(hz);
-    mod_depth_ = Clamp(p_.chorus, 0.0f, 1.0f) * fdn_detail::kModSamples;
-    p_.predelay = Clamp(p_.predelay, 0.0f, max_predelay_);
+    mod_depth_ = Clamp(p_.chorus, 0.0_r, 1.0_r) * fdn_detail::kModSamples;
+    p_.predelay = Clamp(p_.predelay, 0.0_r, max_predelay_);
     pre_sm_.SetTarget(p_.predelay * sr_);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     if (!ready_) return;
     bool gains = p_.decay != decay_set_;
     if (p_.size != size_set_) {
@@ -228,32 +228,37 @@ class FdnExt {
 
   void Process(float* l, float* r, int from, int to) {
     if (!ready_) return;
-    const float mix = p_.mix;
-    const float dry = 1.0f - mix;
+    const real mix = p_.mix;
+    const real dry = 1.0_r - mix;
     float s[fdn_detail::kLines];
     for (int i = from; i < to; ++i) {
-      pre_.Write(0.5f * (l[i] + r[i]));
-      float x = pre_.ReadLinear(pre_sm_.Process());
+      pre_.Write(0.5_r * (static_cast<real>(l[i]) + r[i]));
+      real x = pre_.ReadLinear(pre_sm_.Process());
       x = diff_[3].Process(diff_[2].Process(diff_[1].Process(diff_[0].Process(x))));
       /* Read every line, damp and scale, then reflect and write back.
        * Alternating signs across the L and R sums decorrelate the outputs. */
-      float wl = 0.0f;
-      float wr = 0.0f;
+      real wl = 0.0_r;
+      real wr = 0.0_r;
       for (int k = 0; k < fdn_detail::kLines; ++k) {
         /* The Lfos stand still while chorus is 0, as in the JS. */
-        const float mod = mod_depth_ == 0.0f ? 0.0f : mod_depth_ * lfo_[k].Process();
-        const float out = line_[k].ReadCubic(len_f_[k] - 1.0f + mod);
+        const real mod = mod_depth_ == 0.0_r ? 0.0_r : mod_depth_ * lfo_[k].Process();
+        const real out = line_[k].ReadCubic(len_f_[k] - 1.0_r + mod);
         s[k] = damp_[k].Process(out) * gain_[k];
         if (k & 1) wr += (k & 2) ? -out : out;
         else wl += (k & 2) ? -out : out;
       }
       /* Householder reflection for v = ones: s -= (2 / N) sum(s). */
-      float sum = 0.0f;
+      real sum = 0.0_r;
       for (int k = 0; k < fdn_detail::kLines; ++k) sum += s[k];
-      sum *= 2.0f / static_cast<float>(fdn_detail::kLines);
-      for (int k = 0; k < fdn_detail::kLines; ++k) line_[k].Write(s[k] - sum + x);
-      l[i] = dry * l[i] + mix * 0.35f * wl;
-      r[i] = dry * r[i] + mix * 0.35f * wr;
+      sum *= 2.0_r / static_cast<real>(fdn_detail::kLines);
+      /* The JS reflects in its Float32Array scratch and then writes s + x, two roundings; the
+       * double build takes both, the float build folds them into one. */
+      for (int k = 0; k < fdn_detail::kLines; ++k) {
+        if constexpr (kRealIsDouble) line_[k].Write(static_cast<float>(s[k] - sum) + x);
+        else line_[k].Write(s[k] - sum + x);
+      }
+      l[i] = dry * l[i] + mix * 0.35_r * wl;
+      r[i] = dry * r[i] + mix * 0.35_r * wr;
     }
   }
 
@@ -262,7 +267,7 @@ class FdnExt {
     for (int k = 0; k < fdn_detail::kLines; ++k) {
       line_[k].Clear();
       damp_[k].Reset();
-      lfo_[k].Reset(static_cast<float>(k) / static_cast<float>(fdn_detail::kLines));
+      lfo_[k].Reset(static_cast<real>(k) / static_cast<real>(fdn_detail::kLines));
     }
     for (int k = 0; k < 4; ++k) diff_[k].Reset();
     pre_.Clear();
@@ -272,20 +277,20 @@ class FdnExt {
  private:
   void UpdateLengths() {
     for (int k = 0; k < fdn_detail::kLines; ++k) {
-      const float target = (fdn_detail::kBaseMs[k] / 1000.0f) * sr_ * p_.size;
+      const real target = (fdn_detail::kBaseMs[k] / 1000.0_r) * sr_ * p_.size;
       /* Math.round, then the prime search. */
-      const uint32_t n = fdn_detail::NearestPrime(static_cast<uint32_t>(target + 0.5f));
+      const uint32_t n = fdn_detail::NearestPrime(static_cast<uint32_t>(target + 0.5_r));
       /* Room for the chorus excursion and the cubic window, as in the JS. */
       const uint32_t max = line_[k].MaxDelay();
       const uint32_t lim = max > 9u ? max - 9u : 0u;
       len_[k] = n < lim ? n : lim;
-      len_f_[k] = static_cast<float>(len_[k]);
+      len_f_[k] = static_cast<real>(len_[k]);
     }
   }
 
   void UpdateGains() {
     for (int k = 0; k < fdn_detail::kLines; ++k) {
-      gain_[k] = fm::Pow(10.0f, (-3.0f * len_f_[k]) / (p_.decay * sr_));
+      gain_[k] = fm::Pow(10.0_r, (-3.0_r * len_f_[k]) / (p_.decay * sr_));
     }
   }
 
@@ -297,11 +302,11 @@ class FdnExt {
   DelayLineExt pre_;
   Smoother pre_sm_;
   uint32_t len_[fdn_detail::kLines] = {};
-  float len_f_[fdn_detail::kLines] = {};
-  float gain_[fdn_detail::kLines] = {};
-  float sr_ = 48000.0f, max_size_ = 3.0f, max_predelay_ = 0.25f;
-  float mod_depth_ = 0.0f;
-  float size_set_ = -1.0f, decay_set_ = -1.0f;
+  real len_f_[fdn_detail::kLines] = {};
+  real gain_[fdn_detail::kLines] = {};
+  real sr_ = 48000.0_r, max_size_ = 3.0_r, max_predelay_ = 0.25_r;
+  real mod_depth_ = 0.0_r;
+  real size_set_ = -1.0_r, decay_set_ = -1.0_r;
   bool ready_ = false;
 };
 
@@ -316,12 +321,12 @@ class Fdn : public FdnExt {
       static_cast<uint32_t>(kSampleRate), static_cast<uint32_t>(kMaxSizePct),
       static_cast<uint32_t>(kMaxPredelayMs));
 
-  bool Init(float sample_rate) {
+  bool Init(real sample_rate) {
     Params d;
     return Init(sample_rate, d);
   }
 
-  bool Init(float sample_rate, const Params& p) {
+  bool Init(real sample_rate, const Params& p) {
     return FdnExt::Init(sample_rate, store_, kStoreSamples, kMaxSizePct, kMaxPredelayMs, p);
   }
 

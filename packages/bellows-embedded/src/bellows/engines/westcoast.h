@@ -37,21 +37,21 @@ namespace bellows {
 class WestCoast {
  public:
   struct Params {
-    float fold_amount = 0.35f;
-    float fold_stages = 2.0f;
-    float fold_env = 0.5f;
-    float lpg_color = 0.7f;
-    float lpg_decay = 0.5f;
-    float level = 0.8f;
+    real fold_amount = 0.35_r;
+    real fold_stages = 2.0_r;
+    real fold_env = 0.5_r;
+    real lpg_color = 0.7_r;
+    real lpg_decay = 0.5_r;
+    real level = 0.8_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     osc_.Init(sample_rate);
     osc_.SetShape(BlepShape::kTriangle);
@@ -59,22 +59,22 @@ class WestCoast {
     lpg_.SetMode(SvfMode::kLp);
     os_.Init();
     fold_env_gen_.Init(sample_rate);
-    fold_env_gen_.Set(0.003f, 0.25f, 0.5f, 0.12f);
-    rise1_ = 1.0f - fm::Exp(-1.0f / (0.0015f * sample_rate));
-    rise2_ = 1.0f - fm::Exp(-1.0f / (0.003f * sample_rate));
+    fold_env_gen_.Set(0.003_r, 0.25_r, 0.5_r, 0.12_r);
+    rise1_ = 1.0_r - fm::Exp(-1.0_r / (0.0015_r * sample_rate));
+    rise2_ = 1.0_r - fm::Exp(-1.0_r / (0.003_r * sample_rate));
   }
 
   void SetParams(const Params& p) { p_ = p; }
 
-  void NoteOn(float freq, float vel) {
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     gate_ = true;
     live_ = true;
     osc_.SetFreq(freq);
-    osc_.Reset(0.0f);
+    osc_.Reset(0.0_r);
     lpg_.Reset();
-    s1_ = 0.0f;
-    s2_ = 0.0f;
+    s1_ = 0.0_r;
+    s2_ = 0.0_r;
     ctrl_ = 0;
     fold_env_gen_.Reset();
     fold_env_gen_.Trigger();
@@ -87,10 +87,10 @@ class WestCoast {
 
   void Process(float* l, float* r, int from, int to) {
     if (!live_) return;
-    int stages = ClampI(static_cast<int>(p_.fold_stages + 0.5f), 1, 6);
-    float fold_amt = Clamp(p_.fold_amount, 0.0f, 1.0f);
-    float env_mix = Clamp(p_.fold_env, 0.0f, 1.0f);
-    float level = p_.level * vel_;
+    int stages = ClampI(static_cast<int>(p_.fold_stages + 0.5_r), 1, 6);
+    real fold_amt = Clamp(p_.fold_amount, 0.0_r, 1.0_r);
+    real env_mix = Clamp(p_.fold_env, 0.0_r, 1.0_r);
+    real level = p_.level * vel_;
     /* Chunked so a chunk never crosses a control tick, which is what keeps
      * the low pass gate at the base rate: inside a chunk the Svf
      * coefficients and amp_ do not move, so only the fold needs 4x. */
@@ -106,12 +106,12 @@ class WestCoast {
 
       for (int j = 0; j < n; ++j) {
         /* vactrol tick: fast rise toward the gate, slow nonlinear fall */
-        float target = gate_ ? vel_ : 0.0f;
+        real target = gate_ ? vel_ : 0.0_r;
         s1_ += (target > s1_ ? rise1_ : fall1_) * (target - s1_);
         s2_ += (s1_ > s2_ ? rise2_ : fall2_) * (s1_ - s2_);
 
-        float fe = fold_env_gen_.Process();
-        gain_buf_[j] = 1.0f + fold_amt * kMaxFold * (1.0f - env_mix + env_mix * fe);
+        real fe = fold_env_gen_.Process();
+        gain_buf_[j] = 1.0_r + fold_amt * kMaxFold * (1.0_r - env_mix + env_mix * fe);
         osc_buf_[j] = osc_.ProcessTriangle();
       }
 
@@ -120,19 +120,19 @@ class WestCoast {
        * inaudible; the corner in Foldback is what needed the headroom. */
       float* up = os_.Up(osc_buf_, 0, n);
       for (int j = 0; j < n; ++j) {
-        float gain = gain_buf_[j];
+        real gain = gain_buf_[j];
         const int base = j * 4;
         for (int k = 0; k < 4; ++k) {
-          float x = up[base + k];
+          real x = up[base + k];
           for (int s = 0; s < stages; ++s) x = Foldback(x, gain);
           up[base + k] = x;
         }
       }
       os_.Down(up, fold_buf_, 0, n);
 
-      const float amp = amp_;
+      const real amp = amp_;
       for (int j = 0; j < n; ++j) {
-        float o = lpg_.Process(fold_buf_[j]) * amp * level;
+        real o = lpg_.Process(fold_buf_[j]) * amp * level;
         l[i + j] += o;
         r[i + j] += o;
       }
@@ -146,7 +146,7 @@ class WestCoast {
   bool Active() const { return live_; }
 
  private:
-  static constexpr float kSilence = 1e-4f;
+  static constexpr real kSilence = 1e-4_r;
   /* Control rate divider for the vactrol fall coefficients and the Svf. */
   static constexpr int kCtrl = 16;
   /*
@@ -163,33 +163,33 @@ class WestCoast {
    * control tick.
    */
   static constexpr int kOsBlock = kCtrl;
-  static constexpr float kMaxFold = 7.0f;
+  static constexpr real kMaxFold = 7.0_r;
   /* log2(16000): the cutoff with the gate wide open. */
-  static constexpr float kOpenLog2 = 13.965784284662087f;
+  static constexpr real kOpenLog2 = 13.965784284662087_r;
   /* The vactrol cutoff curve 40 * 500^v, in log2. */
-  static constexpr float kVactrolBaseLog2 = 5.321928094887363f;  /* log2 40  */
-  static constexpr float kVactrolSpanLog2 = 8.965784284662087f;  /* log2 500 */
+  static constexpr real kVactrolBaseLog2 = 5.321928094887363_r;  /* log2 40  */
+  static constexpr real kVactrolSpanLog2 = 8.965784284662087_r;  /* log2 500 */
 
   /* Refresh the level dependent fall coefficients, the Svf, and the gain. */
   void Control() {
-    float decay = Clamp(p_.lpg_decay, 0.02f, 5.0f);
+    real decay = Clamp(p_.lpg_decay, 0.02_r, 5.0_r);
     /* Vactrol fall slows as the light fades: the time constant grows as
      * the stage level drops, which is the nonlinear tail. */
-    float tau1 = decay * (0.2f + 0.8f * (1.0f - s1_));
-    float tau2 = decay * 0.35f * (0.3f + 0.7f * (1.0f - s2_));
-    fall1_ = 1.0f - fm::Exp(-1.0f / (tau1 * sr_));
-    fall2_ = 1.0f - fm::Exp(-1.0f / (tau2 * sr_));
+    real tau1 = decay * (0.2_r + 0.8_r * (1.0_r - s1_));
+    real tau2 = decay * 0.35_r * (0.3_r + 0.7_r * (1.0_r - s2_));
+    fall1_ = 1.0_r - fm::Exp(-1.0_r / (tau1 * sr_));
+    fall2_ = 1.0_r - fm::Exp(-1.0_r / (tau2 * sr_));
 
-    float v = Clamp(s2_, 0.0f, 1.0f);
-    float color = Clamp(p_.lpg_color, 0.0f, 1.0f);
+    real v = Clamp(s2_, 0.0_r, 1.0_r);
+    real color = Clamp(p_.lpg_color, 0.0_r, 1.0_r);
     /* cutoff: fully open at color 0, riding the vactrol at color 1 */
-    float vactrol_log2 = kVactrolBaseLog2 + v * kVactrolSpanLog2;
-    lpg_.Set(fm::Exp2(kOpenLog2 * (1.0f - color) + vactrol_log2 * color), 0.6f);
+    real vactrol_log2 = kVactrolBaseLog2 + v * kVactrolSpanLog2;
+    lpg_.Set(fm::Exp2(kOpenLog2 * (1.0_r - color) + vactrol_log2 * color), 0.6_r);
     /* level: linear-in-vactrol VCA at color 0, mostly filter at color 1 */
-    amp_ = fm::Pow(v, 1.0f - 0.7f * color);
+    amp_ = fm::Pow(v, 1.0_r - 0.7_r * color);
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Params p_;
   BlepOsc osc_;
   /* Preallocated, like everything else here: nothing allocates. */
@@ -201,13 +201,13 @@ class WestCoast {
   Adsr fold_env_gen_;
 
   /* vactrol: gate -> stage1 -> stage2 */
-  float s1_ = 0.0f, s2_ = 0.0f;
-  float rise1_ = 0.0f, rise2_ = 0.0f;
-  float fall1_ = 0.0f, fall2_ = 0.0f;
+  real s1_ = 0.0_r, s2_ = 0.0_r;
+  real rise1_ = 0.0_r, rise2_ = 0.0_r;
+  real fall1_ = 0.0_r, fall2_ = 0.0_r;
   int ctrl_ = 0;
-  float amp_ = 0.0f;
+  real amp_ = 0.0_r;
 
-  float vel_ = 1.0f;
+  real vel_ = 1.0_r;
   bool gate_ = false, live_ = false;
 };
 

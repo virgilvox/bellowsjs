@@ -46,7 +46,7 @@ inline const float* Hann() {
   static bool built = false;
   if (!built) {
     for (int i = 0; i < kHannN; ++i) {
-      table[i] = static_cast<float>(0.5 * (1.0 - cos((6.283185307179586 * i) / (kHannN - 1))));
+      table[i] = static_cast<real>(0.5 * (1.0 - cos((6.283185307179586 * i) / (kHannN - 1))));
     }
     built = true;
   }
@@ -55,19 +55,39 @@ inline const float* Hann() {
 
 }  // namespace granular_detail
 
+namespace granular_detail {
+/* A grain's position and step, and the spawn countdown: 32.32 fixed point in the float build
+ * (exact, and no double on a single precision part), the JS's own doubles in the double build. */
+template <bool kDouble>
+struct Pos {
+  using T = int64_t;
+  static constexpr T kOne = static_cast<int64_t>(1) << 32;
+};
+template <>
+struct Pos<true> {
+  using T = double;
+  static constexpr T kOne = 1.0;
+};
+/* the sample index and the fraction past it: the JS pos | 0 and pos - (pos | 0) */
+inline int64_t Whole(int64_t p) { return p >> 32; }
+inline real Frac(int64_t p) { return static_cast<real>(static_cast<uint32_t>(p)) * kPhaseToUnit; }
+inline int64_t Whole(double p) { return static_cast<int64_t>(static_cast<int32_t>(p)); }
+inline real Frac(double p) { return static_cast<real>(p - static_cast<double>(static_cast<int32_t>(p))); }
+}  // namespace granular_detail
+
 class Granular {
  public:
   struct Params {
-    float grain_size = 80.0f; /* ms */
-    float density = 20.0f;    /* grains per second */
-    float position = 0.25f;
-    float spray = 0.05f;
-    float pitch = 1.0f;
-    float pitch_jitter = 0.0f; /* semitones */
-    float spread = 0.5f;
-    float reverse = 0.0f;
-    float base_note = 69.0f;
-    float level = 0.9f;
+    real grain_size = 80.0_r; /* ms */
+    real density = 20.0_r;    /* grains per second */
+    real position = 0.25_r;
+    real spray = 0.05_r;
+    real pitch = 1.0_r;
+    real pitch_jitter = 0.0_r; /* semitones */
+    real spread = 0.5_r;
+    real reverse = 0.0_r;
+    real base_note = 69.0_r;
+    real level = 0.9_r;
   };
 
   static constexpr int kMaxGrains = 64;
@@ -75,7 +95,7 @@ class Granular {
   /* The default engine's source: one second at 44.1 kHz of a 220 Hz tone
    * with its second harmonic and 10 ms edge fades. */
   static constexpr uint32_t kTestToneFrames = 44100;
-  static constexpr float kTestToneRate = 44100.0f;
+  static constexpr real kTestToneRate = 44100.0_r;
 
   static void FillTestTone(float* out) {
     const uint32_t n = kTestToneFrames;
@@ -86,18 +106,18 @@ class Granular {
       double a = 1.0;
       if (i < fade) a = static_cast<double>(i) / fade;
       else if (i > n - fade) a = static_cast<double>(n - i) / fade;
-      out[i] = static_cast<float>(a * (0.7 * sin(two_pi * 220.0 * t) + 0.2 * sin(two_pi * 440.0 * t)));
+      out[i] = static_cast<real>(a * (0.7 * sin(two_pi * 220.0 * t) + 0.2 * sin(two_pi * 440.0 * t)));
     }
   }
 
-  void Init(float sample_rate, Rng* rng, const float* buffer, uint32_t frames, float buffer_rate) {
+  void Init(real sample_rate, Rng* rng, const float* buffer, uint32_t frames, real buffer_rate) {
     Params d;
     Init(sample_rate, rng, buffer, frames, buffer_rate, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const float* buffer, uint32_t frames, float buffer_rate,
+  void Init(real sample_rate, Rng* rng, const float* buffer, uint32_t frames, real buffer_rate,
             const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     rng_ = rng;
     buf_ = buffer;
     frames_ = buffer ? frames : 0;
@@ -115,8 +135,8 @@ class Granular {
    * read every sample. */
   void SetParams(const Params& p) { p_ = p; }
 
-  void NoteOn(float freq, float vel) {
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     gate_ = true;
     /* mtof(baseNote), then the rate ratio, in double as the JS has it */
     const double base = 440.0 * exp2((static_cast<double>(p_.base_note) - 69.0) / 12.0);
@@ -130,28 +150,28 @@ class Granular {
 
   void Process(float* l, float* r, int from, int to) {
     if (!gate_ && live_grains_ == 0) return;
-    const int64_t last = (static_cast<int64_t>(frames_) - 2) * kOne;
-    const float win_scale = static_cast<float>(granular_detail::kHannN - 1);
-    const float level = p_.level;
+    const GPos last = (static_cast<GPos>(frames_) - 2) * kOne;
+    const real win_scale = static_cast<real>(granular_detail::kHannN - 1);
+    const real level = p_.level;
     for (int i = from; i < to; ++i) {
       if (gate_) {
         countdown_ -= kOne;
         while (countdown_ <= 0) {
           Spawn();
           const double density = ClampD(p_.density, 0.5, 400.0);
-          countdown_ += ToFixed(static_cast<double>(sr_) / density);
+          countdown_ += ToPos(static_cast<double>(sr_) / density);
         }
       }
-      float sl = 0.0f, sr = 0.0f;
+      real sl = 0.0_r, sr = 0.0_r;
       for (auto& g : grains_) {
         if (!g.live) continue;
-        const float wi = (static_cast<float>(g.age) / static_cast<float>(g.dur)) * win_scale;
+        const real wi = (static_cast<real>(g.age) / static_cast<real>(g.dur)) * win_scale;
         const int w_idx = static_cast<int>(wi);
-        const float wf = wi - static_cast<float>(w_idx);
-        const float w = win_[w_idx] + wf * (win_[w_idx + 1] - win_[w_idx]);
-        const int64_t pi = g.pos >> 32;
-        const float pf = static_cast<float>(static_cast<uint32_t>(g.pos)) * kPhaseToUnit;
-        const float s = (buf_[pi] + pf * (buf_[pi + 1] - buf_[pi])) * w * g.amp;
+        const real wf = wi - static_cast<real>(w_idx);
+        const real w = static_cast<real>(win_[w_idx]) + wf * (static_cast<real>(win_[w_idx + 1]) - win_[w_idx]);
+        const int64_t pi = granular_detail::Whole(g.pos);
+        const real pf = granular_detail::Frac(g.pos);
+        const real s = (static_cast<real>(buf_[pi]) + pf * (static_cast<real>(buf_[pi + 1]) - buf_[pi])) * w * g.amp;
         sl += s * g.gl;
         sr += s * g.gr;
         g.pos += g.step;
@@ -169,13 +189,14 @@ class Granular {
   bool Active() const { return gate_ || live_grains_ > 0; }
 
  private:
-  static constexpr int64_t kOne = static_cast<int64_t>(1) << 32;
+  using GPos = granular_detail::Pos<kRealIsDouble>::T;
+  static constexpr GPos kOne = granular_detail::Pos<kRealIsDouble>::kOne;
 
   struct Grain {
     bool live = false;
-    int64_t pos = 0, step = 0; /* frames, 32.32 */
+    GPos pos = 0, step = 0; /* frames: 32.32 in the float build, double in the double one */
     int32_t age = 0, dur = 0;
-    float amp = 0.0f, gl = 0.0f, gr = 0.0f;
+    real amp = 0.0_r, gl = 0.0_r, gr = 0.0_r;
   };
 
   /* Frames to 32.32, NaN to 0 and magnitudes bounded at 2^30 frames, as in
@@ -187,6 +208,11 @@ class Granular {
     const double f = frames > lim ? lim : (frames < -lim ? -lim : frames);
     return static_cast<int64_t>(floor(f * 4294967296.0 + 0.5));
   }
+
+  /* frames to a position: ToFixed in the float build, the double itself in the double one */
+  static int64_t ToPosImpl(double frames, int64_t) { return ToFixed(frames); }
+  static double ToPosImpl(double frames, double) { return frames; }
+  static GPos ToPos(double frames) { return ToPosImpl(frames, GPos{}); }
 
   /* clamp() in double, NaN to lo */
   static double ClampD(double v, double lo, double hi) { return !(v >= lo) ? lo : (v > hi ? hi : v); }
@@ -215,37 +241,39 @@ class Granular {
     const double start = ClampD(p_.position + ClampD(p_.spray, 0.0, 1.0) * pos_jit, 0.0, 1.0);
     double step = rate_base_ * ClampD(p_.pitch, 0.25, 4.0);
     const double jitter = ClampD(p_.pitch_jitter, 0.0, 12.0) * pitch_jit;
-    if (jitter != 0.0) step *= exp2(jitter / 12.0);
+    if (kRealIsDouble) step *= pow(2.0, jitter / 12.0); /* the JS Math.pow, every grain */
+    else if (jitter != 0.0) step *= exp2(jitter / 12.0);
     if (rev_draw < ClampD(p_.reverse, 0.0, 1.0)) step = -step;
 
     const double pan = 0.5 + 0.5 * ClampD(p_.spread, 0.0, 1.0) * pan_draw;
-    const float theta = static_cast<float>(pan * 1.5707963267948966);
+    const real theta = kRealIsDouble ? static_cast<real>((pan * 3.141592653589793) / 2.0)
+                                     : static_cast<real>(pan * 1.5707963267948966);
 
     slot->live = true;
-    slot->pos = ToFixed(start * (static_cast<double>(frames_) - 2.0));
-    slot->step = ToFixed(step);
+    slot->pos = ToPos(start * (static_cast<double>(frames_) - 2.0));
+    slot->step = ToPos(step);
     slot->age = 0;
     slot->dur = dur > 2.0 ? static_cast<int32_t>(dur) : 2;
     const double cloud = p_.density * dur_sec;
-    slot->amp = static_cast<float>(vel_ / sqrt(cloud > 1.0 ? cloud : 1.0));
+    slot->amp = static_cast<real>(vel_ / sqrt(cloud > 1.0 ? cloud : 1.0));
     slot->gl = fm::Cos(theta);
     slot->gr = fm::Sin(theta);
     live_grains_++;
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Rng* rng_ = nullptr;
   const float* buf_ = nullptr;
   uint32_t frames_ = 0;
-  float buf_rate_ = 44100.0f;
+  real buf_rate_ = 44100.0_r;
   const float* win_ = nullptr;
   Params p_;
   Grain grains_[kMaxGrains];
   int live_grains_ = 0;
   bool gate_ = false;
-  float vel_ = 1.0f;
+  real vel_ = 1.0_r;
   double rate_base_ = 1.0;
-  int64_t countdown_ = 0;
+  GPos countdown_ = 0;
 };
 
 }  // namespace bellows

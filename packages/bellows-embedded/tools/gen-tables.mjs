@@ -86,6 +86,24 @@ function paramFloat(x) {
  * coerces whatever the callback returns back into the element type, which
  * silently turns every formatted literal into NaN.
  */
+/* A table of the compute type (bellows::real): seventeen digits, so the double build holds the
+ * JS's Float64Array exactly and the float build rounds each entry to the float it always held. */
+function realLiteral(v) {
+  if (v === 0) return '0.0_r';
+  const t = v.toPrecision(17);
+  return (t.includes('.') || t.includes('e') ? t : t + '.0') + '_r';
+}
+function formatRealRows(values, perRow = 4) {
+  const all = Array.from(values, realLiteral);
+  const lines = [];
+  for (let i = 0; i < all.length; i += perRow) {
+    const row = all.slice(i, i + perRow);
+    const last = i + perRow >= all.length;
+    lines.push(`  ${row.join(', ')}${last ? '' : ','}`);
+  }
+  return lines.join('\n');
+}
+
 function formatRows(values, perRow = 8) {
   const all = Array.from(values, tableFloat);
   const lines = [];
@@ -189,16 +207,18 @@ function generateBlepHeader() {
   return [
     '/* Generated from src/dsp/oscillators.ts. Do not edit. */',
     '#pragma once',
+    '#include "bellows/config.h"',
     'namespace bellows {',
     `inline constexpr int kBlepKernelHalf = ${KERNEL_HALF};`,
     `inline constexpr int kBlepTableRes = ${TABLE_RES};`,
     `inline constexpr int kBlepTableLen = ${TABLE_LEN};`,
-    'inline constexpr float kBlepStep[kBlepTableLen] = {',
-    formatRows(step),
+    '/* real: the JS builds these as Float64Array; a float build stores them as float */',
+    'inline constexpr real kBlepStep[kBlepTableLen] = {',
+    formatRealRows(step),
     '};',
     '',
-    'inline constexpr float kBlepRamp[kBlepTableLen] = {',
-    formatRows(ramp),
+    'inline constexpr real kBlepRamp[kBlepTableLen] = {',
+    formatRealRows(ramp),
     '};',
     '',
     '}  // namespace bellows',

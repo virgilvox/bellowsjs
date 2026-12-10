@@ -45,9 +45,9 @@
 namespace bellows {
 
 /* Radians of phase modulation per unit of modulator output. */
-inline constexpr float kFmModDepth = 4.0f;
+inline constexpr real kFmModDepth = 4.0_r;
 /* Radians of self feedback at feedback = 1, averaged over two samples. */
-inline constexpr float kFmFbDepth = kPi;
+inline constexpr real kFmFbDepth = kPi;
 
 struct FmAlgo {
   /* mods[i] bit m: operator m phase modulates operator i. */
@@ -103,23 +103,23 @@ class Fm {
   static constexpr int kMaxOps = 6;
 
   struct Params {
-    float ops = 4.0f;
-    float algorithm = 1.0f;
-    float feedback = 0.0f;
-    float brightness = 0.5f;
-    float attack = 0.003f, decay = 0.3f, sustain = 0.7f, release = 0.3f;
-    float m_attack = 0.002f, m_decay = 0.4f, m_sustain = 0.5f, m_release = 0.2f;
-    float ratio[kMaxOps] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    float level[kMaxOps] = {1.0f, 0.6f, 0.5f, 0.4f, 0.4f, 0.3f};
-    float fixed_hz[kMaxOps] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    real ops = 4.0_r;
+    real algorithm = 1.0_r;
+    real feedback = 0.0_r;
+    real brightness = 0.5_r;
+    real attack = 0.003_r, decay = 0.3_r, sustain = 0.7_r, release = 0.3_r;
+    real m_attack = 0.002_r, m_decay = 0.4_r, m_sustain = 0.5_r, m_release = 0.2_r;
+    real ratio[kMaxOps] = {1.0_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r};
+    real level[kMaxOps] = {1.0_r, 0.6_r, 0.5_r, 0.4_r, 0.4_r, 0.3_r};
+    real fixed_hz[kMaxOps] = {0.0_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r};
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     p_ = p;
     for (int i = 0; i < kMaxOps; ++i) {
       ops_[i].osc.Init(sample_rate);
@@ -133,16 +133,16 @@ class Fm {
     Apply();
   }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     freq_ = freq;
     vel_ = vel;
-    mod_vel_gain_ = fm::Pow(vel > 1e-3f ? vel : 1e-3f, p_.brightness);
+    mod_vel_gain_ = fm::Pow(vel > 1e-3_r ? vel : 1e-3_r, p_.brightness);
     for (int i = 0; i < kMaxOps; ++i) {
       Op& op = ops_[i];
-      op.osc.Reset(0.0f);
+      op.osc.Reset(0.0_r);
       op.env.Reset();
-      op.out = 0.0f;
-      op.prev = 0.0f;
+      op.out = 0.0_r;
+      op.prev = 0.0_r;
       SetOpFreq(op, freq);
       if (i < op_count_) op.env.Trigger();
     }
@@ -156,25 +156,25 @@ class Fm {
     if (!Active()) return;
     const FmAlgo& algo = *algo_;
     const int n = op_count_;
-    const float fb = p_.feedback * kFmFbDepth * 0.5f;
-    const float mod_gain = kFmModDepth * mod_vel_gain_;
-    const float out_gain = carrier_gain_ * vel_ * kSqrtHalf;
+    const real fb = p_.feedback * kFmFbDepth * 0.5_r;
+    const real mod_gain = kFmModDepth * mod_vel_gain_;
+    const real out_gain = carrier_gain_ * vel_ * kSqrtHalf;
     for (int i = from; i < to; ++i) {
       /* Highest index first: a modulator computed this sample reaches its
        * carrier this sample, so only the feedback op sees a delay. */
       for (int o = n - 1; o >= 0; --o) {
         Op& op = ops_[o];
-        float pm = 0.0f;
+        real pm = 0.0_r;
         for (uint8_t m = algo.mods[o], s = 0; m != 0; m >>= 1, ++s) {
           if (m & 1u) pm += ops_[s].out;
         }
         pm *= mod_gain;
-        if (o == static_cast<int>(algo.feedback) && fb > 0.0f) pm += fb * (op.out + op.prev);
-        float y = op.osc.ProcessPm(pm) * op.level * op.env.Process();
+        if (o == static_cast<int>(algo.feedback) && fb > 0.0_r) pm += fb * (op.out + op.prev);
+        real y = op.osc.ProcessPm(pm) * op.level * op.env.Process();
         op.prev = op.out;
         op.out = y;
       }
-      float y = 0.0f;
+      real y = 0.0_r;
       for (uint8_t c = algo.carriers, s = 0; c != 0; c >>= 1, ++s) {
         if (c & 1u) y += ops_[s].out;
       }
@@ -195,21 +195,21 @@ class Fm {
   struct Op {
     SineOsc osc;
     Adsr env;
-    float ratio = 1.0f;
-    float fixed_hz = 0.0f;
-    float level = 1.0f;
-    float out = 0.0f;
-    float prev = 0.0f;
+    real ratio = 1.0_r;
+    real fixed_hz = 0.0_r;
+    real level = 1.0_r;
+    real out = 0.0_r;
+    real prev = 0.0_r;
   };
 
-  static void SetOpFreq(Op& op, float base_hz) {
-    op.osc.SetFreq(op.fixed_hz > 0.0f ? op.fixed_hz : base_hz * op.ratio);
+  static void SetOpFreq(Op& op, real base_hz) {
+    op.osc.SetFreq(op.fixed_hz > 0.0_r ? op.fixed_hz : base_hz * op.ratio);
   }
 
   /* The op count snaps to 2, 4 or 6 because each has its own table. */
-  static int SnapOpCount(float v) {
-    if (v < 3.0f) return 2;
-    if (v < 5.0f) return 4;
+  static int SnapOpCount(real v) {
+    if (v < 3.0_r) return 2;
+    if (v < 5.0_r) return 4;
     return 6;
   }
 
@@ -217,9 +217,9 @@ class Fm {
     op_count_ = SnapOpCount(p_.ops);
     const FmAlgo* table = op_count_ == 2 ? kFmAlgos2 : (op_count_ == 4 ? kFmAlgos4 : kFmAlgos6);
     int len = op_count_ == 2 ? 2 : (op_count_ == 4 ? 8 : 4);
-    int idx = ClampI(static_cast<int>(p_.algorithm + 0.5f) - 1, 0, len - 1);
+    int idx = ClampI(static_cast<int>(p_.algorithm + 0.5_r) - 1, 0, len - 1);
     algo_ = &table[idx];
-    carrier_gain_ = 1.0f / static_cast<float>(algo_->carrier_count);
+    carrier_gain_ = 1.0_r / static_cast<real>(algo_->carrier_count);
     for (int i = 0; i < op_count_; ++i) {
       Op& op = ops_[i];
       op.ratio = p_.ratio[i];
@@ -238,10 +238,10 @@ class Fm {
   Op ops_[kMaxOps];
   const FmAlgo* algo_ = &kFmAlgos4[0];
   int op_count_ = 4;
-  float carrier_gain_ = 1.0f;
-  float freq_ = 440.0f;
-  float vel_ = 1.0f;
-  float mod_vel_gain_ = 1.0f;
+  real carrier_gain_ = 1.0_r;
+  real freq_ = 440.0_r;
+  real vel_ = 1.0_r;
+  real mod_vel_gain_ = 1.0_r;
 };
 
 }  // namespace bellows

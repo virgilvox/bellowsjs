@@ -340,8 +340,7 @@ function nativeRows() {
   const sr = 44100;
   rows.banks = {
     seconds: 1.0,
-    gate: 2e-5,
-    why: 'the bank voices run in the module now; test/banks.mjs gates them one voice at a time',
+    gate: 1e-12,
     kernel: { resolveBankEngine: bankEngineResolver },
     score: [
       {
@@ -377,7 +376,7 @@ function nativeRows() {
   const rr = (hz) => ({ data: sine(6000, hz, sr), sampleRate: sr, rootKey: 60, keyLo: 0, keyHi: 127, velLo: 0, velHi: 127, loopMode: 'none', roundRobinGroup: 1 });
   rows.roundrobin = {
     seconds: 1.0,
-    gate: 6e-7,
+    gate: 1e-12,
     kernel: { resolveBankEngine: bankEngineResolver },
     score: [
       { type: 'registerBank', bankId: 'rr', zones: [{ ...rr(220), seqPosition: 1 }, { ...rr(330), seqPosition: 2 }, { ...rr(440), seqPosition: 3 }] },
@@ -393,8 +392,7 @@ function nativeRows() {
   };
   rows.golden = {
     seconds: 1.6,
-    gate: 5e-3,
-    why: 'the VA and the FM set it, as in test/parity.mjs (6e-3 and 4e-3 there)',
+    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 900, resonance: 0.4 }, seed: 'g0' },
       { type: 'createChannel', id: 1, engineId: 'fm', params: {}, seed: 'g1' },
@@ -441,8 +439,8 @@ function nativeRows() {
   score.push({ type: 'events', events });
   rows.everything = {
     seconds: 1.2,
-    gate: 2.8e-2,
-    why: 'every engine at once: the loosest per-unit rows (modal at 96 kHz, westcoast, string) set it',
+    gate: 1e-7,
+    why: 'exact but for the freeze and pitch shift channels, whose phase carries libm last bits (test/parity.mjs)',
     score,
     timed: [
       [0.4, { type: 'channelGain', id: 2, gain: 0.6 }],
@@ -451,11 +449,11 @@ function nativeRows() {
   };
 
   /* the module's own voice pool: allocation, stealing (oldest released first, then oldest held),
-   * note off by id, all notes off and a pool of none, on the pluck, whose unit row is gated at
-   * 4e-5, so a wrong voice taken shows */
+   * note off by id, all notes off and a pool of none, on the pluck, which is exact, so a wrong
+   * voice taken shows */
   rows.steal = {
     seconds: 1.0,
-    gate: 1e-4,
+    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'pluck', params: { decay: 4 }, seed: 'ns0', polyphony: 2 },
       { type: 'createChannel', id: 1, engineId: 'va', params: {}, seed: 'ns1', polyphony: 0 },
@@ -488,8 +486,8 @@ function nativeRows() {
    * Latin-1 one it can, natively (audit: these used to give other random streams) */
   rows.seeds = {
     seconds: 0.5,
-    gate: 1.3e-4,
-    why: 'the noise synth and the snare as in test/parity.mjs; the odd seeds play in JavaScript',
+    gate: 1e-12,
+    why: 'the odd seeds play in JavaScript',
     score: [
       { type: 'createChannel', id: 0, engineId: 'noise', params: {}, seed: 'caf\u00e9 \u266b' },
       { type: 'createChannel', id: 1, engineId: 'noise', params: {}, seed: 'x'.repeat(700) },
@@ -501,8 +499,7 @@ function nativeRows() {
   /* the path check's score: module units and a tier 3 def, nothing registered on this thread only */
   rows.path = {
     seconds: 0.8,
-    gate: 3.5e-3,
-    why: 'the VA sets it',
+    gate: 1e-12,
     score: [
       { type: 'defOp', kind: 'engine', code: TIER3_ENGINE },
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 1500 }, seed: 'p0' },
@@ -518,8 +515,7 @@ function nativeRows() {
   /* units in the module and foreign units in one render */
   rows.mixed = {
     seconds: 0.8,
-    gate: 3.5e-3,
-    why: 'the VA sets it; the foreign half is exact',
+    gate: 1e-12,
     score: [
       { type: 'defOp', kind: 'engine', code: TIER3_ENGINE },
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 1500 }, seed: 'm0' },

@@ -13,9 +13,9 @@ By the end of this page you can render any score in WebAssembly without changing
 
 ## What it is
 
-\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, and is tested against it.
+\`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, computes in double where the TypeScript does, and plays the TypeScript's samples.
 
-It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 950 KB, because the plugin is one script that carries the module inline.
+It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 900 KB, because the plugin is one script that carries the module inline (the module itself is 602 KB, 221 KB with brotli).
 
 \`\`\`js
 // npm install bellowsjs bellows-wasm
@@ -73,20 +73,18 @@ A plugin of your own can bring a kernel the same way: \`registerKernel(name, fac
 
 ## How closely it matches
 
-The TypeScript computes in double, because that is what a JavaScript number is, and the C++ computes in float, because that is what a microcontroller wants, so the two are close rather than identical. Each unit is played through the real kernel both ways at 44.1, 48 and 96 kHz, with params off their defaults and one changed while it sounds, and the difference is measured as its RMS over the RMS of the TypeScript render. Most units sit between 1e-7 and 1e-3. The loosest are the ones whose own feedback amplifies rounding (the bowed string, the wavefolder, long modal rings at high rates), up to a few percent.
+Sample for sample. bellows-embedded has a compute type, \`BELLOWS_REAL\`: a microcontroller builds it as float, and the module builds it as double, computing in double where the TypeScript does (a JavaScript number is a double) and rounding to float exactly where the TypeScript writes a Float32Array, with the TypeScript's own phase accumulators, tables and constants. Each unit is played through the real kernel both ways at 44.1, 48 and 96 kHz, with params off their defaults and one changed while it sounds: 51 of the 55 rows are identical at every rate. The rest differ only where the module's libm and V8's \`Math\` round the last bit of a sine or an arctangent apart, which a float output almost always hides: the bowed string at 96 kHz by 6e-18, and the three spectral effects that accumulate phase from it (pitch shift, freeze, denoise) by at most 3e-6.
 
-The kernel itself is exact. On scores whose units all run in JavaScript, so that only the kernel differs, the WebAssembly kernel gives the TypeScript kernel's samples bit for bit, through voice stealing, ramps, gliding gains and sends, buses, channels replaced and removed, panic, and every direct output and input. Sample banks, with their round robin shared between channels, match within 2e-5. The same scores rendered in headless Chrome, through the worklet, hash the same as in Node.
+The kernel is exact too. On scores whose units all run in JavaScript, so that only the kernel differs, the WebAssembly kernel gives the TypeScript kernel's samples bit for bit, through voice stealing, ramps, gliding gains and sends, buses, channels replaced and removed, panic, and every direct output and input. Sample banks, with their round robin shared between channels, are exact as well. The same scores rendered in headless Chrome, through the worklet, hash the same as in Node.
 
 ## Speed
 
-Measured on one Apple machine under Node 22 at 48 kHz, with the WebAssembly kernel: engines ran 1.4 to 2.8 times faster than the TypeScript at eight voices, effects 2.4 to 6.7 times faster (the plate most), and a mix of 18 channels with an effect each, two buses and a master chain 1.8 times faster. Run the package's \`test/bench.mjs\` on your own hardware rather than quoting these.
+Measured on one Apple machine under Node 22 at 48 kHz, with the WebAssembly kernel: engines ran 1.0 to 2.4 times as fast as the TypeScript at eight voices, effects 1.8 to 6.6 times (the plate most), and a mix of 18 channels with an effect each, two buses and a master chain 1.4 times as fast. Matching the TypeScript exactly costs some speed: the float build ran that mix 1.8 times as fast. Run the package's \`test/bench.mjs\` on your own hardware rather than quoting these.
 
 ## Limits
 
 - The kernel is chosen at boot. Switching to or from it means a new instance, which the instrument page does for you.
-- Values cross into the module as 32-bit floats, so a param or an effect seed beyond 2^24 rounds.
 - A channel seed with characters past U+00FF, or longer than 450 characters, plays its engine in JavaScript in kernel mode, because the module hashes bytes where the TypeScript hashes UTF-16 units; its random streams stay the TypeScript's.
-- A delay time glided live settles a few samples from its target at high rates.
 - The analysis suite (pitch, tempo, chroma, loudness) stays in TypeScript: it runs on the main thread over arrays, not in the kernel.
 `,
 };

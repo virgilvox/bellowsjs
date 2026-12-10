@@ -127,7 +127,7 @@ export async function generate() {
     h.push(`struct Params${ident(u.id)} {`);
     h.push(`  static constexpr int kCount = ${params.length};`);
     h.push('  template <class P>');
-    h.push('  static void Set(P& p, int i, float v) {');
+    h.push('  static void Set(P& p, int i, real v) {');
     h.push('    switch (i) {');
     params.forEach((p, i) => {
       const f = fieldOf(u.id, p.name);
@@ -140,7 +140,7 @@ export async function generate() {
     const calls = Object.entries(CALLS[u.id] ?? {});
     h.push(`  static constexpr int kCalls = ${calls.length};`);
     h.push('  template <class V>');
-    h.push('  static void Call(V& v, int j, float x) {');
+    h.push('  static void Call(V& v, int j, real x) {');
     h.push('    switch (j) {');
     calls.forEach(([name, method], j) => h.push(`      case ${j}: v.${method}(x); break;  // ${name}, index ${params.length + j}`));
     h.push('      default: (void)v; (void)x; break;');

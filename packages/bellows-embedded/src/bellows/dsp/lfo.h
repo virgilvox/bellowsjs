@@ -28,8 +28,8 @@ static_assert(kLfoDefaultSeed == 0x3ffd21a2u, "the default LFO stream is rng('lf
 
 class Lfo {
  public:
-  void Init(float sample_rate, Rng* rng = nullptr) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng = nullptr) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     /* A null Rng used to mean held_ = 0 forever, so kSampleHold produced a
      * constant and Tremolo (whose Init defaults the Rng to nullptr) went
      * silent as a modulator: a fixed gain of 1 - depth/2, and AutoPan a
@@ -50,35 +50,32 @@ class Lfo {
     held_ = rng_->Bipolar();
   }
 
-  void SetFreq(float hz) { inc_ = PhaseIncrement(Clamp(hz / sr_, 0.0f, 0.5f)); }
+  void SetFreq(real hz) { phase_.SetIncrement(Clamp(hz / sr_, 0.0_r, 0.5_r)); }
   void SetShape(LfoShape s) { shape_ = s; }
 
   /* Sets phase (fractional part is used). Does not draw from the rng. */
-  void Reset(float phase = 0.0f) { phase_ = PhaseFromCycles(phase); }
+  void Reset(real phase = 0.0_r) { phase_.Set(phase); }
 
-  inline float Process() {
-    const float t = static_cast<float>(phase_) * kPhaseToUnit;
-    float y = 0.0f;
+  inline real Process() {
+    const real t = phase_.Value();
+    real y = 0.0_r;
     switch (shape_) {
       case LfoShape::kSine: y = fm::Sin(kTwoPi * t); break;
-      case LfoShape::kTriangle: y = t < 0.5f ? 4.0f * t - 1.0f : 3.0f - 4.0f * t; break;
-      case LfoShape::kSaw: y = 2.0f * t - 1.0f; break;
-      case LfoShape::kSquare: y = t < 0.5f ? 1.0f : -1.0f; break;
+      case LfoShape::kTriangle: y = t < 0.5_r ? 4.0_r * t - 1.0_r : 3.0_r - 4.0_r * t; break;
+      case LfoShape::kSaw: y = 2.0_r * t - 1.0_r; break;
+      case LfoShape::kSquare: y = t < 0.5_r ? 1.0_r : -1.0_r; break;
       case LfoShape::kSampleHold: y = held_; break;
     }
-    /* The wrap is the unsigned overflow, so a cycle boundary is exactly
-     * where the counter passes its own previous value. */
-    const uint32_t prev = phase_;
-    phase_ += inc_;
-    /* Init always leaves rng_ non-null; the test is for the object that
-     * was never initialised at all, which has no sample rate either. */
-    if (phase_ < prev && rng_) held_ = rng_->Bipolar();
+    /* A cycle boundary draws the next held value. Init always leaves rng_
+     * non-null; the test is for the object that was never initialised at
+     * all, which has no sample rate either. */
+    if (phase_.Advance() && rng_) held_ = rng_->Bipolar();
     return y;
   }
 
  private:
-  float sr_ = 48000.0f, held_ = 0.0f;
-  uint32_t phase_ = 0u, inc_ = 0u;
+  real sr_ = 48000.0_r, held_ = 0.0_r;
+  CyclePhase phase_;
   LfoShape shape_ = LfoShape::kSine;
   Rng* rng_ = nullptr;
   /* Used only when Init() is handed no Rng. */

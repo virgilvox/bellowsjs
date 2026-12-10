@@ -65,33 +65,33 @@ namespace bellows {
 class Wavetable {
  public:
   struct Params {
-    float position = 0.0f;
-    float scan_rate = 0.5f;
-    float scan_depth = 0.0f;
-    float env_to_position = 0.0f;
-    float attack = 0.005f;
-    float decay = 0.1f;
-    float sustain = 0.8f;
-    float release = 0.2f;
+    real position = 0.0_r;
+    real scan_rate = 0.5_r;
+    real scan_depth = 0.0_r;
+    real env_to_position = 0.0_r;
+    real attack = 0.005_r;
+    real decay = 0.1_r;
+    real sustain = 0.8_r;
+    real release = 0.2_r;
     /* A switch rather than a mix, as in the JS: the lowpass is in circuit
      * at 0.5 and up and bypassed below it. */
-    float filter = 0.0f;
-    float cutoff = 8000.0f;
-    float resonance = 0.1f;
-    float pan = 0.0f;
+    real filter = 0.0_r;
+    real cutoff = 8000.0_r;
+    real resonance = 0.1_r;
+    real pan = 0.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, kWtMorph, d);
   }
 
-  void Init(float sample_rate, const Params& p) { Init(sample_rate, kWtMorph, p); }
+  void Init(real sample_rate, const Params& p) { Init(sample_rate, kWtMorph, p); }
 
   /* Any table the generator emits, so a project can ship its own frames
    * instead of the morph set. This is what makeWavetableEngine() is for in
    * the JS, minus the engine registry it wraps the set in. */
-  void Init(float sample_rate, const WavetableMip& table, const Params& p) {
+  void Init(real sample_rate, const WavetableMip& table, const Params& p) {
     p_ = p;
     osc_.Init(sample_rate, table);
     lfo_.Init(sample_rate);
@@ -107,11 +107,11 @@ class Wavetable {
     Apply();
   }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     vel_ = vel;
     osc_.SetFreq(freq);
-    osc_.Reset(0.0f);
-    lfo_.Reset(0.0f);
+    osc_.Reset(0.0_r);
+    lfo_.Reset(0.0_r);
     svf_.Reset();
     env_.Reset();
     env_.Trigger();
@@ -121,15 +121,15 @@ class Wavetable {
 
   void Process(float* l, float* r, int from, int to) {
     if (!env_.Active()) return;
-    const bool use_filter = p_.filter >= 0.5f;
-    const float base = p_.position;
-    const float depth = p_.scan_depth;
-    const float env_amt = p_.env_to_position;
-    const float vel = vel_;
+    const bool use_filter = p_.filter >= 0.5_r;
+    const real base = p_.position;
+    const real depth = p_.scan_depth;
+    const real env_amt = p_.env_to_position;
+    const real vel = vel_;
     for (int i = from; i < to; ++i) {
-      const float e = env_.Process();
+      const real e = env_.Process();
       osc_.SetPosition(base + depth * lfo_.Process() + env_amt * e);
-      float y = osc_.Process();
+      real y = osc_.Process();
       if (use_filter) y = svf_.Process(y);
       y *= e * vel;
       l[i] += y * gain_l_;
@@ -144,8 +144,8 @@ class Wavetable {
     env_.Set(p_.attack, p_.decay, p_.sustain, p_.release);
     lfo_.SetFreq(p_.scan_rate);
     /* resonance 0..1 maps to Q 0.5..10, which is the JS mapping. */
-    svf_.Set(p_.cutoff, 0.5f + p_.resonance * 9.5f);
-    const float angle = ((Clamp(p_.pan, -1.0f, 1.0f) + 1.0f) * kPi) / 4.0f;
+    svf_.Set(p_.cutoff, 0.5_r + p_.resonance * 9.5_r);
+    const real angle = ((Clamp(p_.pan, -1.0_r, 1.0_r) + 1.0_r) * kPi) / 4.0_r;
     gain_l_ = fm::Cos(angle);
     gain_r_ = fm::Sin(angle);
   }
@@ -156,8 +156,8 @@ class Wavetable {
   Svf svf_;
   Adsr env_;
 
-  float vel_ = 1.0f;
-  float gain_l_ = kSqrtHalf, gain_r_ = kSqrtHalf;
+  real vel_ = 1.0_r;
+  real gain_l_ = kSqrtHalf, gain_r_ = kSqrtHalf;
 };
 
 }  // namespace bellows

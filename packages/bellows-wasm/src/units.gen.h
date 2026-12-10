@@ -60,7 +60,7 @@ inline constexpr int kFirstEffect = 19;
 struct ParamsVa {
   static constexpr int kCount = 19;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.shape, v); break;  // shape
       case 1: Put(p.detune, v); break;  // detune
@@ -86,7 +86,7 @@ struct ParamsVa {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -97,7 +97,7 @@ struct ParamsVa {
 struct ParamsFm {
   static constexpr int kCount = 30;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.ops, v); break;  // ops
       case 1: Put(p.algorithm, v); break;  // algorithm
@@ -134,7 +134,7 @@ struct ParamsFm {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -145,7 +145,7 @@ struct ParamsFm {
 struct ParamsAdditive {
   static constexpr int kCount = 103;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.morph, v); break;  // morph
       case 1: Put(p.inharm, v); break;  // inharm
@@ -255,7 +255,7 @@ struct ParamsAdditive {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -266,7 +266,7 @@ struct ParamsAdditive {
 struct ParamsWavetable {
   static constexpr int kCount = 12;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.position, v); break;  // position
       case 1: Put(p.scan_rate, v); break;  // scanRate
@@ -285,7 +285,7 @@ struct ParamsWavetable {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -296,7 +296,7 @@ struct ParamsWavetable {
 struct ParamsKick {
   static constexpr int kCount = 4;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.click_tune, v); break;  // clickTune
       case 1: Put(p.pitch_decay, v); break;  // pitchDecay
@@ -307,7 +307,7 @@ struct ParamsKick {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -318,7 +318,7 @@ struct ParamsKick {
 struct ParamsSnare {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.tone, v); break;  // tone
       case 1: Put(p.decay, v); break;  // decay
@@ -328,7 +328,7 @@ struct ParamsSnare {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -339,7 +339,7 @@ struct ParamsSnare {
 struct ParamsHat {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.decay, v); break;  // decay
       case 1: Put(p.tone, v); break;  // tone
@@ -348,7 +348,7 @@ struct ParamsHat {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -359,7 +359,7 @@ struct ParamsHat {
 struct ParamsPluck {
   static constexpr int kCount = 5;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.damp, v); break;  // damp
       case 1: Put(p.pick_pos, v); break;  // pickPos
@@ -371,7 +371,7 @@ struct ParamsPluck {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -382,7 +382,7 @@ struct ParamsPluck {
 struct ParamsString {
   static constexpr int kCount = 19;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.damp, v); break;  // damp
       case 1: Put(p.sustain, v); break;  // sustain
@@ -408,7 +408,7 @@ struct ParamsString {
   }
   static constexpr int kCalls = 1;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       case 0: v.Glide(x); break;  // freq, index 19
       default: (void)v; (void)x; break;
@@ -420,7 +420,7 @@ struct ParamsString {
 struct ParamsTube {
   static constexpr int kCount = 5;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.breath, v); break;  // breath
       case 1: Put(p.noise, v); break;  // noise
@@ -432,7 +432,7 @@ struct ParamsTube {
   }
   static constexpr int kCalls = 1;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       case 0: v.Glide(x); break;  // freq, index 5
       default: (void)v; (void)x; break;
@@ -444,7 +444,7 @@ struct ParamsTube {
 struct ParamsModal {
   static constexpr int kCount = 5;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.material, v); break;  // material
       case 1: Put(p.decay, v); break;  // decay
@@ -456,7 +456,7 @@ struct ParamsModal {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -467,7 +467,7 @@ struct ParamsModal {
 struct ParamsWestcoast {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.fold_amount, v); break;  // foldAmount
       case 1: Put(p.fold_stages, v); break;  // foldStages
@@ -480,7 +480,7 @@ struct ParamsWestcoast {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -491,7 +491,7 @@ struct ParamsWestcoast {
 struct ParamsFormant {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.vowel, v); break;  // vowel
       case 1: Put(p.breath, v); break;  // breath
@@ -504,7 +504,7 @@ struct ParamsFormant {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -515,7 +515,7 @@ struct ParamsFormant {
 struct ParamsHarmonic {
   static constexpr int kCount = 9;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.brightness, v); break;  // brightness
       case 1: Put(p.even_odd, v); break;  // evenOdd
@@ -531,7 +531,7 @@ struct ParamsHarmonic {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -542,7 +542,7 @@ struct ParamsHarmonic {
 struct ParamsClap {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.decay, v); break;  // decay
       case 1: Put(p.spread, v); break;  // spread
@@ -552,7 +552,7 @@ struct ParamsClap {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -563,7 +563,7 @@ struct ParamsClap {
 struct ParamsTom {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.decay, v); break;  // decay
       case 1: Put(p.sweep, v); break;  // sweep
@@ -573,7 +573,7 @@ struct ParamsTom {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -584,7 +584,7 @@ struct ParamsTom {
 struct ParamsNoise {
   static constexpr int kCount = 15;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.color, v); break;  // color
       case 1: Put(p.filter_mode, v); break;  // filterMode
@@ -606,7 +606,7 @@ struct ParamsNoise {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -617,7 +617,7 @@ struct ParamsNoise {
 struct ParamsSampler {
   static constexpr int kCount = 8;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.attack, v); break;  // attack
       case 1: Put(p.decay, v); break;  // decay
@@ -632,7 +632,7 @@ struct ParamsSampler {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -643,7 +643,7 @@ struct ParamsSampler {
 struct ParamsGranular {
   static constexpr int kCount = 10;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.grain_size, v); break;  // grainSize
       case 1: Put(p.density, v); break;  // density
@@ -660,7 +660,7 @@ struct ParamsGranular {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -671,7 +671,7 @@ struct ParamsGranular {
 struct ParamsDelay {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.time_l, v); break;  // timeL
       case 1: Put(p.time_r, v); break;  // timeR
@@ -684,7 +684,7 @@ struct ParamsDelay {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -695,7 +695,7 @@ struct ParamsDelay {
 struct ParamsPlate {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.decay, v); break;  // decay
       case 1: Put(p.damping, v); break;  // damping
@@ -708,7 +708,7 @@ struct ParamsPlate {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -719,7 +719,7 @@ struct ParamsPlate {
 struct ParamsCompressor {
   static constexpr int kCount = 8;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.threshold_db, v); break;  // threshold
       case 1: Put(p.ratio, v); break;  // ratio
@@ -734,7 +734,7 @@ struct ParamsCompressor {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -745,7 +745,7 @@ struct ParamsCompressor {
 struct ParamsLimiter {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.ceiling_db, v); break;  // ceiling
       case 1: Put(p.release, v); break;  // release
@@ -755,7 +755,7 @@ struct ParamsLimiter {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -766,7 +766,7 @@ struct ParamsLimiter {
 struct ParamsGate {
   static constexpr int kCount = 5;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.threshold_db, v); break;  // threshold
       case 1: Put(p.attack, v); break;  // attack
@@ -778,7 +778,7 @@ struct ParamsGate {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -789,7 +789,7 @@ struct ParamsGate {
 struct ParamsChorus {
   static constexpr int kCount = 4;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.rate, v); break;  // rate
       case 1: Put(p.depth, v); break;  // depth
@@ -800,7 +800,7 @@ struct ParamsChorus {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -811,7 +811,7 @@ struct ParamsChorus {
 struct ParamsFlanger {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.rate, v); break;  // rate
       case 1: Put(p.depth, v); break;  // depth
@@ -824,7 +824,7 @@ struct ParamsFlanger {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -835,7 +835,7 @@ struct ParamsFlanger {
 struct ParamsTremolo {
   static constexpr int kCount = 4;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.rate, v); break;  // rate
       case 1: Put(p.depth, v); break;  // depth
@@ -846,7 +846,7 @@ struct ParamsTremolo {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -857,7 +857,7 @@ struct ParamsTremolo {
 struct ParamsAutopan {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.rate, v); break;  // rate
       case 1: Put(p.depth, v); break;  // depth
@@ -867,7 +867,7 @@ struct ParamsAutopan {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -878,7 +878,7 @@ struct ParamsAutopan {
 struct ParamsRingmod {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.freq, v); break;  // freq
       case 1: Put(p.mix, v); break;  // mix
@@ -887,7 +887,7 @@ struct ParamsRingmod {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -898,7 +898,7 @@ struct ParamsRingmod {
 struct ParamsEq {
   static constexpr int kCount = 24;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.band[0].freq, v); break;  // b0freq
       case 1: Put(p.band[0].gain_db, v); break;  // b0gain
@@ -929,7 +929,7 @@ struct ParamsEq {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -940,7 +940,7 @@ struct ParamsEq {
 struct ParamsSaturator {
   static constexpr int kCount = 5;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.drive, v); break;  // drive
       case 1: Put(p.curve, v); break;  // curve
@@ -952,7 +952,7 @@ struct ParamsSaturator {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -963,7 +963,7 @@ struct ParamsSaturator {
 struct ParamsTransient {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.attack, v); break;  // attack
       case 1: Put(p.sustain, v); break;  // sustain
@@ -972,7 +972,7 @@ struct ParamsTransient {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -983,7 +983,7 @@ struct ParamsTransient {
 struct ParamsPhaser {
   static constexpr int kCount = 7;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.rate, v); break;  // rate
       case 1: Put(p.freqlo, v); break;  // freqlo
@@ -997,7 +997,7 @@ struct ParamsPhaser {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1008,7 +1008,7 @@ struct ParamsPhaser {
 struct ParamsFreqshift {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.shift, v); break;  // shift
       case 1: Put(p.mix, v); break;  // mix
@@ -1017,7 +1017,7 @@ struct ParamsFreqshift {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1028,7 +1028,7 @@ struct ParamsFreqshift {
 struct ParamsTapeDelay {
   static constexpr int kCount = 8;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.time, v); break;  // time
       case 1: Put(p.feedback, v); break;  // feedback
@@ -1043,7 +1043,7 @@ struct ParamsTapeDelay {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1054,7 +1054,7 @@ struct ParamsTapeDelay {
 struct ParamsMultitap {
   static constexpr int kCount = 10;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.time[0], v); break;  // time1
       case 1: Put(p.time[1], v); break;  // time2
@@ -1071,7 +1071,7 @@ struct ParamsMultitap {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1082,7 +1082,7 @@ struct ParamsMultitap {
 struct ParamsFdn {
   static constexpr int kCount = 6;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.size, v); break;  // size
       case 1: Put(p.decay, v); break;  // decay
@@ -1095,7 +1095,7 @@ struct ParamsFdn {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1106,7 +1106,7 @@ struct ParamsFdn {
 struct ParamsPitchshift {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.semitones, v); break;  // semitones
       case 1: Put(p.mix, v); break;  // mix
@@ -1115,7 +1115,7 @@ struct ParamsPitchshift {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1126,7 +1126,7 @@ struct ParamsPitchshift {
 struct ParamsFreeze {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.freeze, v); break;  // freeze
       case 1: Put(p.mix, v); break;  // mix
@@ -1135,7 +1135,7 @@ struct ParamsFreeze {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1146,7 +1146,7 @@ struct ParamsFreeze {
 struct ParamsBlur {
   static constexpr int kCount = 3;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.amount, v); break;  // amount
       case 1: Put(p.mix, v); break;  // mix
@@ -1156,7 +1156,7 @@ struct ParamsBlur {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1167,7 +1167,7 @@ struct ParamsBlur {
 struct ParamsRobot {
   static constexpr int kCount = 1;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.mix, v); break;  // mix
       default: break;
@@ -1175,7 +1175,7 @@ struct ParamsRobot {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1186,7 +1186,7 @@ struct ParamsRobot {
 struct ParamsWhisper {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.mix, v); break;  // mix
       case 1: Put(p.seed, v); break;  // seed
@@ -1195,7 +1195,7 @@ struct ParamsWhisper {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1206,7 +1206,7 @@ struct ParamsWhisper {
 struct ParamsDenoise {
   static constexpr int kCount = 2;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.amount, v); break;  // amount
       case 1: Put(p.mix, v); break;  // mix
@@ -1215,7 +1215,7 @@ struct ParamsDenoise {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }
@@ -1226,7 +1226,7 @@ struct ParamsDenoise {
 struct ParamsFilter {
   static constexpr int kCount = 7;
   template <class P>
-  static void Set(P& p, int i, float v) {
+  static void Set(P& p, int i, real v) {
     switch (i) {
       case 0: Put(p.type, v); break;  // type
       case 1: Put(p.cutoff, v); break;  // cutoff
@@ -1240,7 +1240,7 @@ struct ParamsFilter {
   }
   static constexpr int kCalls = 0;
   template <class V>
-  static void Call(V& v, int j, float x) {
+  static void Call(V& v, int j, real x) {
     switch (j) {
       default: (void)v; (void)x; break;
     }

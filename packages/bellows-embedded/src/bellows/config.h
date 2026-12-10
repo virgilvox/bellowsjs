@@ -22,6 +22,16 @@
  * BELLOWS_BLOCK_SIZE
  *   Default block length for the kernel. 128 matches the AudioWorklet
  *   quantum and the Teensy Audio Library block.
+ *
+ * BELLOWS_REAL
+ *   The compute type: float (default) or double. Everything a unit computes
+ *   and keeps from one sample to the next is `real`; what the TypeScript
+ *   keeps in a Float32Array (audio buffers, delay lines) stays `float` in
+ *   both. A microcontroller wants float, and the float build is the library
+ *   as it always was. bellows-wasm builds double, where the TypeScript
+ *   computes in double too, so the browser runs the TypeScript's arithmetic.
+ *   Literals are written 0.5_r: float in one build, double in the other,
+ *   folded at compile time in both. BELLOWS_FAST_MATH is float only.
  */
 #pragma once
 
@@ -40,17 +50,33 @@
 #define BELLOWS_BLOCK_SIZE 128
 #endif
 
+#ifndef BELLOWS_REAL
+#define BELLOWS_REAL float
+#endif
+
 namespace bellows {
 
-inline constexpr float kPi = 3.14159265358979f;
-inline constexpr float kTwoPi = 6.28318530717959f;
-inline constexpr float kSqrtHalf = 0.70710678118655f;
+using real = BELLOWS_REAL;
+static_assert(sizeof(real) == sizeof(float) || sizeof(real) == sizeof(double), "BELLOWS_REAL is float or double");
+/* The double build mirrors the TypeScript where the float build takes a cheaper or exacter path
+ * of its own (the uint32 phase counters below, for one). */
+inline constexpr bool kRealIsDouble = sizeof(real) == sizeof(double);
+
+/* 0.5_r: a literal of the compute type. */
+constexpr real operator""_r(long double v) { return static_cast<real>(v); }
+constexpr real operator""_r(unsigned long long v) { return static_cast<real>(v); }
+
+/* At double the constants carry what the TypeScript's Math.PI, 2 * Math.PI, Math.SQRT1_2 and
+ * Math.log() give; at float they round to the floats they always were. */
+inline constexpr real kPi = 3.141592653589793_r;
+inline constexpr real kTwoPi = 6.283185307179586_r;
+inline constexpr real kSqrtHalf = 0.7071067811865476_r;
 /* ln 3: the Adsr attack curve crosses 1.0 at exactly the attack time. */
-inline constexpr float kLn3 = 1.09861228866811f;
+inline constexpr real kLn3 = 1.0986122886681098_r;
 /* ln 100: decay and release cover 99 percent of their span in the set time. */
-inline constexpr float kLn100 = 4.60517018598809f;
+inline constexpr real kLn100 = 4.605170185988092_r;
 /* ln 1000: ExpDecay covers 60 dB in the set time. */
-inline constexpr float kLn1000 = 6.90775527898214f;
+inline constexpr real kLn1000 = 6.907755278982137_r;
 
 /* Branch-free clamp used everywhere in place of the JS clamp(). */
 /*
@@ -67,7 +93,7 @@ inline constexpr float kLn1000 = 6.90775527898214f;
  * For finite v the two forms are identical, including -0.0f, so nothing that
  * was working changes: every parity row is unmoved, checked.
  */
-inline constexpr float Clamp(float v, float lo, float hi) {
+inline constexpr real Clamp(real v, real lo, real hi) {
   return !(v >= lo) ? lo : (v > hi ? hi : v);
 }
 
@@ -90,10 +116,10 @@ inline constexpr float Clamp(float v, float lo, float hi) {
  * then seeding coefficients from the raw argument leaves exactly the fault
  * the guard was added for, which is the mistake Tube made first.
  */
-inline constexpr float kMaxSampleRate = 1.0e7f;
+inline constexpr real kMaxSampleRate = 1.0e7_r;
 
-inline constexpr float SafeRate(float sr, float fallback) {
-  return (sr > 0.0f && sr < kMaxSampleRate) ? sr : fallback;
+inline constexpr real SafeRate(real sr, real fallback) {
+  return (sr > 0.0_r && sr < kMaxSampleRate) ? sr : fallback;
 }
 
 inline constexpr int ClampI(int v, int lo, int hi) {
@@ -166,5 +192,112 @@ inline uint32_t PhaseFromCycles(float phase) {
   if (!(frac > 0.0f) || frac >= 1.0f) return 0u;
   return static_cast<uint32_t>(frac * kPhaseScale);
 }
+
+/*
+ * A position in a cycle that advances by a fixed increment every sample.
+ *
+ * The float build counts it in uint32 as above: exact, branch free, the
+ * same instructions and RAM the units always had. The double build keeps
+ * the TypeScript's own phase, a double that wraps by subtracting 1, so it
+ * computes what the JS computes. Callers clamp the increment as the JS
+ * does; Increment() in the float build still saturates at Nyquist.
+ */
+namespace phase_detail {
+template <bool kDouble>
+struct CyclePhase;
+
+template <>
+struct CyclePhase<false> {
+  uint32_t p = 0u, inc = 0u;
+  void SetIncrement(real cycles_per_sample) { inc = PhaseIncrement(cycles_per_sample); }
+  void Set(real phase) { p = PhaseFromCycles(phase); }
+  real Value() const { return static_cast<real>(p) * kPhaseToUnit; }
+  /* the phase as a fraction of 2^32 */
+  uint32_t Bits() const { return p; }
+  /* true when this step wrapped past the end of the cycle */
+  bool Advance() {
+    const uint32_t prev = p;
+    p += inc;
+    return p < prev;
+  }
+};
+
+template <>
+struct CyclePhase<true> {
+  real p = 0.0_r, inc = 0.0_r;
+  void SetIncrement(real cycles_per_sample) { inc = cycles_per_sample; }
+  void Set(real phase) { p = phase - floor(phase); }
+  real Value() const { return p; }
+  uint32_t Bits() const { return static_cast<uint32_t>(p * 4294967296.0_r); }
+  bool Advance() {
+    p += inc;
+    if (p >= 1.0_r) {
+      p -= 1.0_r;
+      return true;
+    }
+    return false;
+  }
+};
+}  // namespace phase_detail
+
+using CyclePhase = phase_detail::CyclePhase<kRealIsDouble>;
+
+/* The same, for a phase whose increment changes every sample (a pitch sweep,
+ * vibrato), so it keeps no increment of its own. */
+namespace phase_detail {
+template <bool kDouble>
+struct SweptPhase;
+
+template <>
+struct SweptPhase<false> {
+  uint32_t p = 0u;
+  void Set(real phase) { p = PhaseFromCycles(phase); }
+  real Value() const { return static_cast<real>(p) * kPhaseToUnit; }
+  void Advance(real cycles) { p += PhaseIncrement(cycles); }
+};
+
+template <>
+struct SweptPhase<true> {
+  real p = 0.0_r;
+  void Set(real phase) { p = phase - floor(phase); }
+  real Value() const { return p; }
+  void Advance(real cycles) {
+    p += cycles;
+    if (p >= 1.0_r) p -= 1.0_r;
+  }
+};
+}  // namespace phase_detail
+
+using SweptPhase = phase_detail::SweptPhase<kRealIsDouble>;
+
+/* A phase with a signed increment that wraps both ways, the JS
+ * phase -= Math.floor(phase); in uint32 the wrap is the overflow either way. */
+namespace phase_detail {
+template <bool kDouble>
+struct WrappedPhase;
+
+template <>
+struct WrappedPhase<false> {
+  uint32_t p = 0u, inc = 0u;
+  void SetIncrement(real cycles) { inc = cycles >= 0.0_r ? PhaseIncrement(cycles) : 0u - PhaseIncrement(-cycles); }
+  void Reset() { p = 0u; }
+  real Value() const { return static_cast<real>(p) * kPhaseToUnit; }
+  void Advance() { p += inc; }
+};
+
+template <>
+struct WrappedPhase<true> {
+  real p = 0.0_r, inc = 0.0_r;
+  void SetIncrement(real cycles) { inc = cycles; }
+  void Reset() { p = 0.0_r; }
+  real Value() const { return p; }
+  void Advance() {
+    p += inc;
+    p -= floor(p);
+  }
+};
+}  // namespace phase_detail
+
+using WrappedPhase = phase_detail::WrappedPhase<kRealIsDouble>;
 
 }  // namespace bellows

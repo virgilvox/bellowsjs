@@ -27,6 +27,7 @@
  * the same offsets and only the modulus differs, so this is a pure memory
  * change and the parity rows should not move at all. */
 #pragma once
+#include "bellows/config.h"
 #include <stdint.h>
 
 namespace bellows {
@@ -47,33 +48,33 @@ class DelayLineExt {
   }
 
   void Clear() {
-    for (uint32_t i = 0; i < cap_; ++i) buf_[i] = 0.0f;
+    for (uint32_t i = 0; i < cap_; ++i) buf_[i] = 0.0_r;
     w_ = 0;
   }
 
-  inline void Write(float x) {
+  inline void Write(real x) {
     buf_[w_] = x;
     if (++w_ == static_cast<int32_t>(cap_)) w_ = 0;
   }
 
-  inline float ReadInt(int32_t d) const {
+  inline real ReadInt(int32_t d) const {
     if (d < 0) d = 0;
     else if (d > static_cast<int32_t>(max_) + 2) d = max_ + 2;
     return buf_[Wrap(w_ - 1 - d)];
   }
 
-  inline float ReadLinear(float d) const {
+  inline real ReadLinear(real d) const {
     /* Negated test, not `d < 0`, so NaN takes the branch. See ReadCubic. */
-    if (!(d >= 0.0f)) d = 0.0f;
-    else if (d > static_cast<float>(max_)) d = static_cast<float>(max_);
+    if (!(d >= 0.0_r)) d = 0.0_r;
+    else if (d > static_cast<real>(max_)) d = static_cast<real>(max_);
     int32_t di = static_cast<int32_t>(d);
-    float f = d - static_cast<float>(di);
-    float a = buf_[Wrap(w_ - 1 - di)];
-    float b = buf_[Wrap(w_ - 2 - di)];
+    real f = d - static_cast<real>(di);
+    real a = buf_[Wrap(w_ - 1 - di)];
+    real b = buf_[Wrap(w_ - 2 - di)];
     return a + f * (b - a);
   }
 
-  inline float ReadCubic(float d) const {
+  inline real ReadCubic(real d) const {
     /* `!(d >= 1)` rather than `d < 1` so that a NaN delay takes the floor
      * branch: both `<` and `>` are false for NaN, so the plain form let it
      * through untouched and static_cast<int32_t>(NaN) is undefined. On
@@ -85,18 +86,18 @@ class DelayLineExt {
      * reaching a delay line through a computed read position is exposed, not
      * just the one that was found. For finite d the two forms are identical,
      * including -0.0f, so no parity row moves. */
-    if (!(d >= 1.0f)) d = 1.0f;
-    else if (d > static_cast<float>(max_)) d = static_cast<float>(max_);
+    if (!(d >= 1.0_r)) d = 1.0_r;
+    else if (d > static_cast<real>(max_)) d = static_cast<real>(max_);
     int32_t di = static_cast<int32_t>(d);
-    float f = d - static_cast<float>(di);
+    real f = d - static_cast<real>(di);
     int32_t base = static_cast<int32_t>(w_) - 1 - di;
-    float y0 = buf_[Wrap(base + 1)];
-    float y1 = buf_[Wrap(base)];
-    float y2 = buf_[Wrap(base - 1)];
-    float y3 = buf_[Wrap(base - 2)];
-    float c1 = 0.5f * (y2 - y0);
-    float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-    float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+    real y0 = buf_[Wrap(base + 1)];
+    real y1 = buf_[Wrap(base)];
+    real y2 = buf_[Wrap(base - 1)];
+    real y3 = buf_[Wrap(base - 2)];
+    real c1 = 0.5_r * (y2 - y0);
+    real c2 = y0 - 2.5_r * y1 + 2.0_r * y2 - 0.5_r * y3;
+    real c3 = 0.5_r * (y3 - y0) + 1.5_r * (y1 - y2);
     return ((c3 * f + c2) * f + c1) * f + y1;
   }
 

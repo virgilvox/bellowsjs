@@ -94,6 +94,7 @@
  * engine's output param and a different number entirely.
  */
 #pragma once
+#include "bellows/config.h"
 #include <stdint.h>
 
 namespace bellows {
@@ -148,37 +149,37 @@ enum PresetFx : uint8_t {
 /* ------------------------------------------------------------------ */
 
 struct PluckPresetParams {
-  float damp;        /* JS damp */
-  float pick_pos;    /* JS pickPos */
-  float excite_type; /* JS exciteType */
-  float decay;       /* JS decay, seconds */
-  float level;       /* JS level */
+  real damp;        /* JS damp */
+  real pick_pos;    /* JS pickPos */
+  real excite_type; /* JS exciteType */
+  real decay;       /* JS decay, seconds */
+  real level;       /* JS level */
 };
 
 /* Karplus-Strong, voiced by damping, pick position, excitation blend and
  * decay. excite_type 0 is a noise burst, 1 a bare impulse. */
 inline constexpr PluckPresetParams kPluckPresetParams[] = {
     /* damp  pick_pos  excite_type  decay  level */
-    {0.50f, 0.32f, 0.60f, 2.20f, 0.90f}, /* 0  nylon-guitar */
-    {0.24f, 0.18f, 0.20f, 3.50f, 0.85f}, /* 1  steel-guitar */
-    {0.26f, 0.16f, 0.20f, 3.20f, 0.80f}, /* 2  twelve-string */
-    {0.78f, 0.12f, 0.35f, 0.35f, 0.95f}, /* 3  muted-electric */
-    {0.30f, 0.14f, 0.15f, 3.00f, 0.85f}, /* 4  clean-electric */
-    {0.55f, 0.25f, 0.45f, 2.20f, 0.95f}, /* 5  bass-guitar */
-    {0.12f, 0.08f, 0.55f, 1.10f, 0.80f}, /* 6  banjo */
-    {0.18f, 0.04f, 0.30f, 6.00f, 0.75f}, /* 7  sitar-drone */
-    {0.42f, 0.42f, 0.75f, 1.80f, 0.85f}, /* 8  koto */
-    {0.40f, 0.50f, 0.50f, 4.50f, 0.85f}, /* 9  harp */
-    {0.30f, 0.07f, 1.00f, 0.90f, 0.90f}, /* 10 clavinet */
-    {0.20f, 0.06f, 1.00f, 1.60f, 0.85f}, /* 11 harpsichord */
+    {0.50_r, 0.32_r, 0.60_r, 2.20_r, 0.90_r}, /* 0  nylon-guitar */
+    {0.24_r, 0.18_r, 0.20_r, 3.50_r, 0.85_r}, /* 1  steel-guitar */
+    {0.26_r, 0.16_r, 0.20_r, 3.20_r, 0.80_r}, /* 2  twelve-string */
+    {0.78_r, 0.12_r, 0.35_r, 0.35_r, 0.95_r}, /* 3  muted-electric */
+    {0.30_r, 0.14_r, 0.15_r, 3.00_r, 0.85_r}, /* 4  clean-electric */
+    {0.55_r, 0.25_r, 0.45_r, 2.20_r, 0.95_r}, /* 5  bass-guitar */
+    {0.12_r, 0.08_r, 0.55_r, 1.10_r, 0.80_r}, /* 6  banjo */
+    {0.18_r, 0.04_r, 0.30_r, 6.00_r, 0.75_r}, /* 7  sitar-drone */
+    {0.42_r, 0.42_r, 0.75_r, 1.80_r, 0.85_r}, /* 8  koto */
+    {0.40_r, 0.50_r, 0.50_r, 4.50_r, 0.85_r}, /* 9  harp */
+    {0.30_r, 0.07_r, 1.00_r, 0.90_r, 0.90_r}, /* 10 clavinet */
+    {0.20_r, 0.06_r, 1.00_r, 1.60_r, 0.85_r}, /* 11 harpsichord */
 };
 
 struct ModalPresetParams {
-  float material;        /* JS material: 0 bar, 1 membrane, 2 bell, 3 glass, 4 wood */
-  float decay;           /* JS decay, seconds, scaled by the material */
-  float brightness;      /* JS brightness */
-  float strike_hardness; /* JS strikeHardness */
-  float level;           /* JS level */
+  real material;        /* JS material: 0 bar, 1 membrane, 2 bell, 3 glass, 4 wood */
+  real decay;           /* JS decay, seconds, scaled by the material */
+  real brightness;      /* JS brightness */
+  real strike_hardness; /* JS strikeHardness */
+  real level;           /* JS level */
 };
 
 /* The modal bank, voiced by material, decay and strike. woodblock's decay
@@ -186,33 +187,33 @@ struct ModalPresetParams {
  * multiplier is 0.12. */
 inline constexpr ModalPresetParams kModalPresetParams[] = {
     /* material  decay  brightness  strike_hardness  level */
-    {0.0f, 0.40f, 0.45f, 0.50f, 0.75f}, /* 0  marimba */
-    {0.0f, 3.50f, 0.40f, 0.35f, 0.65f}, /* 1  vibraphone */
-    {0.0f, 1.60f, 0.80f, 0.85f, 0.50f}, /* 2  glockenspiel */
-    {2.0f, 5.00f, 0.50f, 0.70f, 0.55f}, /* 3  tubular-bells */
-    {0.0f, 0.90f, 0.22f, 0.40f, 0.80f}, /* 4  kalimba */
-    {2.0f, 1.10f, 0.62f, 0.45f, 0.70f}, /* 5  steel-drum */
-    {4.0f, 2.00f, 0.60f, 0.90f, 0.85f}, /* 6  woodblock */
-    {1.0f, 3.00f, 0.15f, 0.30f, 0.80f}, /* 7  timpani */
+    {0.0_r, 0.40_r, 0.45_r, 0.50_r, 0.75_r}, /* 0  marimba */
+    {0.0_r, 3.50_r, 0.40_r, 0.35_r, 0.65_r}, /* 1  vibraphone */
+    {0.0_r, 1.60_r, 0.80_r, 0.85_r, 0.50_r}, /* 2  glockenspiel */
+    {2.0_r, 5.00_r, 0.50_r, 0.70_r, 0.55_r}, /* 3  tubular-bells */
+    {0.0_r, 0.90_r, 0.22_r, 0.40_r, 0.80_r}, /* 4  kalimba */
+    {2.0_r, 1.10_r, 0.62_r, 0.45_r, 0.70_r}, /* 5  steel-drum */
+    {4.0_r, 2.00_r, 0.60_r, 0.90_r, 0.85_r}, /* 6  woodblock */
+    {1.0_r, 3.00_r, 0.15_r, 0.30_r, 0.80_r}, /* 7  timpani */
 };
 
 struct VaPresetParams {
-  float shape;       /* JS shape: 0 saw, 3 sine */
-  float detune;      /* JS detune, cents */
-  float sub;         /* JS sub */
-  float cutoff;      /* JS cutoff, Hz */
-  float resonance;   /* JS resonance */
-  float filter_type; /* JS filterType */
-  float env_amount;  /* JS envAmount, octaves */
-  float attack;      /* JS attack, seconds */
-  float decay;       /* JS decay, seconds */
-  float sustain;     /* JS sustain */
-  float release;     /* JS release, seconds */
-  float f_attack;    /* JS fAttack, seconds */
-  float f_decay;     /* JS fDecay, seconds */
-  float f_sustain;   /* JS fSustain */
-  float f_release;   /* JS fRelease, seconds */
-  float drift;       /* JS drift */
+  real shape;       /* JS shape: 0 saw, 3 sine */
+  real detune;      /* JS detune, cents */
+  real sub;         /* JS sub */
+  real cutoff;      /* JS cutoff, Hz */
+  real resonance;   /* JS resonance */
+  real filter_type; /* JS filterType */
+  real env_amount;  /* JS envAmount, octaves */
+  real attack;      /* JS attack, seconds */
+  real decay;       /* JS decay, seconds */
+  real sustain;     /* JS sustain */
+  real release;     /* JS release, seconds */
+  real f_attack;    /* JS fAttack, seconds */
+  real f_decay;     /* JS fDecay, seconds */
+  real f_sustain;   /* JS fSustain */
+  real f_release;   /* JS fRelease, seconds */
+  real drift;       /* JS drift */
 };
 
 /* pan, vel_level and vel_filter exist on Va::Params and no preset sets
@@ -224,10 +225,10 @@ struct VaPresetParams {
  * is only meaningful next to another file is not a row you can read. */
 inline constexpr VaPresetParams kVaPresetParams[] = {
     /* shape detune  sub  cutoff  res  ftype  envAmt   a      d      s      r      fa     fd     fs     fr     drift */
-    {0.0f, 9.0f, 0.20f, 3200.0f, 0.35f, 0.0f, 1.5f, 0.004f, 0.15f, 0.85f, 0.18f, 0.002f, 0.25f, 0.45f, 0.20f, 0.25f}, /* 0 analog-lead */
-    {0.0f, 18.0f, 0.35f, 1600.0f, 0.12f, 0.0f, 1.0f, 0.600f, 0.40f, 0.85f, 1.10f, 0.900f, 0.50f, 0.60f, 0.80f, 0.40f}, /* 1 fat-saw-pad */
-    {0.0f, 0.0f, 0.00f, 320.0f, 0.85f, 0.0f, 3.0f, 0.002f, 0.25f, 0.55f, 0.12f, 0.001f, 0.18f, 0.05f, 0.10f, 0.10f}, /* 2 acid-bass */
-    {3.0f, 0.0f, 0.00f, 900.0f, 0.00f, 0.0f, 0.0f, 0.004f, 0.10f, 1.00f, 0.12f, 0.003f, 0.15f, 0.50f, 0.20f, 0.00f}, /* 3 sub-bass */
+    {0.0_r, 9.0_r, 0.20_r, 3200.0_r, 0.35_r, 0.0_r, 1.5_r, 0.004_r, 0.15_r, 0.85_r, 0.18_r, 0.002_r, 0.25_r, 0.45_r, 0.20_r, 0.25_r}, /* 0 analog-lead */
+    {0.0_r, 18.0_r, 0.35_r, 1600.0_r, 0.12_r, 0.0_r, 1.0_r, 0.600_r, 0.40_r, 0.85_r, 1.10_r, 0.900_r, 0.50_r, 0.60_r, 0.80_r, 0.40_r}, /* 1 fat-saw-pad */
+    {0.0_r, 0.0_r, 0.00_r, 320.0_r, 0.85_r, 0.0_r, 3.0_r, 0.002_r, 0.25_r, 0.55_r, 0.12_r, 0.001_r, 0.18_r, 0.05_r, 0.10_r, 0.10_r}, /* 2 acid-bass */
+    {3.0_r, 0.0_r, 0.00_r, 900.0_r, 0.00_r, 0.0_r, 0.0_r, 0.004_r, 0.10_r, 1.00_r, 0.12_r, 0.003_r, 0.15_r, 0.50_r, 0.20_r, 0.00_r}, /* 3 sub-bass */
 };
 
 /* Fm::Params carries six operators. No preset uses more than four, so the
@@ -237,82 +238,82 @@ inline constexpr VaPresetParams kVaPresetParams[] = {
 inline constexpr int kFmPresetOps = 4;
 
 struct FmPresetParams {
-  float ops;        /* JS ops */
-  float algorithm;  /* JS algorithm */
-  float feedback;   /* JS feedback */
-  float brightness; /* JS brightness */
-  float attack;     /* JS attack, seconds */
-  float decay;      /* JS decay, seconds */
-  float sustain;    /* JS sustain */
-  float release;    /* JS release, seconds */
-  float m_attack;   /* JS mAttack, seconds */
-  float m_decay;    /* JS mDecay, seconds */
-  float m_sustain;  /* JS mSustain */
-  float m_release;  /* JS mRelease, seconds */
-  float ratio[kFmPresetOps]; /* JS ratio1 to ratio4 */
-  float level[kFmPresetOps]; /* JS level1 to level4 */
+  real ops;        /* JS ops */
+  real algorithm;  /* JS algorithm */
+  real feedback;   /* JS feedback */
+  real brightness; /* JS brightness */
+  real attack;     /* JS attack, seconds */
+  real decay;      /* JS decay, seconds */
+  real sustain;    /* JS sustain */
+  real release;    /* JS release, seconds */
+  real m_attack;   /* JS mAttack, seconds */
+  real m_decay;    /* JS mDecay, seconds */
+  real m_sustain;  /* JS mSustain */
+  real m_release;  /* JS mRelease, seconds */
+  real ratio[kFmPresetOps]; /* JS ratio1 to ratio4 */
+  real level[kFmPresetOps]; /* JS level1 to level4 */
 };
 
 inline constexpr FmPresetParams kFmPresetParams[] = {
     /* 0 fm-horn: serial 2-op at 1:1, moderate feedback. ratio3, ratio4,
      * level3 and level4 are unset in the JS, so they carry the ParamSpec
      * defaults (1, 1, 0.5, 0.4) and go nowhere at ops = 2. */
-    {2.0f, 1.0f, 0.25f, 0.80f, 0.060f, 0.25f, 0.85f, 0.25f, 0.090f, 0.50f, 0.65f, 0.20f,
-     {1.0f, 1.00f, 1.0f, 1.0f},
-     {1.0f, 0.55f, 0.5f, 0.4f}},
+    {2.0_r, 1.0_r, 0.25_r, 0.80_r, 0.060_r, 0.25_r, 0.85_r, 0.25_r, 0.090_r, 0.50_r, 0.65_r, 0.20_r,
+     {1.0_r, 1.00_r, 1.0_r, 1.0_r},
+     {1.0_r, 0.55_r, 0.5_r, 0.4_r}},
     /* 1 dx-epiano: two carrier pairs, body at 1:1 plus a 14x tine ping */
-    {4.0f, 5.0f, 0.10f, 0.90f, 0.002f, 1.40f, 0.20f, 0.35f, 0.001f, 0.30f, 0.00f, 0.20f,
-     {1.0f, 1.00f, 1.0f, 14.0f},
-     {1.0f, 0.40f, 0.55f, 0.10f}},
+    {4.0_r, 5.0_r, 0.10_r, 0.90_r, 0.002_r, 1.40_r, 0.20_r, 0.35_r, 0.001_r, 0.30_r, 0.00_r, 0.20_r,
+     {1.0_r, 1.00_r, 1.0_r, 14.0_r},
+     {1.0_r, 0.40_r, 0.55_r, 0.10_r}},
     /* 2 fm-bell-lead: near-3.5x modulator ratio for the FM bell clang */
-    {2.0f, 1.0f, 0.15f, 1.00f, 0.002f, 2.00f, 0.00f, 0.60f, 0.001f, 1.10f, 0.00f, 0.50f,
-     {1.0f, 3.53f, 1.0f, 1.0f},
-     {1.0f, 0.45f, 0.5f, 0.4f}},
+    {2.0_r, 1.0_r, 0.15_r, 1.00_r, 0.002_r, 2.00_r, 0.00_r, 0.60_r, 0.001_r, 1.10_r, 0.00_r, 0.50_r,
+     {1.0_r, 3.53_r, 1.0_r, 1.0_r},
+     {1.0_r, 0.45_r, 0.5_r, 0.4_r}},
 };
 
 struct TubePresetParams {
-  float breath;         /* JS breath */
-  float noise;          /* JS noise */
-  float level;          /* JS level */
-  float glide;          /* JS glide, seconds */
-  float legato_scratch; /* JS legatoScratch */
+  real breath;         /* JS breath */
+  real noise;          /* JS noise */
+  real level;          /* JS level */
+  real glide;          /* JS glide, seconds */
+  real legato_scratch; /* JS legatoScratch */
 };
 
 /* Reed tube. Both presets set legato_scratch to 0: the scratch cue is a
  * finger moving on a wound string, and these are keys. */
 inline constexpr TubePresetParams kTubePresetParams[] = {
     /* breath  noise  level  glide  legato_scratch */
-    {0.85f, 0.05f, 0.80f, 0.02f, 0.0f}, /* 0  clarinet */
-    {0.70f, 0.12f, 0.75f, 0.02f, 0.0f}, /* 1  recorder */
+    {0.85_r, 0.05_r, 0.80_r, 0.02_r, 0.0_r}, /* 0  clarinet */
+    {0.70_r, 0.12_r, 0.75_r, 0.02_r, 0.0_r}, /* 1  recorder */
 };
 
 struct FormantPresetParams {
-  float vowel;         /* JS vowel, 0 to 4, morphed */
-  float breath;        /* JS breath */
-  float vibrato_rate;  /* JS vibratoRate, Hz */
-  float vibrato_depth; /* JS vibratoDepth, semitones */
-  float shape;         /* JS shape: below 0.5 saw, at or above square */
-  float level;         /* JS level */
+  real vowel;         /* JS vowel, 0 to 4, morphed */
+  real breath;        /* JS breath */
+  real vibrato_rate;  /* JS vibratoRate, Hz */
+  real vibrato_depth; /* JS vibratoDepth, semitones */
+  real shape;         /* JS shape: below 0.5 saw, at or above square */
+  real level;         /* JS level */
 };
 
 inline constexpr FormantPresetParams kFormantPresetParams[] = {
     /* vowel  breath  vibrato_rate  vibrato_depth  shape  level */
-    {0.00f, 0.15f, 4.5f, 0.20f, 0.0f, 1.00f}, /* 0  choir-aah */
-    {3.20f, 0.12f, 5.0f, 0.25f, 0.0f, 1.10f}, /* 1  voice-ooh, between o and u */
+    {0.00_r, 0.15_r, 4.5_r, 0.20_r, 0.0_r, 1.00_r}, /* 0  choir-aah */
+    {3.20_r, 0.12_r, 5.0_r, 0.25_r, 0.0_r, 1.10_r}, /* 1  voice-ooh, between o and u */
 };
 
 struct WestCoastPresetParams {
-  float fold_amount; /* JS foldAmount */
-  float fold_stages; /* JS foldStages */
-  float fold_env;    /* JS foldEnv */
-  float lpg_color;   /* JS lpgColor */
-  float lpg_decay;   /* JS lpgDecay, seconds */
-  float level;       /* JS level */
+  real fold_amount; /* JS foldAmount */
+  real fold_stages; /* JS foldStages */
+  real fold_env;    /* JS foldEnv */
+  real lpg_color;   /* JS lpgColor */
+  real lpg_decay;   /* JS lpgDecay, seconds */
+  real level;       /* JS level */
 };
 
 inline constexpr WestCoastPresetParams kWestCoastPresetParams[] = {
     /* fold_amount  fold_stages  fold_env  lpg_color  lpg_decay  level */
-    {0.55f, 2.0f, 0.80f, 0.85f, 0.30f, 0.85f}, /* 0  west-coast-pluck */
+    {0.55_r, 2.0_r, 0.80_r, 0.85_r, 0.30_r, 0.85_r}, /* 0  west-coast-pluck */
 };
 
 /* The bowed waveguide, which the JS registers as 'string'. The C++ class
@@ -320,25 +321,25 @@ inline constexpr WestCoastPresetParams kWestCoastPresetParams[] = {
  * All 19 params are columns here: the four bowed rows name every one of
  * them, so leaving any out would only make the four rows unreadable. */
 struct StringPresetParams {
-  float damp;           /* JS damp */
-  float sustain;        /* JS sustain */
-  float dispersion;     /* JS dispersion */
-  float bow;            /* JS bow */
-  float bow_pressure;   /* JS bowPressure */
-  float bow_speed;      /* JS bowSpeed */
-  float level;          /* JS level */
-  float body;           /* JS body */
-  float body_size;      /* JS bodySize */
-  float bow_noise;      /* JS bowNoise */
-  float attack_bite;    /* JS attackBite */
-  float vib_rate;       /* JS vibRate, Hz */
-  float vib_depth;      /* JS vibDepth, cents */
-  float vib_onset;      /* JS vibOnset, seconds */
-  float bow_pos;        /* JS bowPos */
-  float dynamics;       /* JS dynamics */
-  float pol_detune;     /* JS polDetune, cents */
-  float glide;          /* JS glide, seconds */
-  float legato_scratch; /* JS legatoScratch */
+  real damp;           /* JS damp */
+  real sustain;        /* JS sustain */
+  real dispersion;     /* JS dispersion */
+  real bow;            /* JS bow */
+  real bow_pressure;   /* JS bowPressure */
+  real bow_speed;      /* JS bowSpeed */
+  real level;          /* JS level */
+  real body;           /* JS body */
+  real body_size;      /* JS bodySize */
+  real bow_noise;      /* JS bowNoise */
+  real attack_bite;    /* JS attackBite */
+  real vib_rate;       /* JS vibRate, Hz */
+  real vib_depth;      /* JS vibDepth, cents */
+  real vib_onset;      /* JS vibOnset, seconds */
+  real bow_pos;        /* JS bowPos */
+  real dynamics;       /* JS dynamics */
+  real pol_detune;     /* JS polDetune, cents */
+  real glide;          /* JS glide, seconds */
+  real legato_scratch; /* JS legatoScratch */
 };
 
 /* body_size is the whole violin family in one number: 0 is the violin
@@ -348,23 +349,23 @@ struct StringPresetParams {
  * out here at the engine default the way sub-bass's are above. */
 inline constexpr StringPresetParams kStringPresetParams[] = {
     /* damp  sust  disp  bow   bowP  bowS  level body  bodyS bowN  bite  vibR  vibD  vibO  bowPos dyn   polD  glide scratch */
-    {0.18f, 0.85f, 0.00f, 0.80f, 0.55f, 0.60f, 0.80f, 0.80f, 0.00f, 0.35f, 0.50f, 6.1f, 22.0f, 0.30f, 0.110f, 0.70f, 2.0f, 0.035f, 0.20f}, /* 0 violin */
-    {0.28f, 0.85f, 0.00f, 0.80f, 0.60f, 0.55f, 0.80f, 0.80f, 0.18f, 0.35f, 0.45f, 5.6f, 20.0f, 0.30f, 0.115f, 0.70f, 2.0f, 0.040f, 0.20f}, /* 1 viola */
-    {0.38f, 0.90f, 0.00f, 0.85f, 0.65f, 0.45f, 0.80f, 0.80f, 0.62f, 0.40f, 0.55f, 5.0f, 16.0f, 0.35f, 0.125f, 0.70f, 1.8f, 0.050f, 0.20f}, /* 2 cello */
-    {0.50f, 0.90f, 0.05f, 0.85f, 0.70f, 0.35f, 0.85f, 0.70f, 1.00f, 0.45f, 0.60f, 4.5f, 10.0f, 0.40f, 0.140f, 0.70f, 1.5f, 0.060f, 0.20f}, /* 3 double-bass */
-    {0.45f, 0.30f, 0.00f, 0.00f, 0.50f, 0.50f, 0.90f, 0.60f, 0.30f, 0.00f, 0.00f, 6.1f, 0.0f, 0.30f, 0.110f, 0.00f, 0.0f, 0.030f, 0.15f}, /* 4 pizzicato-strings */
+    {0.18_r, 0.85_r, 0.00_r, 0.80_r, 0.55_r, 0.60_r, 0.80_r, 0.80_r, 0.00_r, 0.35_r, 0.50_r, 6.1_r, 22.0_r, 0.30_r, 0.110_r, 0.70_r, 2.0_r, 0.035_r, 0.20_r}, /* 0 violin */
+    {0.28_r, 0.85_r, 0.00_r, 0.80_r, 0.60_r, 0.55_r, 0.80_r, 0.80_r, 0.18_r, 0.35_r, 0.45_r, 5.6_r, 20.0_r, 0.30_r, 0.115_r, 0.70_r, 2.0_r, 0.040_r, 0.20_r}, /* 1 viola */
+    {0.38_r, 0.90_r, 0.00_r, 0.85_r, 0.65_r, 0.45_r, 0.80_r, 0.80_r, 0.62_r, 0.40_r, 0.55_r, 5.0_r, 16.0_r, 0.35_r, 0.125_r, 0.70_r, 1.8_r, 0.050_r, 0.20_r}, /* 2 cello */
+    {0.50_r, 0.90_r, 0.05_r, 0.85_r, 0.70_r, 0.35_r, 0.85_r, 0.70_r, 1.00_r, 0.45_r, 0.60_r, 4.5_r, 10.0_r, 0.40_r, 0.140_r, 0.70_r, 1.5_r, 0.060_r, 0.20_r}, /* 3 double-bass */
+    {0.45_r, 0.30_r, 0.00_r, 0.00_r, 0.50_r, 0.50_r, 0.90_r, 0.60_r, 0.30_r, 0.00_r, 0.00_r, 6.1_r, 0.0_r, 0.30_r, 0.110_r, 0.00_r, 0.0_r, 0.030_r, 0.15_r}, /* 4 pizzicato-strings */
 };
 
 struct HarmonicPresetParams {
-  float brightness;    /* JS brightness */
-  float even_odd;      /* JS evenOdd */
-  float formant_shift; /* JS formantShift */
-  float noise_mix;     /* JS noiseMix */
-  float noise_color;   /* JS noiseColor */
-  float portamento;    /* JS portamento, seconds */
-  float attack;        /* JS attack, seconds */
-  float release;       /* JS release, seconds */
-  float level;         /* JS level */
+  real brightness;    /* JS brightness */
+  real even_odd;      /* JS evenOdd */
+  real formant_shift; /* JS formantShift */
+  real noise_mix;     /* JS noiseMix */
+  real noise_color;   /* JS noiseColor */
+  real portamento;    /* JS portamento, seconds */
+  real attack;        /* JS attack, seconds */
+  real release;       /* JS release, seconds */
+  real level;         /* JS level */
 };
 
 /* Harmonic plus noise: the pipes are voiced by how much of the tone is
@@ -373,13 +374,13 @@ struct HarmonicPresetParams {
  * portamento, so the column is the engine default of 0 on every row. */
 inline constexpr HarmonicPresetParams kHarmonicPresetParams[] = {
     /* brightness  even_odd  formant_shift  noise_mix  noise_color  portamento  attack  release  level */
-    {0.32f, 0.5f, 1.0f, 0.18f, 4.0f, 0.0f, 0.06f, 0.20f, 0.85f}, /* 0  concert-flute */
-    {0.25f, 0.5f, 1.0f, 0.35f, 3.0f, 0.0f, 0.05f, 0.15f, 0.85f}, /* 1  pan-flute */
-    {0.08f, 0.5f, 1.0f, 0.10f, 1.0f, 0.0f, 0.04f, 0.12f, 0.90f}, /* 2  ocarina */
-    {0.35f, 0.5f, 1.0f, 0.40f, 2.5f, 0.0f, 0.09f, 0.30f, 0.85f}, /* 3  shakuhachi */
-    {0.72f, 0.5f, 1.8f, 0.04f, 2.0f, 0.0f, 0.04f, 0.15f, 0.80f}, /* 4  trumpet */
-    {0.55f, 0.5f, 0.9f, 0.05f, 2.0f, 0.0f, 0.07f, 0.20f, 0.85f}, /* 5  trombone */
-    {0.62f, 0.5f, 1.4f, 0.06f, 2.0f, 0.0f, 0.09f, 0.25f, 0.85f}, /* 6  brass-section */
+    {0.32_r, 0.5_r, 1.0_r, 0.18_r, 4.0_r, 0.0_r, 0.06_r, 0.20_r, 0.85_r}, /* 0  concert-flute */
+    {0.25_r, 0.5_r, 1.0_r, 0.35_r, 3.0_r, 0.0_r, 0.05_r, 0.15_r, 0.85_r}, /* 1  pan-flute */
+    {0.08_r, 0.5_r, 1.0_r, 0.10_r, 1.0_r, 0.0_r, 0.04_r, 0.12_r, 0.90_r}, /* 2  ocarina */
+    {0.35_r, 0.5_r, 1.0_r, 0.40_r, 2.5_r, 0.0_r, 0.09_r, 0.30_r, 0.85_r}, /* 3  shakuhachi */
+    {0.72_r, 0.5_r, 1.8_r, 0.04_r, 2.0_r, 0.0_r, 0.04_r, 0.15_r, 0.80_r}, /* 4  trumpet */
+    {0.55_r, 0.5_r, 0.9_r, 0.05_r, 2.0_r, 0.0_r, 0.07_r, 0.20_r, 0.85_r}, /* 5  trombone */
+    {0.62_r, 0.5_r, 1.4_r, 0.06_r, 2.0_r, 0.0_r, 0.09_r, 0.25_r, 0.85_r}, /* 6  brass-section */
 };
 
 /*
@@ -401,54 +402,54 @@ inline constexpr HarmonicPresetParams kHarmonicPresetParams[] = {
 inline constexpr int kAdditivePresetPartials = 12;
 
 struct AdditivePresetParams {
-  float inharm;                          /* JS inharm */
-  float decay;                           /* JS decay, seconds */
-  float rolloff;                         /* JS rolloff */
-  float attack;                          /* JS attack, seconds */
-  float release;                         /* JS release, seconds */
-  float gain;                            /* JS gain, the engine's own output param */
-  float partial[kAdditivePresetPartials]; /* JS partial1..12, and target1..12 */
+  real inharm;                          /* JS inharm */
+  real decay;                           /* JS decay, seconds */
+  real rolloff;                         /* JS rolloff */
+  real attack;                          /* JS attack, seconds */
+  real release;                         /* JS release, seconds */
+  real gain;                            /* JS gain, the engine's own output param */
+  real partial[kAdditivePresetPartials]; /* JS partial1..12, and target1..12 */
 };
 
 /* decay 20 with an organ's rolloff of 1 is what "sustained while held"
  * looks like on an engine whose partials always decay. */
 inline constexpr AdditivePresetParams kAdditivePresetParams[] = {
     /* 0 drawbar-organ: drawbar footages, fully sustained while held */
-    {0.000f, 20.0f, 1.00f, 0.004f, 0.08f, 1.0f,
-     {1.0f, 0.85f, 0.65f, 0.50f, 0.18f, 0.40f, 0.08f, 0.30f, 0.0f, 0.00f, 0.0f, 0.00f}},
+    {0.000_r, 20.0_r, 1.00_r, 0.004_r, 0.08_r, 1.0_r,
+     {1.0_r, 0.85_r, 0.65_r, 0.50_r, 0.18_r, 0.40_r, 0.08_r, 0.30_r, 0.0_r, 0.00_r, 0.0_r, 0.00_r}},
     /* 1 church-organ: principal chorus with octave and mutation ranks */
-    {0.000f, 20.0f, 1.00f, 0.040f, 0.30f, 1.0f,
-     {1.0f, 0.75f, 0.40f, 0.60f, 0.15f, 0.35f, 0.08f, 0.30f, 0.0f, 0.12f, 0.0f, 0.18f}},
+    {0.000_r, 20.0_r, 1.00_r, 0.040_r, 0.30_r, 1.0_r,
+     {1.0_r, 0.75_r, 0.40_r, 0.60_r, 0.15_r, 0.35_r, 0.08_r, 0.30_r, 0.0_r, 0.12_r, 0.0_r, 0.18_r}},
     /* 2 celesta */
-    {0.001f, 1.8f, 0.55f, 0.001f, 0.40f, 1.0f,
-     {1.0f, 0.20f, 0.05f, 0.12f, 0.00f, 0.00f, 0.00f, 0.00f, 0.0f, 0.00f, 0.0f, 0.00f}},
+    {0.001_r, 1.8_r, 0.55_r, 0.001_r, 0.40_r, 1.0_r,
+     {1.0_r, 0.20_r, 0.05_r, 0.12_r, 0.00_r, 0.00_r, 0.00_r, 0.00_r, 0.0_r, 0.00_r, 0.0_r, 0.00_r}},
     /* 3 music-box: sparse stretched partials, tiny tine ping */
-    {0.004f, 1.3f, 0.45f, 0.001f, 0.30f, 1.0f,
-     {1.0f, 0.00f, 0.50f, 0.00f, 0.22f, 0.00f, 0.10f, 0.00f, 0.0f, 0.00f, 0.0f, 0.00f}},
+    {0.004_r, 1.3_r, 0.45_r, 0.001_r, 0.30_r, 1.0_r,
+     {1.0_r, 0.00_r, 0.50_r, 0.00_r, 0.22_r, 0.00_r, 0.10_r, 0.00_r, 0.0_r, 0.00_r, 0.0_r, 0.00_r}},
     /* 4 whistle: a single sustained sine */
-    {0.000f, 20.0f, 1.00f, 0.040f, 0.12f, 0.9f,
-     {1.0f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.0f, 0.00f, 0.0f, 0.00f}},
+    {0.000_r, 20.0_r, 1.00_r, 0.040_r, 0.12_r, 0.9_r,
+     {1.0_r, 0.00_r, 0.00_r, 0.00_r, 0.00_r, 0.00_r, 0.00_r, 0.00_r, 0.0_r, 0.00_r, 0.0_r, 0.00_r}},
 };
 
 struct WavetablePresetParams {
-  float position;        /* JS position */
-  float scan_rate;       /* JS scanRate, Hz */
-  float scan_depth;      /* JS scanDepth */
-  float env_to_position; /* JS envToPosition */
-  float attack;          /* JS attack, seconds */
-  float decay;           /* JS decay, seconds */
-  float sustain;         /* JS sustain */
-  float release;         /* JS release, seconds */
-  float filter;          /* JS filter: a switch, in circuit at 0.5 and up */
-  float cutoff;          /* JS cutoff, Hz */
-  float resonance;       /* JS resonance */
+  real position;        /* JS position */
+  real scan_rate;       /* JS scanRate, Hz */
+  real scan_depth;      /* JS scanDepth */
+  real env_to_position; /* JS envToPosition */
+  real attack;          /* JS attack, seconds */
+  real decay;           /* JS decay, seconds */
+  real sustain;         /* JS sustain */
+  real release;         /* JS release, seconds */
+  real filter;          /* JS filter: a switch, in circuit at 0.5 and up */
+  real cutoff;          /* JS cutoff, Hz */
+  real resonance;       /* JS resonance */
 };
 
 /* pan is on Wavetable::Params, no preset names it, so it keeps the engine
  * default of centre. */
 inline constexpr WavetablePresetParams kWavetablePresetParams[] = {
     /* position  scan_rate  scan_depth  env_to_position  a     d     s     r     filter cutoff  res */
-    {0.25f, 0.20f, 0.35f, 0.25f, 0.70f, 0.40f, 0.85f, 1.20f, 1.0f, 3800.0f, 0.15f}, /* 0 motion-pad */
+    {0.25_r, 0.20_r, 0.35_r, 0.25_r, 0.70_r, 0.40_r, 0.85_r, 1.20_r, 1.0_r, 3800.0_r, 0.15_r}, /* 0 motion-pad */
 };
 
 /* ------------------------------------------------------------------ */
@@ -456,31 +457,31 @@ inline constexpr WavetablePresetParams kWavetablePresetParams[] = {
 /* ------------------------------------------------------------------ */
 
 struct ChorusPresetParams {
-  float rate;     /* JS rate, Hz */
-  float depth;    /* JS depth */
-  float mix;      /* JS mix */
-  float feedback; /* JS feedback */
+  real rate;     /* JS rate, Hz */
+  real depth;    /* JS depth */
+  real mix;      /* JS mix */
+  real feedback; /* JS feedback */
 };
 
 inline constexpr ChorusPresetParams kChorusPresetParams[] = {
     /* rate  depth  mix   feedback */
-    {0.80f, 0.35f, 0.55f, 0.0f}, /* 0  twelve-string, the octave course */
-    {0.50f, 0.30f, 0.40f, 0.0f}, /* 1  brass-section, the ensemble spread */
-    {0.70f, 0.30f, 0.30f, 0.0f}, /* 2  dx-epiano */
-    {0.40f, 0.45f, 0.50f, 0.0f}, /* 3  choir-aah */
+    {0.80_r, 0.35_r, 0.55_r, 0.0_r}, /* 0  twelve-string, the octave course */
+    {0.50_r, 0.30_r, 0.40_r, 0.0_r}, /* 1  brass-section, the ensemble spread */
+    {0.70_r, 0.30_r, 0.30_r, 0.0_r}, /* 2  dx-epiano */
+    {0.40_r, 0.45_r, 0.50_r, 0.0_r}, /* 3  choir-aah */
 };
 
 /* Tremolo::Params also has shape and phase. Both presets that use tremolo
  * ask for shape 0 (sine) and phase 0, which is the engine default, so
  * there is no column for either. */
 struct TremoloPresetParams {
-  float rate;  /* JS rate, Hz */
-  float depth; /* JS depth */
+  real rate;  /* JS rate, Hz */
+  real depth; /* JS depth */
 };
 
 inline constexpr TremoloPresetParams kTremoloPresetParams[] = {
     /* rate  depth */
-    {4.50f, 0.40f}, /* 0  vibraphone, the motor */
+    {4.50_r, 0.40_r}, /* 0  vibraphone, the motor */
 };
 
 /* PlateExt::Params also has damping, bandwidth and mod_depth. No string
@@ -489,17 +490,17 @@ inline constexpr TremoloPresetParams kTremoloPresetParams[] = {
  * is the room the violin family is asked to sit in rather than a reverb
  * anyone is meant to hear. */
 struct PlatePresetParams {
-  float decay;    /* JS decay */
-  float predelay; /* JS predelay, seconds */
-  float mix;      /* JS mix */
+  real decay;    /* JS decay */
+  real predelay; /* JS predelay, seconds */
+  real mix;      /* JS mix */
 };
 
 inline constexpr PlatePresetParams kPlatePresetParams[] = {
     /* decay  predelay  mix */
-    {0.42f, 0.020f, 0.14f}, /* 0  violin */
-    {0.42f, 0.020f, 0.14f}, /* 1  viola */
-    {0.42f, 0.025f, 0.15f}, /* 2  cello */
-    {0.42f, 0.025f, 0.12f}, /* 3  double-bass */
+    {0.42_r, 0.020_r, 0.14_r}, /* 0  violin */
+    {0.42_r, 0.020_r, 0.14_r}, /* 1  viola */
+    {0.42_r, 0.025_r, 0.15_r}, /* 2  cello */
+    {0.42_r, 0.025_r, 0.12_r}, /* 3  double-bass */
 };
 
 /* What survives of the JS tapeDelay, which has no port. wow 0.06,
@@ -509,14 +510,14 @@ inline constexpr PlatePresetParams kPlatePresetParams[] = {
  * and calling it the preset would be the silent substitution this table
  * exists to avoid. */
 struct TapeDelayPresetParams {
-  float time;     /* JS time, seconds */
-  float feedback; /* JS feedback */
-  float mix;      /* JS mix */
+  real time;     /* JS time, seconds */
+  real feedback; /* JS feedback */
+  real mix;      /* JS mix */
 };
 
 inline constexpr TapeDelayPresetParams kTapeDelayPresetParams[] = {
     /* time  feedback  mix */
-    {0.115f, 0.12f, 0.22f}, /* 0  clean-electric, one slap-back */
+    {0.115_r, 0.12_r, 0.22_r}, /* 0  clean-electric, one slap-back */
 };
 
 /* ------------------------------------------------------------------ */
@@ -540,69 +541,69 @@ struct InstrumentPreset {
   PresetFx fx;     /* insert effect, kFxNone for most */
   uint8_t fx_slot; /* row in that effect's param table, 0 when kFxNone */
   int8_t octave;   /* suggested keyboard shift, octaves */
-  float gain;      /* channel trim; the JS default of 0.8 is written out */
+  real gain;      /* channel trim; the JS default of 0.8 is written out */
 };
 
 /* In the order the JS declares them, which is family order. */
 inline constexpr InstrumentPreset kInstrumentPresets[] = {
     /* id, label, family, engine, slot, fx, fx_slot, octave, gain */
-    {"nylon-guitar", "NYLON GUITAR", kFamilyGuitars, kEnginePluck, 0, kFxNone, 0, 0, 0.85f},
-    {"steel-guitar", "STEEL GUITAR", kFamilyGuitars, kEnginePluck, 1, kFxNone, 0, 0, 0.80f},
-    {"twelve-string", "TWELVE STRING", kFamilyGuitars, kEnginePluck, 2, kFxChorus, 0, 0, 0.80f},
-    {"muted-electric", "MUTED ELECTRIC", kFamilyGuitars, kEnginePluck, 3, kFxNone, 0, 0, 0.90f},
-    {"clean-electric", "CLEAN ELECTRIC", kFamilyGuitars, kEnginePluck, 4, kFxTapeDelay, 0, 0, 0.80f},
-    {"bass-guitar", "BASS GUITAR", kFamilyGuitars, kEnginePluck, 5, kFxNone, 0, -2, 0.90f},
-    {"banjo", "BANJO", kFamilyGuitars, kEnginePluck, 6, kFxNone, 0, 0, 0.80f},
-    {"sitar-drone", "SITAR DRONE", kFamilyGuitars, kEnginePluck, 7, kFxNone, 0, 0, 0.80f},
-    {"koto", "KOTO", kFamilyGuitars, kEnginePluck, 8, kFxNone, 0, 0, 0.80f},
-    {"harp", "HARP", kFamilyGuitars, kEnginePluck, 9, kFxNone, 0, 0, 0.80f},
-    {"clavinet", "CLAVINET", kFamilyGuitars, kEnginePluck, 10, kFxNone, 0, 0, 0.80f},
+    {"nylon-guitar", "NYLON GUITAR", kFamilyGuitars, kEnginePluck, 0, kFxNone, 0, 0, 0.85_r},
+    {"steel-guitar", "STEEL GUITAR", kFamilyGuitars, kEnginePluck, 1, kFxNone, 0, 0, 0.80_r},
+    {"twelve-string", "TWELVE STRING", kFamilyGuitars, kEnginePluck, 2, kFxChorus, 0, 0, 0.80_r},
+    {"muted-electric", "MUTED ELECTRIC", kFamilyGuitars, kEnginePluck, 3, kFxNone, 0, 0, 0.90_r},
+    {"clean-electric", "CLEAN ELECTRIC", kFamilyGuitars, kEnginePluck, 4, kFxTapeDelay, 0, 0, 0.80_r},
+    {"bass-guitar", "BASS GUITAR", kFamilyGuitars, kEnginePluck, 5, kFxNone, 0, -2, 0.90_r},
+    {"banjo", "BANJO", kFamilyGuitars, kEnginePluck, 6, kFxNone, 0, 0, 0.80_r},
+    {"sitar-drone", "SITAR DRONE", kFamilyGuitars, kEnginePluck, 7, kFxNone, 0, 0, 0.80_r},
+    {"koto", "KOTO", kFamilyGuitars, kEnginePluck, 8, kFxNone, 0, 0, 0.80_r},
+    {"harp", "HARP", kFamilyGuitars, kEnginePluck, 9, kFxNone, 0, 0, 0.80_r},
+    {"clavinet", "CLAVINET", kFamilyGuitars, kEnginePluck, 10, kFxNone, 0, 0, 0.80_r},
 
-    {"violin", "VIOLIN", kFamilyStrings, kEngineString, 0, kFxPlate, 0, 0, 0.94f},
-    {"viola", "VIOLA", kFamilyStrings, kEngineString, 1, kFxPlate, 1, 0, 1.00f},
-    {"cello", "CELLO", kFamilyStrings, kEngineString, 2, kFxPlate, 2, -1, 0.94f},
-    {"double-bass", "DOUBLE BASS", kFamilyStrings, kEngineString, 3, kFxPlate, 3, -2, 0.66f},
-    {"pizzicato-strings", "PIZZICATO STRINGS", kFamilyStrings, kEngineString, 4, kFxNone, 0, 0, 1.00f},
+    {"violin", "VIOLIN", kFamilyStrings, kEngineString, 0, kFxPlate, 0, 0, 0.94_r},
+    {"viola", "VIOLA", kFamilyStrings, kEngineString, 1, kFxPlate, 1, 0, 1.00_r},
+    {"cello", "CELLO", kFamilyStrings, kEngineString, 2, kFxPlate, 2, -1, 0.94_r},
+    {"double-bass", "DOUBLE BASS", kFamilyStrings, kEngineString, 3, kFxPlate, 3, -2, 0.66_r},
+    {"pizzicato-strings", "PIZZICATO STRINGS", kFamilyStrings, kEngineString, 4, kFxNone, 0, 0, 1.00_r},
 
-    {"concert-flute", "CONCERT FLUTE", kFamilyWinds, kEngineHarmonic, 0, kFxNone, 0, 1, 0.80f},
-    {"pan-flute", "PAN FLUTE", kFamilyWinds, kEngineHarmonic, 1, kFxNone, 0, 1, 0.80f},
-    {"clarinet", "CLARINET", kFamilyWinds, kEngineTube, 0, kFxNone, 0, 0, 0.80f},
-    {"recorder", "RECORDER", kFamilyWinds, kEngineTube, 1, kFxNone, 0, 1, 0.80f},
-    {"ocarina", "OCARINA", kFamilyWinds, kEngineHarmonic, 2, kFxNone, 0, 1, 0.80f},
-    {"shakuhachi", "SHAKUHACHI", kFamilyWinds, kEngineHarmonic, 3, kFxNone, 0, 0, 0.80f},
+    {"concert-flute", "CONCERT FLUTE", kFamilyWinds, kEngineHarmonic, 0, kFxNone, 0, 1, 0.80_r},
+    {"pan-flute", "PAN FLUTE", kFamilyWinds, kEngineHarmonic, 1, kFxNone, 0, 1, 0.80_r},
+    {"clarinet", "CLARINET", kFamilyWinds, kEngineTube, 0, kFxNone, 0, 0, 0.80_r},
+    {"recorder", "RECORDER", kFamilyWinds, kEngineTube, 1, kFxNone, 0, 1, 0.80_r},
+    {"ocarina", "OCARINA", kFamilyWinds, kEngineHarmonic, 2, kFxNone, 0, 1, 0.80_r},
+    {"shakuhachi", "SHAKUHACHI", kFamilyWinds, kEngineHarmonic, 3, kFxNone, 0, 0, 0.80_r},
 
-    {"trumpet", "TRUMPET", kFamilyBrass, kEngineHarmonic, 4, kFxNone, 0, 0, 0.80f},
-    {"trombone", "TROMBONE", kFamilyBrass, kEngineHarmonic, 5, kFxNone, 0, -1, 0.80f},
-    {"brass-section", "BRASS SECTION", kFamilyBrass, kEngineHarmonic, 6, kFxChorus, 1, 0, 0.80f},
-    {"fm-horn", "FM HORN", kFamilyBrass, kEngineFm, 0, kFxNone, 0, 0, 0.80f},
+    {"trumpet", "TRUMPET", kFamilyBrass, kEngineHarmonic, 4, kFxNone, 0, 0, 0.80_r},
+    {"trombone", "TROMBONE", kFamilyBrass, kEngineHarmonic, 5, kFxNone, 0, -1, 0.80_r},
+    {"brass-section", "BRASS SECTION", kFamilyBrass, kEngineHarmonic, 6, kFxChorus, 1, 0, 0.80_r},
+    {"fm-horn", "FM HORN", kFamilyBrass, kEngineFm, 0, kFxNone, 0, 0, 0.80_r},
 
-    {"dx-epiano", "DX E-PIANO", kFamilyKeys, kEngineFm, 1, kFxChorus, 2, 0, 0.80f},
-    {"drawbar-organ", "DRAWBAR ORGAN", kFamilyKeys, kEngineAdditive, 0, kFxNone, 0, 0, 0.80f},
-    {"church-organ", "CHURCH ORGAN", kFamilyKeys, kEngineAdditive, 1, kFxNone, 0, 0, 0.80f},
-    {"harpsichord", "HARPSICHORD", kFamilyKeys, kEnginePluck, 11, kFxNone, 0, 0, 0.80f},
-    {"celesta", "CELESTA", kFamilyKeys, kEngineAdditive, 2, kFxNone, 0, 1, 0.80f},
-    {"music-box", "MUSIC BOX", kFamilyKeys, kEngineAdditive, 3, kFxNone, 0, 2, 0.80f},
+    {"dx-epiano", "DX E-PIANO", kFamilyKeys, kEngineFm, 1, kFxChorus, 2, 0, 0.80_r},
+    {"drawbar-organ", "DRAWBAR ORGAN", kFamilyKeys, kEngineAdditive, 0, kFxNone, 0, 0, 0.80_r},
+    {"church-organ", "CHURCH ORGAN", kFamilyKeys, kEngineAdditive, 1, kFxNone, 0, 0, 0.80_r},
+    {"harpsichord", "HARPSICHORD", kFamilyKeys, kEnginePluck, 11, kFxNone, 0, 0, 0.80_r},
+    {"celesta", "CELESTA", kFamilyKeys, kEngineAdditive, 2, kFxNone, 0, 1, 0.80_r},
+    {"music-box", "MUSIC BOX", kFamilyKeys, kEngineAdditive, 3, kFxNone, 0, 2, 0.80_r},
 
-    {"marimba", "MARIMBA", kFamilyMallets, kEngineModal, 0, kFxNone, 0, 0, 0.80f},
-    {"vibraphone", "VIBRAPHONE", kFamilyMallets, kEngineModal, 1, kFxTremolo, 0, 0, 0.80f},
-    {"glockenspiel", "GLOCKENSPIEL", kFamilyMallets, kEngineModal, 2, kFxNone, 0, 2, 0.80f},
-    {"tubular-bells", "TUBULAR BELLS", kFamilyMallets, kEngineModal, 3, kFxNone, 0, 0, 0.80f},
-    {"kalimba", "KALIMBA", kFamilyMallets, kEngineModal, 4, kFxNone, 0, 0, 0.80f},
-    {"steel-drum", "STEEL DRUM", kFamilyMallets, kEngineModal, 5, kFxNone, 0, 0, 0.80f},
-    {"woodblock", "WOODBLOCK", kFamilyMallets, kEngineModal, 6, kFxNone, 0, 0, 0.80f},
-    {"timpani", "TIMPANI", kFamilyMallets, kEngineModal, 7, kFxNone, 0, -2, 0.80f},
+    {"marimba", "MARIMBA", kFamilyMallets, kEngineModal, 0, kFxNone, 0, 0, 0.80_r},
+    {"vibraphone", "VIBRAPHONE", kFamilyMallets, kEngineModal, 1, kFxTremolo, 0, 0, 0.80_r},
+    {"glockenspiel", "GLOCKENSPIEL", kFamilyMallets, kEngineModal, 2, kFxNone, 0, 2, 0.80_r},
+    {"tubular-bells", "TUBULAR BELLS", kFamilyMallets, kEngineModal, 3, kFxNone, 0, 0, 0.80_r},
+    {"kalimba", "KALIMBA", kFamilyMallets, kEngineModal, 4, kFxNone, 0, 0, 0.80_r},
+    {"steel-drum", "STEEL DRUM", kFamilyMallets, kEngineModal, 5, kFxNone, 0, 0, 0.80_r},
+    {"woodblock", "WOODBLOCK", kFamilyMallets, kEngineModal, 6, kFxNone, 0, 0, 0.80_r},
+    {"timpani", "TIMPANI", kFamilyMallets, kEngineModal, 7, kFxNone, 0, -2, 0.80_r},
 
-    {"choir-aah", "CHOIR AAH", kFamilyVoices, kEngineFormant, 0, kFxChorus, 3, 0, 0.80f},
-    {"voice-ooh", "VOICE OOH", kFamilyVoices, kEngineFormant, 1, kFxNone, 0, 0, 0.80f},
-    {"whistle", "WHISTLE", kFamilyVoices, kEngineAdditive, 4, kFxNone, 0, 2, 0.80f},
+    {"choir-aah", "CHOIR AAH", kFamilyVoices, kEngineFormant, 0, kFxChorus, 3, 0, 0.80_r},
+    {"voice-ooh", "VOICE OOH", kFamilyVoices, kEngineFormant, 1, kFxNone, 0, 0, 0.80_r},
+    {"whistle", "WHISTLE", kFamilyVoices, kEngineAdditive, 4, kFxNone, 0, 2, 0.80_r},
 
-    {"analog-lead", "ANALOG LEAD", kFamilySynth, kEngineVa, 0, kFxNone, 0, 0, 0.80f},
-    {"fat-saw-pad", "FAT SAW PAD", kFamilySynth, kEngineVa, 1, kFxNone, 0, 0, 0.75f},
-    {"acid-bass", "ACID BASS", kFamilySynth, kEngineVa, 2, kFxNone, 0, -1, 0.80f},
-    {"sub-bass", "SUB BASS", kFamilySynth, kEngineVa, 3, kFxNone, 0, -2, 0.95f},
-    {"west-coast-pluck", "WEST COAST PLUCK", kFamilySynth, kEngineWestCoast, 0, kFxNone, 0, 0, 0.80f},
-    {"motion-pad", "MOTION PAD", kFamilySynth, kEngineWavetable, 0, kFxNone, 0, 0, 0.75f},
-    {"fm-bell-lead", "FM BELL LEAD", kFamilySynth, kEngineFm, 2, kFxNone, 0, 0, 0.80f},
+    {"analog-lead", "ANALOG LEAD", kFamilySynth, kEngineVa, 0, kFxNone, 0, 0, 0.80_r},
+    {"fat-saw-pad", "FAT SAW PAD", kFamilySynth, kEngineVa, 1, kFxNone, 0, 0, 0.75_r},
+    {"acid-bass", "ACID BASS", kFamilySynth, kEngineVa, 2, kFxNone, 0, -1, 0.80_r},
+    {"sub-bass", "SUB BASS", kFamilySynth, kEngineVa, 3, kFxNone, 0, -2, 0.95_r},
+    {"west-coast-pluck", "WEST COAST PLUCK", kFamilySynth, kEngineWestCoast, 0, kFxNone, 0, 0, 0.80_r},
+    {"motion-pad", "MOTION PAD", kFamilySynth, kEngineWavetable, 0, kFxNone, 0, 0, 0.75_r},
+    {"fm-bell-lead", "FM BELL LEAD", kFamilySynth, kEngineFm, 2, kFxNone, 0, 0, 0.80_r},
 };
 
 inline constexpr int kInstrumentPresetCount =
@@ -1009,7 +1010,7 @@ inline void ApplyPreset(const AdditivePresetParams& src, P* dst) {
   dst->gain = src.gain;
   const int n = CountOf(dst->partial);
   for (int i = 0; i < n; ++i) {
-    const float v = i < kAdditivePresetPartials ? src.partial[i] : 0.0f;
+    const real v = i < kAdditivePresetPartials ? src.partial[i] : 0.0_r;
     dst->partial[i] = v;
     dst->target[i] = v;
   }

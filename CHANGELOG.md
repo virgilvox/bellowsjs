@@ -25,6 +25,22 @@ Nothing else in bellowsjs changes.
 
 ### Embedded and WebAssembly (bellows-embedded, bellows-wasm 0.3)
 
+- **bellows-wasm plays the TypeScript's samples.** bellows-embedded gains a compute type,
+  `BELLOWS_REAL` (float by default): built double, every unit computes in double where the
+  TypeScript does and rounds to float exactly where the TypeScript writes a Float32Array, with the
+  TypeScript's phase accumulators, tables, constants, smoother and sample positions. bellows-wasm
+  builds it double and passes every value across its ABI as f64, so 51 of its 55 unit rows, its
+  kernel, its banks, its FFT and its STFT give the TypeScript's samples bit for bit; the rest
+  differ by libm's last bit (at most 3e-6, in the phase vocoders). Its parity gates are now exact.
+  Modal went from 1.6e-2 to identical, west coast from 1.1e-2, the VA from 2.5e-3. The module is
+  602 KB, stripped of names at link time; through the kernel it is 1.0 to 6.6 times as fast as
+  the TypeScript, where the float build was 1.4 to 6.7.
+- **The float build is the library as it was**, checked by hashing every unit's output at three
+  rates before and after: identical, but for the BLEP tables, which the generator now writes at
+  seventeen digits. Rounded through nine-digit decimals, 40 of their 4098 entries had landed one
+  float step from the TypeScript's value; they are the correctly rounded floats now.
+- **`bw_voice_mix`**: a voice adds into the caller's samples, so each output sample is rounded
+  once, as the TypeScript's `out[i] += y` is.
 - **Delay times land.** The C++ `Smoother` held its value in float, and a glide stopped once each
   step fell under half an ulp: a tape delay gliding from 1 s to 0.5 s at 96 kHz stopped 56
   samples short and stayed there, and a predelay glided to 0 sat in denormals for the rest of the

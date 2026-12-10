@@ -11,69 +11,69 @@ enum class NoiseColor { kWhite, kPink, kBrown, kVelvet, kCrackle };
 
 class NoiseGen {
  public:
-  void Init(float sample_rate, NoiseColor color, Rng* rng) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, NoiseColor color, Rng* rng) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     color_ = color;
     rng_ = rng;
-    velvet_p_ = 2000.0f / sample_rate;
-    crackle_p_ = 8.0f / sample_rate;
-    crackle_decay_ = fm::Exp(-1.0f / (0.002f * sample_rate));
+    velvet_p_ = 2000.0_r / sample_rate;
+    crackle_p_ = 8.0_r / sample_rate;
+    crackle_decay_ = fm::Exp(-1.0_r / (0.002_r * sample_rate));
   }
 
   void SetColor(NoiseColor c) {
     color_ = c;
-    b0_ = b1_ = b2_ = b3_ = b4_ = b5_ = b6_ = 0.0f;
-    brown_ = 0.0f;
-    env_ = 0.0f;
-    sign_ = 1.0f;
+    b0_ = b1_ = b2_ = b3_ = b4_ = b5_ = b6_ = 0.0_r;
+    brown_ = 0.0_r;
+    env_ = 0.0_r;
+    sign_ = 1.0_r;
   }
 
-  inline float Process() {
+  inline real Process() {
     switch (color_) {
       case NoiseColor::kWhite:
         return rng_->Bipolar();
       case NoiseColor::kPink: {
-        float w = rng_->Bipolar();
-        b0_ = 0.99886f * b0_ + w * 0.0555179f;
-        b1_ = 0.99332f * b1_ + w * 0.0750759f;
-        b2_ = 0.969f * b2_ + w * 0.153852f;
-        b3_ = 0.8665f * b3_ + w * 0.3104856f;
-        b4_ = 0.55f * b4_ + w * 0.5329522f;
-        b5_ = -0.7616f * b5_ - w * 0.016898f;
-        float pink = (b0_ + b1_ + b2_ + b3_ + b4_ + b5_ + b6_ + w * 0.5362f) * 0.11f;
-        b6_ = w * 0.115926f;
+        real w = rng_->Bipolar();
+        b0_ = 0.99886_r * b0_ + w * 0.0555179_r;
+        b1_ = 0.99332_r * b1_ + w * 0.0750759_r;
+        b2_ = 0.969_r * b2_ + w * 0.153852_r;
+        b3_ = 0.8665_r * b3_ + w * 0.3104856_r;
+        b4_ = 0.55_r * b4_ + w * 0.5329522_r;
+        b5_ = -0.7616_r * b5_ - w * 0.016898_r;
+        real pink = (b0_ + b1_ + b2_ + b3_ + b4_ + b5_ + b6_ + w * 0.5362_r) * 0.11_r;
+        b6_ = w * 0.115926_r;
         return pink;
       }
       case NoiseColor::kBrown: {
-        float w = rng_->Bipolar();
-        brown_ = (brown_ + 0.02f * w) / 1.02f;
-        return brown_ * 3.5f;
+        real w = rng_->Bipolar();
+        brown_ = (brown_ + 0.02_r * w) / 1.02_r;
+        return brown_ * 3.5_r;
       }
       case NoiseColor::kVelvet: {
-        float r = rng_->Next();
-        if (r >= velvet_p_) return 0.0f;
-        return r < velvet_p_ * 0.5f ? 1.0f : -1.0f;
+        real r = rng_->Next();
+        if (r >= velvet_p_) return 0.0_r;
+        return r < velvet_p_ * 0.5_r ? 1.0_r : -1.0_r;
       }
       case NoiseColor::kCrackle: {
         if (rng_->Next() < crackle_p_) {
-          env_ = 0.3f + 0.7f * rng_->Next();
-          sign_ = rng_->Next() < 0.5f ? -1.0f : 1.0f;
+          env_ = 0.3_r + 0.7_r * rng_->Next();
+          sign_ = rng_->Next() < 0.5_r ? -1.0_r : 1.0_r;
         }
-        float y = sign_ * env_;
+        real y = sign_ * env_;
         env_ *= crackle_decay_;
         return y;
       }
     }
-    return 0.0f;
+    return 0.0_r;
   }
 
  private:
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   NoiseColor color_ = NoiseColor::kWhite;
   Rng* rng_ = nullptr;
-  float b0_ = 0, b1_ = 0, b2_ = 0, b3_ = 0, b4_ = 0, b5_ = 0, b6_ = 0;
-  float brown_ = 0, env_ = 0, sign_ = 1;
-  float velvet_p_ = 0, crackle_p_ = 0, crackle_decay_ = 0;
+  real b0_ = 0, b1_ = 0, b2_ = 0, b3_ = 0, b4_ = 0, b5_ = 0, b6_ = 0;
+  real brown_ = 0, env_ = 0, sign_ = 1;
+  real velvet_p_ = 0, crackle_p_ = 0, crackle_decay_ = 0;
 };
 
 }  // namespace bellows

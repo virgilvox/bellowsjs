@@ -21,19 +21,19 @@
 namespace bellows {
 
 /* Detector floor. Everything quieter than this reads as -96 dB. */
-inline constexpr float kDynFloorDb = -96.0f;
-inline constexpr float kDynFloorLin = 1.58489319e-5f; /* 10^(-96/20) */
+inline constexpr real kDynFloorDb = -96.0_r;
+inline constexpr real kDynFloorLin = 1.58489319e-5_r; /* 10^(-96/20) */
 /* 20 log10 x = 6.0206 log2 x, and log2 is the cheap one in fm::. */
-inline constexpr float kDynLog2ToDb = 6.020599913279624f;
+inline constexpr real kDynLog2ToDb = 6.020599913279624_r;
 
 /* Rectified sample to dB with a -96 dB floor. */
-inline float LevelDb(float x) {
+inline real LevelDb(real x) {
   return x > kDynFloorLin ? kDynLog2ToDb * fm::Log2(x) : kDynFloorDb;
 }
 
 /* One-pole coefficient reaching 63 percent of a step in time_sec. */
-inline float OnePoleCoef(float time_sec, float sample_rate) {
-  return time_sec <= 0.0f ? 1.0f : 1.0f - fm::Exp(-1.0f / (time_sec * sample_rate));
+inline real OnePoleCoef(real time_sec, real sample_rate) {
+  return time_sec <= 0.0_r ? 1.0_r : 1.0_r - fm::Exp(-1.0_r / (time_sec * sample_rate));
 }
 
 /*
@@ -57,9 +57,9 @@ inline float OnePoleCoef(float time_sec, float sample_rate) {
  */
 inline constexpr int32_t kSampleCountMax = 1 << 30;
 
-inline int32_t SampleCount(float samples, int32_t max = kSampleCountMax) {
-  if (!(samples >= 0.0f)) return 0;
-  const float m = static_cast<float>(max);
+inline int32_t SampleCount(real samples, int32_t max = kSampleCountMax) {
+  if (!(samples >= 0.0_r)) return 0;
+  const real m = static_cast<real>(max);
   return samples > m ? max : static_cast<int32_t>(samples);
 }
 
@@ -68,7 +68,7 @@ inline int32_t SampleCount(float samples, int32_t max = kSampleCountMax) {
 /* ------------------------------------------------------------------ */
 
 /* Averaging time of the crest factor trackers, per Giannoulis et al. */
-inline constexpr float kCompCrestTc = 0.2f;
+inline constexpr real kCompCrestTc = 0.2_r;
 
 /*
  * Feedforward stereo-linked compressor. The sidechain level is smoothed
@@ -95,87 +95,87 @@ class Compressor {
       (static_cast<uint32_t>(kMaxLookaheadMs) * kSampleRate) / 1000u;
 
   struct Params {
-    float threshold_db = -18.0f;
-    float ratio = 4.0f;
-    float knee_db = 6.0f;
-    float attack = 0.01f;
-    float release = 0.2f;
+    real threshold_db = -18.0_r;
+    real ratio = 4.0_r;
+    real knee_db = 6.0_r;
+    real attack = 0.01_r;
+    real release = 0.2_r;
     /* -1 selects auto makeup: half the static reduction of a 0 dBFS
      * signal. Any other value is a literal dB offset. */
-    float makeup_db = 0.0f;
-    float lookahead = 0.0f;
-    float mix = 1.0f;
+    real makeup_db = 0.0_r;
+    real lookahead = 0.0_r;
+    real mix = 1.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(kSampleRate));
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(kSampleRate));
     dl_l_.Init();
     dl_r_.Init();
-    crest_a_ = fm::Exp(-1.0f / (kCompCrestTc * sample_rate));
+    crest_a_ = fm::Exp(-1.0_r / (kCompCrestTc * sample_rate));
     env_ = kDynFloorDb;
     SetParams(p);
   }
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.threshold_db = Clamp(p_.threshold_db, -60.0f, 0.0f);
-    p_.ratio = Clamp(p_.ratio, 1.0f, 20.0f);
-    p_.knee_db = Clamp(p_.knee_db, 0.0f, 24.0f);
-    p_.makeup_db = Clamp(p_.makeup_db, -1.0f, 24.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    const float max_look = static_cast<float>(kMaxLookaheadMs) * 0.001f;
-    a_coef_ = OnePoleCoef(Clamp(p_.attack, 0.0001f, 0.5f), sr_);
-    const float rel = Clamp(p_.release, 0.01f, 2.0f);
+    p_.threshold_db = Clamp(p_.threshold_db, -60.0_r, 0.0_r);
+    p_.ratio = Clamp(p_.ratio, 1.0_r, 20.0_r);
+    p_.knee_db = Clamp(p_.knee_db, 0.0_r, 24.0_r);
+    p_.makeup_db = Clamp(p_.makeup_db, -1.0_r, 24.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    const real max_look = static_cast<real>(kMaxLookaheadMs) * 0.001_r;
+    a_coef_ = OnePoleCoef(Clamp(p_.attack, 0.0001_r, 0.5_r), sr_);
+    const real rel = Clamp(p_.release, 0.01_r, 2.0_r);
     r_coef_slow_ = OnePoleCoef(rel, sr_);
-    r_coef_fast_ = OnePoleCoef(rel * 0.25f, sr_);
-    look_ = SampleCount(Clamp(p_.lookahead, 0.0f, max_look) * sr_ + 0.5f,
+    r_coef_fast_ = OnePoleCoef(rel * 0.25_r, sr_);
+    look_ = SampleCount(Clamp(p_.lookahead, 0.0_r, max_look) * sr_ + 0.5_r,
                         static_cast<int32_t>(kMaxLookSamples));
     /* Auto makeup compensates half the reduction a 0 dBFS signal gets. */
     auto_makeup_db_ =
-        p_.makeup_db <= -0.999f ? -0.5f * StaticGainDb(0.0f) : p_.makeup_db;
+        p_.makeup_db <= -0.999_r ? -0.5_r * StaticGainDb(0.0_r) : p_.makeup_db;
   }
 
   /* Current lookahead delay in samples. */
   int32_t Latency() const { return look_; }
 
   void Process(float* l, float* r, int from, int to) {
-    const float mix = p_.mix;
-    const float dry_amt = 1.0f - mix;
+    const real mix = p_.mix;
+    const real dry_amt = 1.0_r - mix;
     for (int i = from; i < to; ++i) {
-      const float xl = l[i];
-      const float xr = r[i];
-      const float al = xl < 0.0f ? -xl : xl;
-      const float ar = xr < 0.0f ? -xr : xr;
-      const float s = al > ar ? al : ar;
+      const real xl = l[i];
+      const real xr = r[i];
+      const real al = xl < 0.0_r ? -xl : xl;
+      const real ar = xr < 0.0_r ? -xr : xr;
+      const real s = al > ar ? al : ar;
 
       /* Crest factor tracking for program-dependent release. */
-      const float s2 = s * s;
-      rms_sq_ = crest_a_ * rms_sq_ + (1.0f - crest_a_) * s2;
-      const float pk = crest_a_ * peak_sq_ + (1.0f - crest_a_) * s2;
+      const real s2 = s * s;
+      rms_sq_ = crest_a_ * rms_sq_ + (1.0_r - crest_a_) * s2;
+      const real pk = crest_a_ * peak_sq_ + (1.0_r - crest_a_) * s2;
       peak_sq_ = s2 > pk ? s2 : pk;
-      const float crest_sq = peak_sq_ / (rms_sq_ > 1e-12f ? rms_sq_ : 1e-12f);
-      const float w = Clamp((crest_sq - 2.0f) / 6.0f, 0.0f, 1.0f);
+      const real crest_sq = peak_sq_ / (rms_sq_ > 1e-12_r ? rms_sq_ : 1e-12_r);
+      const real w = Clamp((crest_sq - 2.0_r) / 6.0_r, 0.0_r, 1.0_r);
 
-      const float s_db = LevelDb(s);
+      const real s_db = LevelDb(s);
       if (s_db > env_) {
         env_ += a_coef_ * (s_db - env_);
       } else {
-        const float r_coef = r_coef_slow_ + w * (r_coef_fast_ - r_coef_slow_);
+        const real r_coef = r_coef_slow_ + w * (r_coef_fast_ - r_coef_slow_);
         env_ += r_coef * (s_db - env_);
       }
 
-      const float gain = fm::DbToGain(StaticGainDb(env_) + auto_makeup_db_);
+      const real gain = fm::DbToGain(StaticGainDb(env_) + auto_makeup_db_);
 
       dl_l_.Write(xl);
       dl_r_.Write(xr);
       /* Parallel compression: the dry term is the delayed input, so both
        * paths stay aligned whatever the lookahead. */
-      const float g = dry_amt + mix * gain;
+      const real g = dry_amt + mix * gain;
       l[i] = dl_l_.ReadInt(look_) * g;
       r[i] = dl_r_.ReadInt(look_) * g;
     }
@@ -185,33 +185,33 @@ class Compressor {
     dl_l_.Clear();
     dl_r_.Clear();
     env_ = kDynFloorDb;
-    peak_sq_ = 0.0f;
-    rms_sq_ = 0.0f;
+    peak_sq_ = 0.0_r;
+    rms_sq_ = 0.0_r;
   }
 
  private:
   /* Gain in dB the static curve applies at sidechain level lvl. The
    * quadratic soft knee interpolates over [threshold - knee/2, threshold
    * + knee/2]; outside it the curve is the usual two-segment line. */
-  float StaticGainDb(float lvl) const {
-    const float over = lvl - p_.threshold_db;
-    const float knee = p_.knee_db;
-    const float mag = over < 0.0f ? -over : over;
-    if (knee > 0.0f && 2.0f * mag <= knee) {
-      const float t = over + knee * 0.5f;
-      return ((1.0f / p_.ratio - 1.0f) * t * t) / (2.0f * knee);
+  real StaticGainDb(real lvl) const {
+    const real over = lvl - p_.threshold_db;
+    const real knee = p_.knee_db;
+    const real mag = over < 0.0_r ? -over : over;
+    if (knee > 0.0_r && 2.0_r * mag <= knee) {
+      const real t = over + knee * 0.5_r;
+      return ((1.0_r / p_.ratio - 1.0_r) * t * t) / (2.0_r * knee);
     }
-    return over > 0.0f ? (1.0f / p_.ratio - 1.0f) * over : 0.0f;
+    return over > 0.0_r ? (1.0_r / p_.ratio - 1.0_r) * over : 0.0_r;
   }
 
   Params p_;
   DelayLine<kMaxLookSamples> dl_l_, dl_r_;
-  float sr_ = 48000.0f;
-  float crest_a_ = 0.0f;
-  float a_coef_ = 1.0f, r_coef_slow_ = 1.0f, r_coef_fast_ = 1.0f;
-  float auto_makeup_db_ = 0.0f;
+  real sr_ = 48000.0_r;
+  real crest_a_ = 0.0_r;
+  real a_coef_ = 1.0_r, r_coef_slow_ = 1.0_r, r_coef_fast_ = 1.0_r;
+  real auto_makeup_db_ = 0.0_r;
   int32_t look_ = 0;
-  float env_ = kDynFloorDb, peak_sq_ = 0.0f, rms_sq_ = 0.0f;
+  real env_ = kDynFloorDb, peak_sq_ = 0.0_r, rms_sq_ = 0.0_r;
 };
 
 /* ------------------------------------------------------------------ */
@@ -282,18 +282,18 @@ class Limiter {
   static constexpr int32_t kDqCap = kWin + 1;
 
   struct Params {
-    float ceiling_db = -0.3f;
-    float release = 0.05f;
+    real ceiling_db = -0.3_r;
+    real release = 0.05_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(kSampleRate));
-    const uint32_t rate = static_cast<uint32_t>(sr_ + 0.5f);
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(kSampleRate));
+    const uint32_t rate = static_cast<uint32_t>(sr_ + 0.5_r);
     const int32_t lat = static_cast<int32_t>((5u * rate + 999u) / 1000u);
     lat_ = lat < kLatency ? lat : kLatency;
     win_ = lat_ + 1;
@@ -306,9 +306,9 @@ class Limiter {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.ceiling_db = Clamp(p_.ceiling_db, -24.0f, 0.0f);
+    p_.ceiling_db = Clamp(p_.ceiling_db, -24.0_r, 0.0_r);
     ceil_lin_ = fm::DbToGain(p_.ceiling_db);
-    rel_mul_ = fm::Exp(-1.0f / (Clamp(p_.release, 0.001f, 1.0f) * sr_));
+    rel_mul_ = fm::Exp(-1.0_r / (Clamp(p_.release, 0.001_r, 1.0_r) * sr_));
   }
 
   /* The lookahead delay in samples at the rate Init was given. */
@@ -341,11 +341,11 @@ class Limiter {
     head_ = 0;
     tail_ = 0;
     size_ = 0;
-    for (int32_t i = 0; i < kWin; ++i) avg_ring_[i] = 0.0f;
-    avg_sum_ = 0.0f;
+    for (int32_t i = 0; i < kWin; ++i) avg_ring_[i] = 0.0_r;
+    avg_sum_ = 0.0_r;
     avg_pos_ = 0;
     n_ = 0;
-    renv_ = 0.0f;
+    renv_ = 0.0_r;
   }
 
  private:
@@ -359,18 +359,18 @@ class Limiter {
       }
     }
     for (int i = from; i < to; ++i) {
-      const float xl = l[i];
-      const float xr = r[i];
-      const float al = xl < 0.0f ? -xl : xl;
-      const float ar = xr < 0.0f ? -xr : xr;
-      float det = al > ar ? al : ar;
+      const real xl = l[i];
+      const real xr = r[i];
+      const real al = xl < 0.0_r ? -xl : xl;
+      const real ar = xr < 0.0_r ? -xr : xr;
+      real det = al > ar ? al : ar;
       if constexpr (kTruePeak) {
         if (up_l != nullptr) {
           const int b = (i - from) * 4;
           for (int k = 0; k < 4; ++k) {
-            const float ul = up_l[b + k] < 0.0f ? -up_l[b + k] : up_l[b + k];
+            const real ul = up_l[b + k] < 0.0_r ? -up_l[b + k] : up_l[b + k];
             if (ul > det) det = ul;
-            const float ur = up_r[b + k] < 0.0f ? -up_r[b + k] : up_r[b + k];
+            const real ur = up_r[b + k] < 0.0_r ? -up_r[b + k] : up_r[b + k];
             if (ur > det) det = ur;
           }
         }
@@ -379,8 +379,8 @@ class Limiter {
       dl_r_.Write(xr);
 
       /* Required reduction in dB with exponential release toward zero. */
-      const float need = det > ceil_lin_ ? LevelDb(det) - p_.ceiling_db : 0.0f;
-      float renv = renv_ * rel_mul_;
+      const real need = det > ceil_lin_ ? LevelDb(det) - p_.ceiling_db : 0.0_r;
+      real renv = renv_ * rel_mul_;
       if (need > renv) renv = need;
       renv_ = renv;
 
@@ -397,7 +397,7 @@ class Limiter {
         head_ = Next(head_);
         --size_;
       }
-      const float m = dq_val_[head_];
+      const real m = dq_val_[head_];
 
       /* Box average of that maximum over the same window length. */
       avg_sum_ += m - avg_ring_[avg_pos_];
@@ -409,14 +409,14 @@ class Limiter {
          * drifts in float32 over minutes of audio. Rebuilding the sum
          * once per window costs one extra add per sample amortized and
          * pins the error at zero. */
-        float s = 0.0f;
+        real s = 0.0_r;
         for (int32_t k = 0; k < win_; ++k) s += avg_ring_[k];
         avg_sum_ = s;
       }
-      float red = avg_sum_ / static_cast<float>(win_);
-      if (red < 0.0f) red = 0.0f;
+      real red = avg_sum_ / static_cast<real>(win_);
+      if (red < 0.0_r) red = 0.0_r;
 
-      const float g = fm::DbToGain(-red);
+      const real g = fm::DbToGain(-red);
       l[i] = dl_l_.ReadInt(lat_) * g;
       r[i] = dl_r_.ReadInt(lat_) * g;
       ++n_;
@@ -429,14 +429,14 @@ class Limiter {
   Params p_;
   DelayLine<static_cast<uint32_t>(kLatency)> dl_l_, dl_r_;
   detail::LimiterTruePeak<kTruePeak, kMaxBlock> tp_;
-  float dq_val_[kDqCap] = {};
+  real dq_val_[kDqCap] = {};
   uint32_t dq_idx_[kDqCap] = {};
-  float avg_ring_[kWin] = {};
+  real avg_ring_[kWin] = {};
   int32_t head_ = 0, tail_ = 0, size_ = 0, avg_pos_ = 0;
-  float avg_sum_ = 0.0f;
+  real avg_sum_ = 0.0_r;
   uint32_t n_ = 0;
   int32_t lat_ = kLatency, win_ = kWin;
-  float sr_ = 48000.0f, ceil_lin_ = 1.0f, rel_mul_ = 0.0f, renv_ = 0.0f;
+  real sr_ = 48000.0_r, ceil_lin_ = 1.0_r, rel_mul_ = 0.0_r, renv_ = 0.0_r;
 };
 
 /* ------------------------------------------------------------------ */
@@ -451,26 +451,26 @@ namespace detail {
  * not hand every includer code it does not use. */
 class EnvFollow {
  public:
-  void Init(float sample_rate, float attack_sec, float release_sec) {
+  void Init(real sample_rate, real attack_sec, real release_sec) {
     a_ = OnePoleCoef(attack_sec, sample_rate);
     r_ = OnePoleCoef(release_sec, sample_rate);
-    y_ = 0.0f;
+    y_ = 0.0_r;
   }
-  inline float Process(float x) {
-    const float v = x < 0.0f ? -x : x;
+  inline real Process(real x) {
+    const real v = x < 0.0_r ? -x : x;
     y_ += (v > y_ ? a_ : r_) * (v - y_);
     return y_;
   }
-  void Reset() { y_ = 0.0f; }
+  void Reset() { y_ = 0.0_r; }
 
  private:
-  float a_ = 1.0f, r_ = 1.0f, y_ = 0.0f;
+  real a_ = 1.0_r, r_ = 1.0_r, y_ = 0.0_r;
 };
 
 }  // namespace detail
 
 /* Open threshold sits at the threshold param, close 3 dB below it. */
-inline constexpr float kGateHysteresisDb = 3.0f;
+inline constexpr real kGateHysteresisDb = 3.0_r;
 
 /*
  * Noise gate with hysteresis. The detector is a fast fixed envelope
@@ -486,42 +486,42 @@ inline constexpr float kGateHysteresisDb = 3.0f;
 class Gate {
  public:
   struct Params {
-    float threshold_db = -40.0f;
-    float attack = 0.001f;
-    float hold = 0.05f;
-    float release = 0.1f;
+    real threshold_db = -40.0_r;
+    real attack = 0.001_r;
+    real hold = 0.05_r;
+    real release = 0.1_r;
     /* Attenuation floor when closed. */
-    float range_db = -60.0f;
+    real range_db = -60.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    det_.Init(sample_rate, 0.0002f, 0.002f);
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    det_.Init(sample_rate, 0.0002_r, 0.002_r);
     SetParams(p);
     g_ = floor_lin_;
   }
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.threshold_db = Clamp(p_.threshold_db, -80.0f, 0.0f);
+    p_.threshold_db = Clamp(p_.threshold_db, -80.0_r, 0.0_r);
     open_db_ = p_.threshold_db;
     close_db_ = open_db_ - kGateHysteresisDb;
-    a_coef_ = OnePoleCoef(Clamp(p_.attack, 0.0001f, 0.1f), sr_);
-    r_coef_ = OnePoleCoef(Clamp(p_.release, 0.001f, 2.0f), sr_);
-    hold_samples_ = SampleCount(Clamp(p_.hold, 0.0f, 1.0f) * sr_ + 0.5f);
-    floor_lin_ = fm::DbToGain(Clamp(p_.range_db, -80.0f, 0.0f));
+    a_coef_ = OnePoleCoef(Clamp(p_.attack, 0.0001_r, 0.1_r), sr_);
+    r_coef_ = OnePoleCoef(Clamp(p_.release, 0.001_r, 2.0_r), sr_);
+    hold_samples_ = SampleCount(Clamp(p_.hold, 0.0_r, 1.0_r) * sr_ + 0.5_r);
+    floor_lin_ = fm::DbToGain(Clamp(p_.range_db, -80.0_r, 0.0_r));
   }
 
   void Process(float* l, float* r, int from, int to) {
     for (int i = from; i < to; ++i) {
-      const float al = l[i] < 0.0f ? -l[i] : l[i];
-      const float ar = r[i] < 0.0f ? -r[i] : r[i];
-      const float det_db = LevelDb(det_.Process(al > ar ? al : ar));
+      const real al = l[i] < 0.0_r ? -l[i] : l[i];
+      const real ar = r[i] < 0.0_r ? -r[i] : r[i];
+      const real det_db = LevelDb(det_.Process(al > ar ? al : ar));
       if (det_db >= open_db_) {
         open_ = true;
         hold_left_ = hold_samples_;
@@ -535,7 +535,7 @@ class Gate {
           open_ = false;
         }
       }
-      const float target = open_ ? 1.0f : floor_lin_;
+      const real target = open_ ? 1.0_r : floor_lin_;
       g_ += (open_ ? a_coef_ : r_coef_) * (target - g_);
       l[i] *= g_;
       r[i] *= g_;
@@ -552,9 +552,9 @@ class Gate {
  private:
   Params p_;
   detail::EnvFollow det_;
-  float sr_ = 48000.0f;
-  float open_db_ = -40.0f, close_db_ = -43.0f;
-  float a_coef_ = 1.0f, r_coef_ = 1.0f, floor_lin_ = 0.001f, g_ = 0.0f;
+  real sr_ = 48000.0_r;
+  real open_db_ = -40.0_r, close_db_ = -43.0_r;
+  real a_coef_ = 1.0_r, r_coef_ = 1.0_r, floor_lin_ = 0.001_r, g_ = 0.0_r;
   int32_t hold_samples_ = 0, hold_left_ = 0;
   bool open_ = false;
 };
@@ -564,7 +564,7 @@ class Gate {
 /* ------------------------------------------------------------------ */
 
 /* The shaper never boosts or cuts by more than this. */
-inline constexpr float kTransientMaxDb = 24.0f;
+inline constexpr real kTransientMaxDb = 24.0_r;
 
 /*
  * A fast and a slow envelope follower track the same sidechain. Their dB
@@ -578,38 +578,38 @@ inline constexpr float kTransientMaxDb = 24.0f;
 class Transient {
  public:
   struct Params {
-    float attack = 0.0f;
-    float sustain = 0.0f;
+    real attack = 0.0_r;
+    real sustain = 0.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    const float sr = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    fast_.Init(sr, 0.0005f, 0.02f);
-    slow_.Init(sr, 0.02f, 0.1f);
+  void Init(real sample_rate, const Params& p) {
+    const real sr = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    fast_.Init(sr, 0.0005_r, 0.02_r);
+    slow_.Init(sr, 0.02_r, 0.1_r);
     SetParams(p);
   }
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.attack = Clamp(p_.attack, -1.0f, 1.0f);
-    p_.sustain = Clamp(p_.sustain, -1.0f, 1.0f);
+    p_.attack = Clamp(p_.attack, -1.0_r, 1.0_r);
+    p_.sustain = Clamp(p_.sustain, -1.0_r, 1.0_r);
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float atk = p_.attack;
-    const float sus = p_.sustain;
+    const real atk = p_.attack;
+    const real sus = p_.sustain;
     for (int i = from; i < to; ++i) {
-      const float al = l[i] < 0.0f ? -l[i] : l[i];
-      const float ar = r[i] < 0.0f ? -r[i] : r[i];
-      const float s = al > ar ? al : ar;
-      const float d = LevelDb(fast_.Process(s)) - LevelDb(slow_.Process(s));
-      const float g_db = Clamp(d > 0.0f ? atk * d : -sus * d, -kTransientMaxDb, kTransientMaxDb);
-      const float g = fm::DbToGain(g_db);
+      const real al = l[i] < 0.0_r ? -l[i] : l[i];
+      const real ar = r[i] < 0.0_r ? -r[i] : r[i];
+      const real s = al > ar ? al : ar;
+      const real d = LevelDb(fast_.Process(s)) - LevelDb(slow_.Process(s));
+      const real g_db = Clamp(d > 0.0_r ? atk * d : -sus * d, -kTransientMaxDb, kTransientMaxDb);
+      const real g = fm::DbToGain(g_db);
       l[i] *= g;
       r[i] *= g;
     }

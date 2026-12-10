@@ -36,56 +36,56 @@ inline constexpr int kFormantCount = 5;
 inline constexpr int kFormantVowels = 5;
 
 /* Bass a, e, i, o, u. Row per vowel, column per formant. */
-inline constexpr float kFormantFreq[kFormantVowels][kFormantCount] = {
-    {600.0f, 1040.0f, 2250.0f, 2450.0f, 2750.0f},
-    {400.0f, 1620.0f, 2400.0f, 2800.0f, 3100.0f},
-    {250.0f, 1750.0f, 2600.0f, 3050.0f, 3340.0f},
-    {400.0f, 750.0f, 2400.0f, 2600.0f, 2900.0f},
-    {350.0f, 600.0f, 2400.0f, 2675.0f, 2950.0f},
+inline constexpr real kFormantFreq[kFormantVowels][kFormantCount] = {
+    {600.0_r, 1040.0_r, 2250.0_r, 2450.0_r, 2750.0_r},
+    {400.0_r, 1620.0_r, 2400.0_r, 2800.0_r, 3100.0_r},
+    {250.0_r, 1750.0_r, 2600.0_r, 3050.0_r, 3340.0_r},
+    {400.0_r, 750.0_r, 2400.0_r, 2600.0_r, 2900.0_r},
+    {350.0_r, 600.0_r, 2400.0_r, 2675.0_r, 2950.0_r},
 };
 
 /* Level in dB relative to the first formant. */
-inline constexpr float kFormantDb[kFormantVowels][kFormantCount] = {
-    {0.0f, -7.0f, -9.0f, -9.0f, -20.0f},
-    {0.0f, -12.0f, -9.0f, -12.0f, -18.0f},
-    {0.0f, -30.0f, -16.0f, -22.0f, -28.0f},
-    {0.0f, -11.0f, -21.0f, -20.0f, -40.0f},
-    {0.0f, -20.0f, -32.0f, -28.0f, -36.0f},
+inline constexpr real kFormantDb[kFormantVowels][kFormantCount] = {
+    {0.0_r, -7.0_r, -9.0_r, -9.0_r, -20.0_r},
+    {0.0_r, -12.0_r, -9.0_r, -12.0_r, -18.0_r},
+    {0.0_r, -30.0_r, -16.0_r, -22.0_r, -28.0_r},
+    {0.0_r, -11.0_r, -21.0_r, -20.0_r, -40.0_r},
+    {0.0_r, -20.0_r, -32.0_r, -28.0_r, -36.0_r},
 };
 
-inline constexpr float kFormantBw[kFormantVowels][kFormantCount] = {
-    {60.0f, 70.0f, 110.0f, 120.0f, 130.0f},
-    {40.0f, 80.0f, 100.0f, 120.0f, 120.0f},
-    {60.0f, 90.0f, 100.0f, 120.0f, 120.0f},
-    {40.0f, 80.0f, 100.0f, 120.0f, 120.0f},
-    {40.0f, 80.0f, 100.0f, 120.0f, 120.0f},
+inline constexpr real kFormantBw[kFormantVowels][kFormantCount] = {
+    {60.0_r, 70.0_r, 110.0_r, 120.0_r, 130.0_r},
+    {40.0_r, 80.0_r, 100.0_r, 120.0_r, 120.0_r},
+    {60.0_r, 90.0_r, 100.0_r, 120.0_r, 120.0_r},
+    {40.0_r, 80.0_r, 100.0_r, 120.0_r, 120.0_r},
+    {40.0_r, 80.0_r, 100.0_r, 120.0_r, 120.0_r},
 };
 
 class Formant {
  public:
   struct Params {
-    float vowel = 0.0f;
-    float breath = 0.1f;
-    float vibrato_rate = 5.0f;
-    float vibrato_depth = 0.25f;
-    float shape = 0.0f;
-    float level = 1.0f;
+    real vowel = 0.0_r;
+    real breath = 0.1_r;
+    real vibrato_rate = 5.0_r;
+    real vibrato_depth = 0.25_r;
+    real shape = 0.0_r;
+    real level = 1.0_r;
   };
 
-  void Init(float sample_rate, Rng* rng) {
+  void Init(real sample_rate, Rng* rng) {
     Params d;
     Init(sample_rate, rng, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     osc_.Init(sample_rate);
     noise_.Init(sample_rate, NoiseColor::kWhite, rng);
     vibrato_.Init(sample_rate, nullptr);
     vibrato_.SetShape(LfoShape::kSine);
     env_.Init(sample_rate);
-    env_.Set(0.02f, 0.08f, 0.85f, 0.25f);
+    env_.Set(0.02_r, 0.08_r, 0.85_r, 0.25_r);
     for (int k = 0; k < kFormantCount; ++k) {
       filters_[k].Init(sample_rate);
       filters_[k].SetMode(SvfMode::kBp);
@@ -96,19 +96,19 @@ class Formant {
   void SetParams(const Params& p) {
     p_ = p;
     if (live_) {
-      osc_.SetShape(p_.shape < 0.5f ? BlepShape::kSaw : BlepShape::kSquare);
+      osc_.SetShape(p_.shape < 0.5_r ? BlepShape::kSaw : BlepShape::kSquare);
       UpdateFormants();
     }
   }
 
-  void NoteOn(float freq, float vel) {
-    f0_ = Clamp(freq, 20.0f, sr_ * 0.35f);
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    f0_ = Clamp(freq, 20.0_r, sr_ * 0.35_r);
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     live_ = true;
-    osc_.SetShape(p_.shape < 0.5f ? BlepShape::kSaw : BlepShape::kSquare);
-    osc_.SetPulseWidth(0.3f);
-    osc_.Reset(0.0f);
-    vibrato_.Reset(0.0f);
+    osc_.SetShape(p_.shape < 0.5_r ? BlepShape::kSaw : BlepShape::kSquare);
+    osc_.SetPulseWidth(0.3_r);
+    osc_.Reset(0.0_r);
+    vibrato_.Reset(0.0_r);
     vibrato_.SetFreq(p_.vibrato_rate);
     for (int k = 0; k < kFormantCount; ++k) filters_[k].Reset();
     env_.Reset();
@@ -121,9 +121,9 @@ class Formant {
 
   void Process(float* l, float* r, int from, int to) {
     if (!live_) return;
-    float breath = Clamp(p_.breath, 0.0f, 1.0f);
-    float level = p_.level * vel_;
-    float depth = p_.vibrato_depth;
+    real breath = Clamp(p_.breath, 0.0_r, 1.0_r);
+    real level = p_.level * vel_;
+    real depth = p_.vibrato_depth;
     for (int i = from; i < to; ++i) {
       if (ctrl_ <= 0) {
         vibrato_.SetFreq(p_.vibrato_rate);
@@ -131,14 +131,14 @@ class Formant {
       }
       --ctrl_;
 
-      float vib = vibrato_.Process() * depth;
+      real vib = vibrato_.Process() * depth;
       osc_.SetFreq(f0_ * fm::SemisRatio(vib));
-      float src = osc_.Process() * (1.0f - breath) + noise_.Process() * breath;
+      real src = osc_.Process() * (1.0_r - breath) + noise_.Process() * breath;
 
-      float y = 0.0f;
+      real y = 0.0_r;
       for (int k = 0; k < kFormantCount; ++k) y += filters_[k].Process(src) * scales_[k];
 
-      float o = y * env_.Process() * level;
+      real o = y * env_.Process() * level;
       l[i] += o;
       r[i] += o;
     }
@@ -154,26 +154,26 @@ class Formant {
   /* Morph the five filters between the vowel tables adjacent to the
    * vowel param. */
   void UpdateFormants() {
-    float v = Clamp(p_.vowel, 0.0f, static_cast<float>(kFormantVowels - 1));
+    real v = Clamp(p_.vowel, 0.0_r, static_cast<real>(kFormantVowels - 1));
     int i0 = static_cast<int>(v);
     if (i0 > kFormantVowels - 2) i0 = kFormantVowels - 2;
-    float frac = v - static_cast<float>(i0);
+    real frac = v - static_cast<real>(i0);
     for (int k = 0; k < kFormantCount; ++k) {
-      float fa = kFormantFreq[i0][k];
-      float fb = kFormantFreq[i0 + 1][k];
-      float f = fa * fm::Pow(fb / fa, frac);
-      float bw = kFormantBw[i0][k] + (kFormantBw[i0 + 1][k] - kFormantBw[i0][k]) * frac;
-      float la = fm::DbToGain(kFormantDb[i0][k]);
-      float lb = fm::DbToGain(kFormantDb[i0 + 1][k]);
-      float lvl = la + (lb - la) * frac;
-      float q = f / bw;
-      if (q < 0.5f) q = 0.5f;
+      real fa = kFormantFreq[i0][k];
+      real fb = kFormantFreq[i0 + 1][k];
+      real f = fa * fm::Pow(fb / fa, frac);
+      real bw = kFormantBw[i0][k] + (kFormantBw[i0 + 1][k] - kFormantBw[i0][k]) * frac;
+      real la = fm::DbToGain(kFormantDb[i0][k]);
+      real lb = fm::DbToGain(kFormantDb[i0 + 1][k]);
+      real lvl = la + (lb - la) * frac;
+      real q = f / bw;
+      if (q < 0.5_r) q = 0.5_r;
       filters_[k].Set(f, q);
       scales_[k] = lvl / q;
     }
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Params p_;
   BlepOsc osc_;
   NoiseGen noise_;
@@ -182,7 +182,7 @@ class Formant {
   Svf filters_[kFormantCount];
   float scales_[kFormantCount] = {};
 
-  float f0_ = 220.0f, vel_ = 1.0f;
+  real f0_ = 220.0_r, vel_ = 1.0_r;
   bool live_ = false;
   int ctrl_ = 0;
 };

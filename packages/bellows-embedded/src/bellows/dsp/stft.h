@@ -43,8 +43,8 @@ namespace bellows {
 inline void ColaNorm(const float* win_a, const float* win_s, uint32_t n, uint32_t hop,
                      float* norm) {
   for (uint32_t j = 0; j < hop; ++j) {
-    float s = 0.0f;
-    for (uint32_t k = j; k < n; k += hop) s += win_a[k] * win_s[k];
+    real s = 0.0_r;
+    for (uint32_t k = j; k < n; k += hop) s += static_cast<real>(win_a[k]) * win_s[k];
     norm[j] = s;
   }
 }
@@ -80,8 +80,8 @@ class StftCommon {
     Hann(win_, n);
     ColaNorm(win_, win_, n, hop, inv_norm_);
     for (uint32_t j = 0; j < hop; ++j) {
-      if (!(inv_norm_[j] > 1e-6f)) return false;
-      inv_norm_[j] = 1.0f / inv_norm_[j];
+      if (!(inv_norm_[j] > 1e-6_r)) return false;
+      inv_norm_[j] = 1.0_r / inv_norm_[j];
     }
     n_ = n;
     hop_ = hop;
@@ -134,9 +134,9 @@ class StftProcessorExt {
    * just completed and edits them in place.
    */
   template <class F>
-  float Tick(float x, F&& spectral) {
-    if (c_ == nullptr) return 0.0f;
-    const float y = out_[rover_ - rover_start_];
+  real Tick(real x, F&& spectral) {
+    if (c_ == nullptr) return 0.0_r;
+    const real y = out_[rover_ - rover_start_];
     in_[rover_] = x;
     if (++rover_ == c_->n_) {
       Frame(spectral);
@@ -148,9 +148,9 @@ class StftProcessorExt {
   void Reset() {
     if (c_ == nullptr) return;
     const uint32_t n = c_->n_;
-    for (uint32_t i = 0; i < n; ++i) in_[i] = 0.0f;
-    for (uint32_t i = 0; i < c_->hop_; ++i) out_[i] = 0.0f;
-    for (uint32_t i = 0; i < n; ++i) acc_[i] = 0.0f;
+    for (uint32_t i = 0; i < n; ++i) in_[i] = 0.0_r;
+    for (uint32_t i = 0; i < c_->hop_; ++i) out_[i] = 0.0_r;
+    for (uint32_t i = 0; i < n; ++i) acc_[i] = 0.0_r;
     rover_ = rover_start_;
   }
 
@@ -167,10 +167,10 @@ class StftProcessorExt {
     spectral(c.re_, c.im_);
     c.fft_.Inverse(c.re_, c.im_, sc);
     float* acc = acc_;
-    for (uint32_t j = 0; j < n; ++j) acc[j] += sc[j] * w[j];
+    for (uint32_t j = 0; j < n; ++j) acc[j] += static_cast<real>(sc[j]) * w[j];
     for (uint32_t j = 0; j < hop; ++j) out_[j] = acc[j] * c.inv_norm_[j];
     for (uint32_t j = 0; j + hop < n; ++j) acc[j] = acc[j + hop];
-    for (uint32_t j = n - hop; j < n; ++j) acc[j] = 0.0f;
+    for (uint32_t j = n - hop; j < n; ++j) acc[j] = 0.0_r;
     for (uint32_t j = 0; j + hop < n; ++j) in_[j] = in_[j + hop];
   }
 

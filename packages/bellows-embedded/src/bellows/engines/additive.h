@@ -71,7 +71,7 @@
 namespace bellows {
 
 /* Partials must stay below this fraction of the sample rate. */
-inline constexpr float kAdditiveFreqLimit = 0.45f;
+inline constexpr real kAdditiveFreqLimit = 0.45_r;
 
 template <int kMaxPartials = 32>
 class Additive {
@@ -85,35 +85,35 @@ class Additive {
    * namespace scope, and it allocates nothing either way.
    */
   struct Params {
-    float morph = 0.0f;
-    float inharm = 0.0f;
-    float decay = 2.0f;
-    float rolloff = 0.8f;
-    float attack = 0.002f;
-    float release = 0.3f;
-    float gain = 1.0f;
+    real morph = 0.0_r;
+    real inharm = 0.0_r;
+    real decay = 2.0_r;
+    real rolloff = 0.8_r;
+    real attack = 0.002_r;
+    real release = 0.3_r;
+    real gain = 1.0_r;
     /* Frame A: a sawtooth, 1/n. Frame B: a pure sine. */
-    float partial[kMaxPartials];
-    float target[kMaxPartials];
+    real partial[kMaxPartials];
+    real target[kMaxPartials];
     /* Per partial detune in cents. */
-    float detune[kMaxPartials];
+    real detune[kMaxPartials];
 
     constexpr Params() : partial{}, target{}, detune{} {
       for (int n = 0; n < kMaxPartials; ++n) {
-        partial[n] = 1.0f / static_cast<float>(n + 1);
-        target[n] = n == 0 ? 1.0f : 0.0f;
-        detune[n] = 0.0f;
+        partial[n] = 1.0_r / static_cast<real>(n + 1);
+        target[n] = n == 0 ? 1.0_r : 0.0_r;
+        detune[n] = 0.0_r;
       }
     }
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     env_.Init(sample_rate);
     Apply();
@@ -125,12 +125,12 @@ class Additive {
     Apply();
   }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     freq_ = freq;
     vel_ = vel;
     for (int n = 0; n < kMaxPartials; ++n) {
-      phase_[n] = 0u;
-      dec_state_[n] = 1.0f;
+      phase_[n].Set(0.0_r);
+      dec_state_[n] = 1.0_r;
     }
     env_.Reset();
     env_.Trigger();
@@ -142,17 +142,17 @@ class Additive {
   void Process(float* l, float* r, int from, int to) {
     if (!env_.Active()) return;
     const int count = count_;
-    const float norm = norm_ * kSqrtHalf;
+    const real norm = norm_ * kSqrtHalf;
     for (int i = from; i < to; ++i) {
-      float acc = 0.0f;
+      real acc = 0.0_r;
       for (int n = 0; n < count; ++n) {
-        phase_[n] += inc_[n];
-        const float d = dec_state_[n];
+        phase_[n].Advance();
+        const real d = dec_state_[n];
         dec_state_[n] = d * dec_coef_[n];
         acc += level_[n] * d *
-               fm::Sin(kTwoPi * (static_cast<float>(phase_[n]) * kPhaseToUnit));
+               fm::Sin(kTwoPi * phase_[n].Value());
       }
-      const float y = acc * norm * env_.Process();
+      const real y = acc * norm * env_.Process();
       l[i] += y;
       r[i] += y;
     }
@@ -169,52 +169,51 @@ class Additive {
    * with the frequency the voice is playing.
    */
   void Apply() {
-    env_.Set(p_.attack, 0.01f, 1.0f, p_.release);
+    env_.Set(p_.attack, 0.01_r, 1.0_r, p_.release);
 
-    const float limit = sr_ * kAdditiveFreqLimit;
-    const float b = p_.inharm;
+    const real limit = sr_ * kAdditiveFreqLimit;
+    const real b = p_.inharm;
     int count = 0;
     for (int n = 0; n < kMaxPartials; ++n) {
-      const float k = static_cast<float>(n + 1);
-      const float stretch = fm::Sqrt(1.0f + b * k * k);
-      const float hz = freq_ * k * stretch * fm::CentsRatio(p_.detune[n]);
+      const real k = static_cast<real>(n + 1);
+      const real stretch = fm::Sqrt(1.0_r + b * k * k);
+      const real hz = freq_ * k * stretch * fm::CentsRatio(p_.detune[n]);
       /* A NaN freq fails this test and reaches PhaseIncrement, which
        * guards it: the increment comes back 0 rather than an undefined
        * cast. Nothing here indexes on a float, so that is the whole of
        * the exposure. */
       if (hz >= limit) break;
-      inc_[n] = PhaseIncrement(hz / sr_);
-      const float tau = p_.decay * fm::Pow(p_.rolloff, static_cast<float>(n));
-      dec_coef_[n] = fm::Exp(-1.0f / (tau * sr_));
+      phase_[n].SetIncrement(hz / sr_);
+      const real tau = p_.decay * fm::Pow(p_.rolloff, static_cast<real>(n));
+      dec_coef_[n] = fm::Exp(-1.0_r / (tau * sr_));
       count = n + 1;
     }
     count_ = count;
 
-    const float morph = Clamp(p_.morph, 0.0f, 1.0f);
-    float sum = 0.0f;
+    const real morph = Clamp(p_.morph, 0.0_r, 1.0_r);
+    real sum = 0.0_r;
     for (int n = 0; n < count; ++n) {
-      const float a = p_.partial[n];
-      const float lvl = a + (p_.target[n] - a) * morph;
+      const real a = p_.partial[n];
+      const real lvl = a + (p_.target[n] - a) * morph;
       level_[n] = lvl;
       sum += lvl;
     }
     /* Math.max(1, sum) in the JS, written so a NaN sum takes the 1 branch
      * instead of poisoning every sample the voice will ever emit. */
-    norm_ = (p_.gain / (sum > 1.0f ? sum : 1.0f)) * vel_;
+    norm_ = (p_.gain / (sum > 1.0_r ? sum : 1.0_r)) * vel_;
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Params p_;
   Adsr env_;
 
-  uint32_t phase_[kMaxPartials] = {};
-  uint32_t inc_[kMaxPartials] = {};
-  float level_[kMaxPartials] = {};
-  float dec_state_[kMaxPartials] = {};
-  float dec_coef_[kMaxPartials] = {};
+  CyclePhase phase_[kMaxPartials] = {};
+  real level_[kMaxPartials] = {};
+  real dec_state_[kMaxPartials] = {};
+  real dec_coef_[kMaxPartials] = {};
   int count_ = 0;
 
-  float norm_ = 1.0f, freq_ = 220.0f, vel_ = 1.0f;
+  real norm_ = 1.0_r, freq_ = 220.0_r, vel_ = 1.0_r;
 };
 
 }  // namespace bellows

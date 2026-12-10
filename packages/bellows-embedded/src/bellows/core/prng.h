@@ -39,6 +39,8 @@
 #pragma once
 #include <stdint.h>
 
+#include "bellows/config.h"
+
 namespace bellows {
 
 /*
@@ -93,9 +95,9 @@ class Rng {
     return t ^ (t >> 14);
   }
 
-  /* Matches the JS `/ 4294967296` exactly. */
-  float Next() { return static_cast<float>(NextU32()) * 2.3283064365386963e-10f; }
-  float Bipolar() { return 2.0f * Next() - 1.0f; }
+  /* The JS `/ 4294967296`: exactly, in the double build; rounded to float in the float one. */
+  real Next() { return static_cast<real>(NextU32()) * 2.3283064365386963e-10_r; }
+  real Bipolar() { return 2.0_r * Next() - 1.0_r; }
 
  private:
   uint32_t a_ = 0;

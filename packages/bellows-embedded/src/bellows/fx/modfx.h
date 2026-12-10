@@ -32,21 +32,21 @@ namespace detail {
  * fm::Sin, so the whole file honours one math switch. */
 class SineCarrier {
  public:
-  void Init(float sample_rate) { sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE)); }
+  void Init(real sample_rate) { sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE)); }
   /* Fixed point phase for the same reason Lfo uses it: see the note on
    * PhaseIncrement in config.h. The carrier runs at audio rate here, so a
    * drifting accumulator costs more than it does on a control rate Lfo. */
-  void SetFreq(float hz) { inc_ = PhaseIncrement(Clamp(hz / sr_, 0.0f, 0.5f)); }
-  void Reset(float phase = 0.0f) { phase_ = PhaseFromCycles(phase); }
-  inline float Process() {
-    const float y = fm::Sin(kTwoPi * (static_cast<float>(phase_) * kPhaseToUnit));
-    phase_ += inc_;
+  void SetFreq(real hz) { phase_.SetIncrement(Clamp(hz / sr_, 0.0_r, 0.5_r)); }
+  void Reset(real phase = 0.0_r) { phase_.Set(phase); }
+  inline real Process() {
+    const real y = fm::Sin(kTwoPi * phase_.Value());
+    phase_.Advance();
     return y;
   }
 
  private:
-  float sr_ = 48000.0f;
-  uint32_t phase_ = 0u, inc_ = 0u;
+  real sr_ = 48000.0_r;
+  CyclePhase phase_;
 };
 
 }  // namespace detail
@@ -58,8 +58,8 @@ class SineCarrier {
 inline constexpr int kChorusTaps = 3;
 /* Tap centers sit inside the 5..30 ms window with 5 ms of sweep room
  * each way, which is what sets the 31 ms line length. */
-inline constexpr float kChorusCenterMs[kChorusTaps] = {10.0f, 17.5f, 25.0f};
-inline constexpr float kChorusModMs = 5.0f;
+inline constexpr real kChorusCenterMs[kChorusTaps] = {10.0_r, 17.5_r, 25.0_r};
+inline constexpr real kChorusModMs = 5.0_r;
 
 /*
  * Three modulated delay taps per channel, averaged. Each tap has its own
@@ -73,37 +73,37 @@ class Chorus {
   static constexpr uint32_t kLineSamples = (31u * kSampleRate + 999u) / 1000u;
 
   struct Params {
-    float rate = 0.5f;
-    float depth = 0.5f;
-    float mix = 0.5f;
-    float feedback = 0.0f;
+    real rate = 0.5_r;
+    real depth = 0.5_r;
+    real mix = 0.5_r;
+    real feedback = 0.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     line_l_.Init();
     line_r_.Init();
-    mod_scale_ = kChorusModMs * 0.001f * sample_rate;
+    mod_scale_ = kChorusModMs * 0.001_r * sample_rate;
     for (int t = 0; t < kChorusTaps; ++t) {
-      centers_[t] = kChorusCenterMs[t] * 0.001f * sample_rate;
+      centers_[t] = kChorusCenterMs[t] * 0.001_r * sample_rate;
       lfo_l_[t].Init(sample_rate);
       lfo_r_[t].Init(sample_rate);
-      lfo_l_[t].Reset(static_cast<float>(t) / kChorusTaps);
-      lfo_r_[t].Reset(static_cast<float>(t) / kChorusTaps + 0.25f);
+      lfo_l_[t].Reset(static_cast<real>(t) / kChorusTaps);
+      lfo_r_[t].Reset(static_cast<real>(t) / kChorusTaps + 0.25_r);
     }
     SetParams(p);
   }
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.depth = Clamp(p_.depth, 0.0f, 1.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    p_.feedback = Clamp(p_.feedback, 0.0f, 0.5f);
-    const float hz = Clamp(p_.rate, 0.0f, 20.0f);
+    p_.depth = Clamp(p_.depth, 0.0_r, 1.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    p_.feedback = Clamp(p_.feedback, 0.0_r, 0.5_r);
+    const real hz = Clamp(p_.rate, 0.0_r, 20.0_r);
     for (int t = 0; t < kChorusTaps; ++t) {
       lfo_l_[t].SetFreq(hz);
       lfo_r_[t].SetFreq(hz);
@@ -112,16 +112,16 @@ class Chorus {
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float dry = 1.0f - p_.mix;
-    const float wet = p_.mix / kChorusTaps;
-    const float fb = p_.feedback;
+    const real dry = 1.0_r - p_.mix;
+    const real wet = p_.mix / kChorusTaps;
+    const real fb = p_.feedback;
     for (int i = from; i < to; ++i) {
-      const float xl = l[i];
-      const float xr = r[i];
+      const real xl = l[i];
+      const real xr = r[i];
       line_l_.Write(xl + fb * fb_l_);
       line_r_.Write(xr + fb * fb_r_);
-      float wl = 0.0f;
-      float wr = 0.0f;
+      real wl = 0.0_r;
+      real wr = 0.0_r;
       for (int t = 0; t < kChorusTaps; ++t) {
         wl += line_l_.ReadCubic(centers_[t] + mod_amp_ * lfo_l_[t].Process());
         wr += line_r_.ReadCubic(centers_[t] + mod_amp_ * lfo_r_[t].Process());
@@ -136,11 +136,11 @@ class Chorus {
   void Reset() {
     line_l_.Clear();
     line_r_.Clear();
-    fb_l_ = 0.0f;
-    fb_r_ = 0.0f;
+    fb_l_ = 0.0_r;
+    fb_r_ = 0.0_r;
     for (int t = 0; t < kChorusTaps; ++t) {
-      lfo_l_[t].Reset(static_cast<float>(t) / kChorusTaps);
-      lfo_r_[t].Reset(static_cast<float>(t) / kChorusTaps + 0.25f);
+      lfo_l_[t].Reset(static_cast<real>(t) / kChorusTaps);
+      lfo_r_[t].Reset(static_cast<real>(t) / kChorusTaps + 0.25_r);
     }
   }
 
@@ -148,18 +148,18 @@ class Chorus {
   Params p_;
   DelayLine<kLineSamples> line_l_, line_r_;
   Lfo lfo_l_[kChorusTaps], lfo_r_[kChorusTaps];
-  float centers_[kChorusTaps] = {};
+  real centers_[kChorusTaps] = {};
   /* Sweep amplitude in samples at depth 1. */
-  float mod_scale_ = 0.0f, mod_amp_ = 0.0f;
-  float fb_l_ = 0.0f, fb_r_ = 0.0f;
+  real mod_scale_ = 0.0_r, mod_amp_ = 0.0_r;
+  real fb_l_ = 0.0_r, fb_r_ = 0.0_r;
 };
 
 /* ------------------------------------------------------------------ */
 /* Flanger                                                             */
 /* ------------------------------------------------------------------ */
 
-inline constexpr float kFlangerMinMs = 0.5f;
-inline constexpr float kFlangerMaxMs = 10.0f;
+inline constexpr real kFlangerMinMs = 0.5_r;
+inline constexpr real kFlangerMaxMs = 10.0_r;
 
 /*
  * Single short modulated delay per channel with feedback. One shared Lfo
@@ -173,24 +173,24 @@ class Flanger {
   static constexpr uint32_t kLineSamples = (11u * kSampleRate + 999u) / 1000u;
 
   struct Params {
-    float rate = 0.25f;
-    float depth = 0.7f;
-    float manual = 0.25f;
-    float feedback = 0.4f;
-    float mix = 0.5f;
+    real rate = 0.25_r;
+    real depth = 0.7_r;
+    real manual = 0.25_r;
+    real feedback = 0.4_r;
+    real mix = 0.5_r;
     bool invert = false;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     line_l_.Init();
     line_r_.Init();
     lfo_.Init(sample_rate);
-    ms_to_samples_ = 0.001f * sample_rate;
+    ms_to_samples_ = 0.001_r * sample_rate;
     min_s_ = kFlangerMinMs * ms_to_samples_;
     max_s_ = kFlangerMaxMs * ms_to_samples_;
     lfo_.Reset();
@@ -199,29 +199,29 @@ class Flanger {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.depth = Clamp(p_.depth, 0.0f, 1.0f);
-    p_.manual = Clamp(p_.manual, 0.0f, 1.0f);
-    p_.feedback = Clamp(p_.feedback, 0.0f, 0.9f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    lfo_.SetFreq(Clamp(p_.rate, 0.0f, 20.0f));
-    amp_s_ = p_.depth * 0.5f * (kFlangerMaxMs - kFlangerMinMs) * ms_to_samples_;
+    p_.depth = Clamp(p_.depth, 0.0_r, 1.0_r);
+    p_.manual = Clamp(p_.manual, 0.0_r, 1.0_r);
+    p_.feedback = Clamp(p_.feedback, 0.0_r, 0.9_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    lfo_.SetFreq(Clamp(p_.rate, 0.0_r, 20.0_r));
+    amp_s_ = p_.depth * 0.5_r * (kFlangerMaxMs - kFlangerMinMs) * ms_to_samples_;
     center_s_ =
         (kFlangerMinMs + p_.manual * (kFlangerMaxMs - kFlangerMinMs)) * ms_to_samples_;
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float dry = 1.0f - p_.mix;
-    const float sign = p_.invert ? -p_.mix : p_.mix;
-    const float fb = p_.feedback;
+    const real dry = 1.0_r - p_.mix;
+    const real sign = p_.invert ? -p_.mix : p_.mix;
+    const real fb = p_.feedback;
     for (int i = from; i < to; ++i) {
-      float d = center_s_ + amp_s_ * lfo_.Process();
+      real d = center_s_ + amp_s_ * lfo_.Process();
       d = Clamp(d, min_s_, max_s_);
-      const float xl = l[i];
-      const float xr = r[i];
+      const real xl = l[i];
+      const real xr = r[i];
       line_l_.Write(xl + fb * fb_l_);
       line_r_.Write(xr + fb * fb_r_);
-      const float yl = line_l_.ReadCubic(d);
-      const float yr = line_r_.ReadCubic(d);
+      const real yl = line_l_.ReadCubic(d);
+      const real yr = line_r_.ReadCubic(d);
       fb_l_ = yl;
       fb_r_ = yr;
       l[i] = dry * xl + sign * yl;
@@ -232,8 +232,8 @@ class Flanger {
   void Reset() {
     line_l_.Clear();
     line_r_.Clear();
-    fb_l_ = 0.0f;
-    fb_r_ = 0.0f;
+    fb_l_ = 0.0_r;
+    fb_r_ = 0.0_r;
     lfo_.Reset();
   }
 
@@ -241,9 +241,9 @@ class Flanger {
   Params p_;
   DelayLine<kLineSamples> line_l_, line_r_;
   Lfo lfo_;
-  float ms_to_samples_ = 48.0f, min_s_ = 24.0f, max_s_ = 480.0f;
-  float center_s_ = 24.0f, amp_s_ = 0.0f;
-  float fb_l_ = 0.0f, fb_r_ = 0.0f;
+  real ms_to_samples_ = 48.0_r, min_s_ = 24.0_r, max_s_ = 480.0_r;
+  real center_s_ = 24.0_r, amp_s_ = 0.0_r;
+  real fb_l_ = 0.0_r, fb_r_ = 0.0_r;
 };
 
 /* ------------------------------------------------------------------ */
@@ -268,23 +268,23 @@ inline constexpr int kPhaserMaxPairs = 8;
 class Phaser {
  public:
   struct Params {
-    float rate = 0.3f;
-    float freqlo = 300.0f;
-    float freqhi = 3000.0f;
-    float feedback = 0.3f;
-    float stages = 6.0f;
-    float spread = 0.25f;
-    float mix = 0.5f;
+    real rate = 0.3_r;
+    real freqlo = 300.0_r;
+    real freqhi = 3000.0_r;
+    real feedback = 0.3_r;
+    real stages = 6.0_r;
+    real spread = 0.25_r;
+    real mix = 0.5_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
-    max_f_ = 0.49f * sr_;
+  void Init(real sample_rate, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    max_f_ = 0.49_r * sr_;
     lfo_l_.Init(sr_);
     lfo_r_.Init(sr_);
     pairs_ = 6;
@@ -295,22 +295,22 @@ class Phaser {
   }
 
   void SetParams(const Params& p) {
-    const float old_spread = p_.spread;
+    const real old_spread = p_.spread;
     p_ = p;
-    p_.feedback = Clamp(p_.feedback, 0.0f, 0.9f);
-    p_.spread = Clamp(p_.spread, 0.0f, 1.0f);
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    const float hz = Clamp(p_.rate, 0.0f, 20.0f);
+    p_.feedback = Clamp(p_.feedback, 0.0_r, 0.9_r);
+    p_.spread = Clamp(p_.spread, 0.0_r, 1.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    const real hz = Clamp(p_.rate, 0.0_r, 20.0_r);
     lfo_l_.SetFreq(hz);
     lfo_r_.SetFreq(hz);
-    freq_lo_ = Clamp(p_.freqlo, 10.0f, max_f_);
-    const float hi_set = Clamp(p_.freqhi, 10.0f, max_f_);
-    const float hi = hi_set > freq_lo_ * 1.01f ? hi_set : freq_lo_ * 1.01f;
+    freq_lo_ = Clamp(p_.freqlo, 10.0_r, max_f_);
+    const real hi_set = Clamp(p_.freqhi, 10.0_r, max_f_);
+    const real hi = hi_set > freq_lo_ * 1.01_r ? hi_set : freq_lo_ * 1.01_r;
     log_ratio_ = fm::Log(hi / freq_lo_);
     /* Math.round, then clamp to 4..8. Clamping first gives the same count
      * and keeps a NaN out of the cast. */
     const int pairs =
-        static_cast<int>(Clamp(p_.stages, 4.0f, static_cast<float>(kPhaserMaxPairs)) + 0.5f);
+        static_cast<int>(Clamp(p_.stages, 4.0_r, static_cast<real>(kPhaserMaxPairs)) + 0.5_r);
     if (pairs != pairs_) {
       pairs_ = pairs;
       ClearAllpass();
@@ -322,18 +322,18 @@ class Phaser {
    * right one spread cycles ahead. A host that sets params one at a time calls this on a spread
    * write; SetParams alone, given a whole struct, only does it when spread changed. */
   void Resync() {
-    lfo_l_.Reset(0.0f);
+    lfo_l_.Reset(0.0_r);
     lfo_r_.Reset(p_.spread);
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float mix = p_.mix;
-    const float dry = 1.0f - mix;
+    const real mix = p_.mix;
+    const real dry = 1.0_r - mix;
     for (int i = from; i < to; ++i) {
-      const float xl = l[i];
-      const float xr = r[i];
-      const float yl = Tick(xl, lfo_l_.Process(), x1_l_, y1_l_, fb_l_);
-      const float yr = Tick(xr, lfo_r_.Process(), x1_r_, y1_r_, fb_r_);
+      const real xl = l[i];
+      const real xr = r[i];
+      const real yl = Tick(xl, lfo_l_.Process(), x1_l_, y1_l_, fb_l_);
+      const real yr = Tick(xr, lfo_r_.Process(), x1_r_, y1_r_, fb_r_);
       fb_l_ = yl;
       fb_r_ = yr;
       l[i] = dry * xl + mix * yl;
@@ -343,24 +343,24 @@ class Phaser {
 
   void Reset() {
     ClearAllpass();
-    fb_l_ = 0.0f;
-    fb_r_ = 0.0f;
-    lfo_l_.Reset(0.0f);
+    fb_l_ = 0.0_r;
+    fb_r_ = 0.0_r;
+    lfo_l_.Reset(0.0_r);
     lfo_r_.Reset(p_.spread);
   }
 
  private:
   /* One sample through one channel's allpass chain. */
-  inline float Tick(float x, float lfo, float* x1, float* y1, float fb_prev) {
-    const float u = 0.5f * (lfo + 1.0f);
-    float f = freq_lo_ * fm::Exp(log_ratio_ * u);
+  inline real Tick(real x, real lfo, real* x1, real* y1, real fb_prev) {
+    const real u = 0.5_r * (lfo + 1.0_r);
+    real f = freq_lo_ * fm::Exp(log_ratio_ * u);
     if (f > max_f_) f = max_f_;
-    const float t = fm::Tan((kPi * f) / sr_);
-    const float a = (t - 1.0f) / (t + 1.0f);
-    float v = x + p_.feedback * fb_prev;
+    const real t = fm::Tan((kPi * f) / sr_);
+    const real a = (t - 1.0_r) / (t + 1.0_r);
+    real v = x + p_.feedback * fb_prev;
     const int n = pairs_ * 2;
     for (int s = 0; s < n; ++s) {
-      const float y = a * v + x1[s] - a * y1[s];
+      const real y = a * v + x1[s] - a * y1[s];
       x1[s] = v;
       y1[s] = y;
       v = y;
@@ -370,21 +370,21 @@ class Phaser {
 
   void ClearAllpass() {
     for (int s = 0; s < kPhaserMaxPairs * 2; ++s) {
-      x1_l_[s] = 0.0f;
-      y1_l_[s] = 0.0f;
-      x1_r_[s] = 0.0f;
-      y1_r_[s] = 0.0f;
+      x1_l_[s] = 0.0_r;
+      y1_l_[s] = 0.0_r;
+      x1_r_[s] = 0.0_r;
+      y1_r_[s] = 0.0_r;
     }
   }
 
   Params p_;
   Lfo lfo_l_, lfo_r_;
-  float sr_ = 48000.0f, max_f_ = 23520.0f;
-  float freq_lo_ = 300.0f, log_ratio_ = 2.30258509f;
+  real sr_ = 48000.0_r, max_f_ = 23520.0_r;
+  real freq_lo_ = 300.0_r, log_ratio_ = 2.30258509_r;
   int pairs_ = 6;
-  float x1_l_[kPhaserMaxPairs * 2] = {}, y1_l_[kPhaserMaxPairs * 2] = {};
-  float x1_r_[kPhaserMaxPairs * 2] = {}, y1_r_[kPhaserMaxPairs * 2] = {};
-  float fb_l_ = 0.0f, fb_r_ = 0.0f;
+  real x1_l_[kPhaserMaxPairs * 2] = {}, y1_l_[kPhaserMaxPairs * 2] = {};
+  real x1_r_[kPhaserMaxPairs * 2] = {}, y1_r_[kPhaserMaxPairs * 2] = {};
+  real fb_l_ = 0.0_r, fb_r_ = 0.0_r;
 };
 
 /* ------------------------------------------------------------------ */
@@ -401,18 +401,18 @@ class Phaser {
 class Tremolo {
  public:
   struct Params {
-    float rate = 4.0f;
-    float depth = 0.8f;
+    real rate = 4.0_r;
+    real depth = 0.8_r;
     LfoShape shape = LfoShape::kSine;
-    float phase = 0.0f;
+    real phase = 0.0_r;
   };
 
-  void Init(float sample_rate, Rng* rng = nullptr) {
+  void Init(real sample_rate, Rng* rng = nullptr) {
     Params d;
     Init(sample_rate, d, rng);
   }
 
-  void Init(float sample_rate, const Params& p, Rng* rng = nullptr) {
+  void Init(real sample_rate, const Params& p, Rng* rng = nullptr) {
     lfo_l_.Init(sample_rate, rng);
     lfo_r_.Init(sample_rate, rng);
     SetParams(p);
@@ -422,11 +422,11 @@ class Tremolo {
   }
 
   void SetParams(const Params& p) {
-    const float old_phase = p_.phase;
+    const real old_phase = p_.phase;
     p_ = p;
-    p_.depth = Clamp(p_.depth, 0.0f, 1.0f);
-    p_.phase = Clamp(p_.phase, 0.0f, 1.0f);
-    const float hz = Clamp(p_.rate, 0.0f, 100.0f);
+    p_.depth = Clamp(p_.depth, 0.0_r, 1.0_r);
+    p_.phase = Clamp(p_.phase, 0.0_r, 1.0_r);
+    const real hz = Clamp(p_.rate, 0.0_r, 100.0_r);
     lfo_l_.SetFreq(hz);
     lfo_r_.SetFreq(hz);
     lfo_l_.SetShape(p_.shape);
@@ -434,21 +434,21 @@ class Tremolo {
     /* Only a phase change realigns the two Lfos, matching the JS where
      * the reset lives in the phase branch of setParam. */
     if (p_.phase != old_phase) {
-      lfo_l_.Reset(0.0f);
+      lfo_l_.Reset(0.0_r);
       lfo_r_.Reset(p_.phase);
     }
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float half = 0.5f * p_.depth;
+    const real half = 0.5_r * p_.depth;
     for (int i = from; i < to; ++i) {
-      l[i] *= 1.0f - half * (1.0f - lfo_l_.Process());
-      r[i] *= 1.0f - half * (1.0f - lfo_r_.Process());
+      l[i] *= 1.0_r - half * (1.0_r - lfo_l_.Process());
+      r[i] *= 1.0_r - half * (1.0_r - lfo_r_.Process());
     }
   }
 
   void Reset() {
-    lfo_l_.Reset(0.0f);
+    lfo_l_.Reset(0.0_r);
     lfo_r_.Reset(p_.phase);
   }
 
@@ -469,17 +469,17 @@ class Tremolo {
 class AutoPan {
  public:
   struct Params {
-    float rate = 1.0f;
-    float depth = 1.0f;
+    real rate = 1.0_r;
+    real depth = 1.0_r;
     LfoShape shape = LfoShape::kSine;
   };
 
-  void Init(float sample_rate, Rng* rng = nullptr) {
+  void Init(real sample_rate, Rng* rng = nullptr) {
     Params d;
     Init(sample_rate, d, rng);
   }
 
-  void Init(float sample_rate, const Params& p, Rng* rng = nullptr) {
+  void Init(real sample_rate, const Params& p, Rng* rng = nullptr) {
     lfo_.Init(sample_rate, rng);
     lfo_.Reset();
     SetParams(p);
@@ -487,15 +487,15 @@ class AutoPan {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.depth = Clamp(p_.depth, 0.0f, 1.0f);
-    lfo_.SetFreq(Clamp(p_.rate, 0.0f, 100.0f));
+    p_.depth = Clamp(p_.depth, 0.0_r, 1.0_r);
+    lfo_.SetFreq(Clamp(p_.rate, 0.0_r, 100.0_r));
     lfo_.SetShape(p_.shape);
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float quarter_pi = 0.25f * kPi;
+    const real quarter_pi = 0.25_r * kPi;
     for (int i = from; i < to; ++i) {
-      const float theta = (p_.depth * lfo_.Process() + 1.0f) * quarter_pi;
+      const real theta = (p_.depth * lfo_.Process() + 1.0_r) * quarter_pi;
       l[i] *= fm::Cos(theta);
       r[i] *= fm::Sin(theta);
     }
@@ -516,16 +516,16 @@ class AutoPan {
 class RingMod {
  public:
   struct Params {
-    float freq = 440.0f;
-    float mix = 1.0f;
+    real freq = 440.0_r;
+    real mix = 1.0_r;
   };
 
-  void Init(float sample_rate) {
+  void Init(real sample_rate) {
     Params d;
     Init(sample_rate, d);
   }
 
-  void Init(float sample_rate, const Params& p) {
+  void Init(real sample_rate, const Params& p) {
     carrier_.Init(sample_rate);
     carrier_.Reset();
     SetParams(p);
@@ -533,15 +533,15 @@ class RingMod {
 
   void SetParams(const Params& p) {
     p_ = p;
-    p_.mix = Clamp(p_.mix, 0.0f, 1.0f);
-    carrier_.SetFreq(Clamp(p_.freq, 0.0f, 20000.0f));
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
+    carrier_.SetFreq(Clamp(p_.freq, 0.0_r, 20000.0_r));
   }
 
   void Process(float* l, float* r, int from, int to) {
-    const float mix = p_.mix;
-    const float dry = 1.0f - mix;
+    const real mix = p_.mix;
+    const real dry = 1.0_r - mix;
     for (int i = from; i < to; ++i) {
-      const float c = carrier_.Process();
+      const real c = carrier_.Process();
       l[i] = dry * l[i] + mix * l[i] * c;
       r[i] = dry * r[i] + mix * r[i] * c;
     }

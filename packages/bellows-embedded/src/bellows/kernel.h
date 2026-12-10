@@ -105,8 +105,8 @@ struct KernelEvent {
   uint8_t kind;
   uint8_t target;
   uint16_t a;
-  float b;
-  float c;
+  real b;
+  real c;
 };
 
 static_assert(sizeof(KernelEvent) == 16, "KernelEvent must stay 16 bytes on the wire");
@@ -194,10 +194,10 @@ class Kernel {
    * switch that writes into the voice's Params struct. Without a handler
    * installed, param events are ignored.
    */
-  using ParamFn = void (*)(void* ctx, uint8_t target, uint16_t param, float value);
+  using ParamFn = void (*)(void* ctx, uint8_t target, uint16_t param, real value);
 
-  void Init(float sample_rate) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     frame_ = 0;
     head_ = 0;
     count_ = 0;
@@ -238,7 +238,7 @@ class Kernel {
   /* ---------------- clock ---------------- */
 
   uint32_t CurrentFrame() const { return __atomic_load_n(&frame_, __ATOMIC_RELAXED); }
-  float SampleRate() const { return sr_; }
+  real SampleRate() const { return sr_; }
 
   /*
    * Lock the kernel clock to a host frame counter, mirroring setFrame in
@@ -248,13 +248,13 @@ class Kernel {
   void SetFrame(uint32_t frame) { __atomic_store_n(&frame_, frame, __ATOMIC_RELAXED); }
 
   /* Seconds on the kernel clock to an absolute frame. Producer side. */
-  uint32_t FrameAtSeconds(float seconds) const {
-    return static_cast<uint32_t>(seconds * sr_ + 0.5f);
+  uint32_t FrameAtSeconds(real seconds) const {
+    return static_cast<uint32_t>(seconds * sr_ + 0.5_r);
   }
 
   /* Frames from now, for a producer that schedules relative to the present. */
-  uint32_t FramesFromNow(float seconds) const {
-    return CurrentFrame() + static_cast<uint32_t>(seconds * sr_ + 0.5f);
+  uint32_t FramesFromNow(real seconds) const {
+    return CurrentFrame() + static_cast<uint32_t>(seconds * sr_ + 0.5_r);
   }
 
   /* ---------------- producer side ---------------- */
@@ -262,28 +262,28 @@ class Kernel {
   /* False means the inbound ring was full and the event was dropped. */
   bool Push(const KernelEvent& e) { return ring_.Push(e); }
 
-  bool PushNoteOn(uint32_t frame, uint16_t note_id, float hz, float vel, uint8_t target = 0) {
+  bool PushNoteOn(uint32_t frame, uint16_t note_id, real hz, real vel, uint8_t target = 0) {
     const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kNoteOn), target, note_id, hz, vel};
     return ring_.Push(e);
   }
 
   bool PushNoteOff(uint32_t frame, uint16_t note_id, uint8_t target = 0) {
-    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kNoteOff), target, note_id, 0.0f, 0.0f};
+    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kNoteOff), target, note_id, 0.0_r, 0.0_r};
     return ring_.Push(e);
   }
 
-  bool PushParam(uint32_t frame, uint16_t param, float value, uint8_t target = 0) {
-    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kParam), target, param, value, 0.0f};
+  bool PushParam(uint32_t frame, uint16_t param, real value, uint8_t target = 0) {
+    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kParam), target, param, value, 0.0_r};
     return ring_.Push(e);
   }
 
-  bool PushParamRamp(uint32_t frame, uint16_t param, float value, float seconds, uint8_t target = 0) {
+  bool PushParamRamp(uint32_t frame, uint16_t param, real value, real seconds, uint8_t target = 0) {
     const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kParamRamp), target, param, value, seconds};
     return ring_.Push(e);
   }
 
   bool PushAllNotesOff(uint32_t frame, uint8_t target = 0) {
-    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kAllNotesOff), target, 0, 0.0f, 0.0f};
+    const KernelEvent e = {frame, static_cast<uint8_t>(EventKind::kAllNotesOff), target, 0, 0.0_r, 0.0_r};
     return ring_.Push(e);
   }
 
@@ -301,8 +301,8 @@ class Kernel {
     if (ramp_count_ > 0) AdvanceRamps(base);
 
     for (int i = 0; i < n; ++i) {
-      l[i] = 0.0f;
-      r[i] = 0.0f;
+      l[i] = 0.0_r;
+      r[i] = 0.0_r;
     }
 
     int from = 0;
@@ -468,14 +468,14 @@ class Kernel {
     uint16_t param;
     uint8_t target;
     uint8_t state;
-    float value;
-    float from;
-    float to;
+    real value;
+    real from;
+    real to;
     uint32_t start;
     uint32_t end;
   };
 
-  void WriteParam(uint8_t target, uint16_t param, float value, bool remember) {
+  void WriteParam(uint8_t target, uint16_t param, real value, bool remember) {
     if (param_fn_ != nullptr) param_fn_(param_ctx_, target, param, value);
     if (!remember) return;
     RampSlot* s = FindSlot(target, param);
@@ -486,15 +486,15 @@ class Kernel {
     s->value = value;
   }
 
-  void StartRamp(uint8_t target, uint16_t param, float to, float seconds) {
+  void StartRamp(uint8_t target, uint16_t param, real to, real seconds) {
     RampSlot* s = FindSlot(target, param);
     /* Duration of zero or less is the documented way to say "now", and a
      * parameter with no remembered value has nothing to glide from. */
-    if (seconds <= 0.0f || s == nullptr || s->state == RampSlot::kFree) {
+    if (seconds <= 0.0_r || s == nullptr || s->state == RampSlot::kFree) {
       WriteParam(target, param, to, true);
       return;
     }
-    uint32_t span = static_cast<uint32_t>(seconds * sr_ + 0.5f);
+    uint32_t span = static_cast<uint32_t>(seconds * sr_ + 0.5_r);
     if (span < 1) span = 1;
     if (s->state != RampSlot::kRamp) ++ramp_count_;
     /* Retarget rather than stack: two ramps on one parameter would fight,
@@ -536,7 +536,7 @@ class Kernel {
     pick->target = target;
     pick->param = param;
     pick->state = RampSlot::kRest;
-    pick->value = 0.0f;
+    pick->value = 0.0_r;
     return pick;
   }
 
@@ -560,7 +560,7 @@ class Kernel {
         continue;
       }
       if (static_cast<int32_t>(frame - s.start) <= 0) continue;
-      const float t = static_cast<float>(frame - s.start) / static_cast<float>(s.end - s.start);
+      const real t = static_cast<real>(frame - s.start) / static_cast<real>(s.end - s.start);
       s.value = s.from + (s.to - s.from) * t;
       if (param_fn_ != nullptr) param_fn_(param_ctx_, s.target, s.param, s.value);
     }
@@ -575,7 +575,7 @@ class Kernel {
   uint16_t held_[kPoly];
   ParamFn param_fn_ = nullptr;
   void* param_ctx_ = nullptr;
-  float sr_ = static_cast<float>(BELLOWS_SAMPLE_RATE);
+  real sr_ = static_cast<real>(BELLOWS_SAMPLE_RATE);
   uint32_t frame_ = 0;
   uint32_t dropped_ = 0;
   int head_ = 0;

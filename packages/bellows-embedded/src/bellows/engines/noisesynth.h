@@ -33,25 +33,25 @@ class NoiseSynth {
   struct Params {
     NoiseColor color = NoiseColor::kWhite;
     NoiseFilterMode filter_mode = NoiseFilterMode::kLp;
-    float cutoff = 2000.0f;
-    float resonance = 0.1f;
-    float env_amount = 0.0f;
-    float key_track = 0.0f;
-    float attack = 0.002f;
-    float decay = 0.15f;
-    float sustain = 0.3f;
-    float release = 0.1f;
-    float f_attack = 0.001f;
-    float f_decay = 0.12f;
-    float f_sustain = 0.0f;
-    float f_release = 0.1f;
-    float pan = 0.0f;
+    real cutoff = 2000.0_r;
+    real resonance = 0.1_r;
+    real env_amount = 0.0_r;
+    real key_track = 0.0_r;
+    real attack = 0.002_r;
+    real decay = 0.15_r;
+    real sustain = 0.3_r;
+    real release = 0.1_r;
+    real f_attack = 0.001_r;
+    real f_decay = 0.12_r;
+    real f_sustain = 0.0_r;
+    real f_release = 0.1_r;
+    real pan = 0.0_r;
   };
 
-  void Init(float sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
+  void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     noise_.Init(sr_, NoiseColor::kWhite, rng);
     color_ = NoiseColor::kWhite;
@@ -66,7 +66,7 @@ class NoiseSynth {
    * control tick, and a new color clears the noise filter state. */
   void SetParams(const Params& p) { p_ = p; Apply(); }
 
-  void NoteOn(float freq, float vel) {
+  void NoteOn(real freq, real vel) {
     freq_ = freq;
     vel_ = vel;
     svf_.Reset();
@@ -91,7 +91,7 @@ class NoiseSynth {
       }
       --ctrl_;
       filt_.Process();
-      float y = svf_.Process(noise_.Process()) * amp_.Process() * vel_;
+      real y = svf_.Process(noise_.Process()) * amp_.Process() * vel_;
       l[i] += y * gain_l_;
       r[i] += y * gain_r_;
     }
@@ -114,21 +114,21 @@ class NoiseSynth {
     }
     amp_.Set(p_.attack, p_.decay, p_.sustain, p_.release);
     filt_.Set(p_.f_attack, p_.f_decay, p_.f_sustain, p_.f_release);
-    float angle = (Clamp(p_.pan, -1.0f, 1.0f) + 1.0f) * kPi * 0.25f;
+    real angle = (Clamp(p_.pan, -1.0_r, 1.0_r) + 1.0_r) * kPi * 0.25_r;
     gain_l_ = fm::Cos(angle);
     gain_r_ = fm::Sin(angle);
   }
 
   /* Reads the filter envelope before this sample advances it, in the JS order. */
   void UpdateControl() {
-    float track = fm::Pow(freq_ / 220.0f, p_.key_track);
-    float oct = p_.env_amount * filt_.Level();
-    float cut = Clamp(p_.cutoff * track * fm::Exp2(oct), 20.0f, sr_ * 0.45f);
-    svf_.Set(cut, 0.5f + p_.resonance * 9.5f);
+    real track = fm::Pow(freq_ / 220.0_r, p_.key_track);
+    real oct = p_.env_amount * filt_.Level();
+    real cut = Clamp(p_.cutoff * track * fm::PowTwo(oct), 20.0_r, sr_ * 0.45_r);
+    svf_.Set(cut, 0.5_r + p_.resonance * 9.5_r);
   }
 
-  float sr_ = 48000.0f, freq_ = 220.0f, vel_ = 1.0f;
-  float gain_l_ = 0.70710678f, gain_r_ = 0.70710678f;
+  real sr_ = 48000.0_r, freq_ = 220.0_r, vel_ = 1.0_r;
+  real gain_l_ = 0.70710678_r, gain_r_ = 0.70710678_r;
   int ctrl_ = 0;
   Params p_;
   NoiseColor color_ = NoiseColor::kWhite;

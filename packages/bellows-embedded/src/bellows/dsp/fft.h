@@ -54,19 +54,27 @@ inline constexpr bool IsPow2(uint32_t n) { return n != 0u && (n & (n - 1u)) == 0
  * and the second octant through cos(pi/2 - x) = sin(x). The folds are
  * exact because they are done on the integer k.
  */
-inline void FirstOctantCosSin(uint32_t k, uint32_t n, float* c, float* s) {
+inline void FirstOctantCosSin(uint32_t k, uint32_t n, real* c, real* s) {
+  if constexpr (kRealIsDouble) {
+    /* the double build computes what the JS table holds: Math.cos(-2 pi k / n), and the
+     * negated Math.sin of the same angle, kept in double as the JS keeps them */
+    const real a = (-2.0_r * kPi * static_cast<real>(k)) / static_cast<real>(n);
+    *c = fm::Cos(a);
+    *s = -fm::Sin(a);
+    return;
+  }
   bool flip = false;
   if (k > n / 4u) {
     k = n / 2u - k;
     flip = true;
   }
-  float cv, sv;
+  real cv, sv;
   if (k > n / 8u) {
-    const float x = kTwoPi * (static_cast<float>(n / 4u - k) / static_cast<float>(n));
+    const real x = kTwoPi * (static_cast<real>(n / 4u - k) / static_cast<real>(n));
     cv = fm::Sin(x);
     sv = fm::Cos(x);
   } else {
-    const float x = kTwoPi * (static_cast<float>(k) / static_cast<float>(n));
+    const real x = kTwoPi * (static_cast<real>(k) / static_cast<real>(n));
     cv = fm::Cos(x);
     sv = fm::Sin(x);
   }
@@ -75,8 +83,9 @@ inline void FirstOctantCosSin(uint32_t k, uint32_t n, float* c, float* s) {
 }
 
 /* cos(2 pi i / n) for i in [0, n), through the symmetry about n/2. */
-inline float CosTurn(uint32_t i, uint32_t n) {
-  float c, s;
+inline real CosTurn(uint32_t i, uint32_t n) {
+  if constexpr (kRealIsDouble) return fm::Cos((2.0_r * kPi * static_cast<real>(i)) / static_cast<real>(n));
+  real c, s;
   FirstOctantCosSin(2u * i > n ? n - i : i, n, &c, &s);
   return c;
 }
@@ -87,15 +96,15 @@ inline float CosTurn(uint32_t i, uint32_t n) {
  * built for a size stride times larger serves. `inverse` flips the sign of
  * the imaginary twiddle, as the JS `sign` does; scaling is the caller's.
  */
-inline void Radix2(float* re, float* im, uint32_t n, const float* cs, const float* sn,
+inline void Radix2(float* re, float* im, uint32_t n, const real* cs, const real* sn,
                    uint32_t stride, bool inverse) {
   /* Bit-reversal permutation, j stepping through the reversed indices. */
   for (uint32_t i = 0, j = 0; i < n; ++i) {
     if (j > i) {
-      const float tr = re[i];
+      const real tr = re[i];
       re[i] = re[j];
       re[j] = tr;
-      const float ti = im[i];
+      const real ti = im[i];
       im[i] = im[j];
       im[j] = ti;
     }
@@ -112,14 +121,14 @@ inline void Radix2(float* re, float* im, uint32_t n, const float* cs, const floa
     for (uint32_t start = 0; start < n; start += len) {
       for (uint32_t k = 0; k < half; ++k) {
         const uint32_t t = k * step;
-        const float wr = cs[t];
+        const real wr = cs[t];
         /* The table holds sin of the positive angle; the JS sin table
          * holds sin(-2 pi t / n), so forward negates and inverse does not. */
-        const float wi = inverse ? sn[t] : -sn[t];
+        const real wi = inverse ? sn[t] : -sn[t];
         const uint32_t i0 = start + k;
         const uint32_t i1 = i0 + half;
-        const float xr = re[i1] * wr - im[i1] * wi;
-        const float xi = re[i1] * wi + im[i1] * wr;
+        const real xr = re[i1] * wr - im[i1] * wi;
+        const real xi = re[i1] * wi + im[i1] * wr;
         re[i1] = re[i0] - xr;
         im[i1] = im[i0] - xi;
         re[i0] += xr;
@@ -131,20 +140,29 @@ inline void Radix2(float* re, float* im, uint32_t n, const float* cs, const floa
 
 }  // namespace fft_detail
 
-/* Complex transform, size a power of two. Storage: n/2 cos, n/2 sin. */
+/* Floats of caller storage per twiddle: the tables are real, Float64Array in the JS, so a double
+ * build gives each entry two float slots (and wants the storage 8-byte aligned). */
+inline constexpr uint32_t kTwiddleFloats = static_cast<uint32_t>(sizeof(real) / sizeof(float));
+inline bool TwiddleAligned(const float* p) {
+  return reinterpret_cast<uintptr_t>(p) % alignof(real) == 0u;
+}
+
+/* Complex transform, size a power of two. Storage: n/2 cos, n/2 sin, as real. */
 class Fft {
  public:
-  static constexpr uint32_t Samples(uint32_t n) { return 2u * (n / 2u); }
+  static constexpr uint32_t Samples(uint32_t n) { return kTwiddleFloats * 2u * (n / 2u); }
 
   bool Init(uint32_t n, float* buf, uint32_t len) {
     n_ = 0;
     if (!fft_detail::IsPow2(n) || (Samples(n) > 0u && (buf == nullptr || len < Samples(n)))) {
       return false;
     }
+    if (Samples(n) > 0u && !TwiddleAligned(buf)) return false;
     const uint32_t half = n / 2u;
-    for (uint32_t i = 0; i < half; ++i) fft_detail::FirstOctantCosSin(i, n, &buf[i], &buf[half + i]);
-    cs_ = buf;
-    sn_ = buf + half;
+    real* tw = reinterpret_cast<real*>(buf);
+    for (uint32_t i = 0; i < half; ++i) fft_detail::FirstOctantCosSin(i, n, &tw[i], &tw[half + i]);
+    cs_ = tw;
+    sn_ = tw + half;
     n_ = n;
     return true;
   }
@@ -161,7 +179,7 @@ class Fft {
   void Inverse(float* re, float* im) const {
     if (n_ == 0u) return;
     fft_detail::Radix2(re, im, n_, cs_, sn_, 1u, true);
-    const float inv = 1.0f / static_cast<float>(n_);
+    const real inv = 1.0_r / static_cast<real>(n_);
     for (uint32_t i = 0; i < n_; ++i) {
       re[i] *= inv;
       im[i] *= inv;
@@ -169,8 +187,8 @@ class Fft {
   }
 
  private:
-  const float* cs_ = nullptr;
-  const float* sn_ = nullptr;
+  const real* cs_ = nullptr;
+  const real* sn_ = nullptr;
   uint32_t n_ = 0;
 };
 
@@ -183,15 +201,17 @@ class Fft {
  */
 class RealFft {
  public:
-  static constexpr uint32_t Samples(uint32_t n) { return 2u * (n / 2u + 1u) + 2u * (n / 2u); }
+  static constexpr uint32_t Samples(uint32_t n) { return kTwiddleFloats * 2u * (n / 2u + 1u) + 2u * (n / 2u); }
 
   bool Init(uint32_t n, float* buf, uint32_t len) {
     n_ = 0;
     if (n < 2u || !fft_detail::IsPow2(n) || buf == nullptr || len < Samples(n)) return false;
+    if (!TwiddleAligned(buf)) return false;
     const uint32_t m = n / 2u;
-    tw_cos_ = buf;
-    tw_sin_ = buf + (m + 1u);
-    zr_ = buf + 2u * (m + 1u);
+    real* tw = reinterpret_cast<real*>(buf);
+    tw_cos_ = tw;
+    tw_sin_ = tw + (m + 1u);
+    zr_ = buf + kTwiddleFloats * 2u * (m + 1u);
     zi_ = zr_ + m;
     for (uint32_t k = 0; k <= m; ++k) fft_detail::FirstOctantCosSin(k, n, &tw_cos_[k], &tw_sin_[k]);
     for (uint32_t k = 0; k <= m; ++k) tw_sin_[k] = -tw_sin_[k]; /* sin(-2 pi k / n), as the JS */
@@ -212,22 +232,22 @@ class RealFft {
       zi[i] = in[2u * i + 1u];
     }
     Half(zr, zi, false);
-    re[0] = zr[0] + zi[0];
-    im[0] = 0.0f;
-    re[m] = zr[0] - zi[0];
-    im[m] = 0.0f;
+    re[0] = static_cast<real>(zr[0]) + zi[0];
+    im[0] = 0.0_r;
+    re[m] = static_cast<real>(zr[0]) - zi[0];
+    im[m] = 0.0_r;
     /* X[k] = Fe[k] + W^k Fo[k], X[m-k] = conj(Fe[k] - W^k Fo[k]), where
      * Fe and Fo are the transforms of the even and odd sample streams. */
     for (uint32_t k = 1; k <= (m >> 1); ++k) {
       const uint32_t j = m - k;
-      const float er = 0.5f * (zr[k] + zr[j]);
-      const float ei = 0.5f * (zi[k] - zi[j]);
-      const float or_ = 0.5f * (zi[k] + zi[j]);
-      const float oi = -0.5f * (zr[k] - zr[j]);
-      const float wr = tw_cos_[k];
-      const float wi = tw_sin_[k];
-      const float fr = or_ * wr - oi * wi;
-      const float fi = or_ * wi + oi * wr;
+      const real er = 0.5_r * (static_cast<real>(zr[k]) + zr[j]);
+      const real ei = 0.5_r * (static_cast<real>(zi[k]) - zi[j]);
+      const real or_ = 0.5_r * (static_cast<real>(zi[k]) + zi[j]);
+      const real oi = -0.5_r * (static_cast<real>(zr[k]) - zr[j]);
+      const real wr = tw_cos_[k];
+      const real wi = tw_sin_[k];
+      const real fr = or_ * wr - oi * wi;
+      const real fi = or_ * wi + oi * wr;
       re[k] = er + fr;
       im[k] = ei + fi;
       re[j] = er - fr;
@@ -241,24 +261,24 @@ class RealFft {
     const uint32_t m = n_ >> 1;
     float* zr = zr_;
     float* zi = zi_;
-    zr[0] = 0.5f * (re[0] + re[m]);
-    zi[0] = 0.5f * (re[0] - re[m]);
+    zr[0] = 0.5_r * (static_cast<real>(re[0]) + re[m]);
+    zi[0] = 0.5_r * (static_cast<real>(re[0]) - re[m]);
     for (uint32_t k = 1; k < m; ++k) {
       const uint32_t j = m - k;
-      const float fer = 0.5f * (re[k] + re[j]);
-      const float fei = 0.5f * (im[k] - im[j]);
-      const float dr = 0.5f * (re[k] - re[j]);
-      const float di = 0.5f * (im[k] + im[j]);
+      const real fer = 0.5_r * (static_cast<real>(re[k]) + re[j]);
+      const real fei = 0.5_r * (static_cast<real>(im[k]) - im[j]);
+      const real dr = 0.5_r * (static_cast<real>(re[k]) - re[j]);
+      const real di = 0.5_r * (static_cast<real>(im[k]) + im[j]);
       /* Fo[k] = D * W^-k */
-      const float wr = tw_cos_[k];
-      const float wi = -tw_sin_[k];
-      const float fr = dr * wr - di * wi;
-      const float fi = dr * wi + di * wr;
+      const real wr = tw_cos_[k];
+      const real wi = -tw_sin_[k];
+      const real fr = dr * wr - di * wi;
+      const real fi = dr * wi + di * wr;
       zr[k] = fer - fi;
       zi[k] = fei + fr;
     }
     Half(zr, zi, true);
-    const float inv = 1.0f / static_cast<float>(m);
+    const real inv = 1.0_r / static_cast<real>(m);
     for (uint32_t i = 0; i < m; ++i) {
       out[2u * i] = zr[i] * inv;
       out[2u * i + 1u] = zi[i] * inv;
@@ -273,8 +293,8 @@ class RealFft {
     fft_detail::Radix2(zr, zi, n_ >> 1, tw_cos_, tw_sin_, 2u, !inverse);
   }
 
-  float* tw_cos_ = nullptr;
-  float* tw_sin_ = nullptr;
+  real* tw_cos_ = nullptr;
+  real* tw_sin_ = nullptr;
   float* zr_ = nullptr;
   float* zi_ = nullptr;
   uint32_t n_ = 0;
@@ -282,18 +302,18 @@ class RealFft {
 
 /* Periodic Hann window: 0.5 - 0.5 cos(2 pi i / n). */
 inline void Hann(float* w, uint32_t n) {
-  for (uint32_t i = 0; i < n; ++i) w[i] = 0.5f - 0.5f * fft_detail::CosTurn(i, n);
+  for (uint32_t i = 0; i < n; ++i) w[i] = 0.5_r - 0.5_r * fft_detail::CosTurn(i, n);
 }
 
 /* Periodic Hamming window: 0.54 - 0.46 cos(2 pi i / n). */
 inline void Hamming(float* w, uint32_t n) {
-  for (uint32_t i = 0; i < n; ++i) w[i] = 0.54f - 0.46f * fft_detail::CosTurn(i, n);
+  for (uint32_t i = 0; i < n; ++i) w[i] = 0.54_r - 0.46_r * fft_detail::CosTurn(i, n);
 }
 
 /* Periodic 4-term Blackman-Harris window, sidelobes at -92 dB. cos(2t)
  * and cos(3t) are read at 2i and 3i modulo n, which is the same angle. */
 inline void BlackmanHarris(float* w, uint32_t n) {
-  const float a0 = 0.35875f, a1 = 0.48829f, a2 = 0.14128f, a3 = 0.01168f;
+  const real a0 = 0.35875_r, a1 = 0.48829_r, a2 = 0.14128_r, a3 = 0.01168_r;
   for (uint32_t i = 0; i < n; ++i) {
     const uint32_t i2 = static_cast<uint32_t>((2ull * i) % n);
     const uint32_t i3 = static_cast<uint32_t>((3ull * i) % n);

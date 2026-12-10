@@ -119,7 +119,7 @@ function numberOf(init, enums) {
   if (init === 'true') return 1;
   if (init === 'false') return 0;
   if (enums.has(init)) return enums.get(init);
-  const m = /^(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)f?$/.exec(init);
+  const m = /^(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?:f|_r)?$/.exec(init);
   return m ? Number(m[1]) : null;
 }
 

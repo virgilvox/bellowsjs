@@ -81,32 +81,32 @@ inline constexpr int kHarmonicMaxPartials = 64;
 class Harmonic {
  public:
   struct Params {
-    float brightness = 0.5f;
-    float even_odd = 0.5f;
-    float formant_shift = 1.0f;
-    float noise_mix = 0.1f;
-    float noise_color = 2.0f;
-    float portamento = 0.0f;
-    float attack = 0.01f;
-    float release = 0.3f;
-    float level = 0.8f;
+    real brightness = 0.5_r;
+    real even_odd = 0.5_r;
+    real formant_shift = 1.0_r;
+    real noise_mix = 0.1_r;
+    real noise_color = 2.0_r;
+    real portamento = 0.0_r;
+    real attack = 0.01_r;
+    real release = 0.3_r;
+    real level = 0.8_r;
   };
 
-  void Init(float sample_rate, Rng* rng) {
+  void Init(real sample_rate, Rng* rng) {
     Params d;
     Init(sample_rate, rng, d);
   }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
-    sr_ = SafeRate(sample_rate, static_cast<float>(BELLOWS_SAMPLE_RATE));
+  void Init(real sample_rate, Rng* rng, const Params& p) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     noise_.Init(sample_rate, NoiseColor::kWhite, rng);
     noise_bp_.Init(sample_rate);
     noise_bp_.SetMode(SvfMode::kBp);
     env_.Init(sample_rate);
     /* 5 ms of loudness smoothing, the frame path's whole contour. */
-    loud_coef_ = 1.0f - fm::Exp(-1.0f / (0.005f * sr_));
-    log_f0_ = fm::Log2(440.0f);
+    loud_coef_ = 1.0_r - fm::Exp(-1.0_r / (0.005_r * sr_));
+    log_f0_ = fm::Log2(440.0_r);
     log_target_ = log_f0_;
   }
 
@@ -114,24 +114,24 @@ class Harmonic {
    * nothing to recompute here. */
   void SetParams(const Params& p) { p_ = p; }
 
-  void NoteOn(float freq, float vel) {
-    const float f = Clamp(freq, 16.0f, sr_ * 0.45f);
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    const real f = Clamp(freq, 16.0_r, sr_ * 0.45_r);
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     log_target_ = fm::Log2(f);
-    const float port = Clamp(p_.portamento, 0.0f, 4.0f);
-    if (live_ && port > 0.0f) {
+    const real port = Clamp(p_.portamento, 0.0_r, 4.0_r);
+    if (live_ && port > 0.0_r) {
       /* Legato glide from the current pitch; a fresh voice snaps. */
-      glide_coef_ = 1.0f - fm::Exp(-1.0f / (port * sr_));
+      glide_coef_ = 1.0_r - fm::Exp(-1.0_r / (port * sr_));
     } else {
       log_f0_ = log_target_;
-      glide_coef_ = 1.0f;
-      phase_ = 0u;
+      glide_coef_ = 1.0_r;
+      phase_.Set(0.0_r);
       noise_bp_.Reset();
     }
     frame_mode_ = false;
     frame_gate_off_ = false;
     frame_amp_count_ = 0;
-    env_.Set(Clamp(p_.attack, 0.001f, 4.0f), 0.1f, 0.85f, Clamp(p_.release, 0.01f, 8.0f));
+    env_.Set(Clamp(p_.attack, 0.001_r, 4.0_r), 0.1_r, 0.85_r, Clamp(p_.release, 0.01_r, 8.0_r));
     env_.Trigger();
     ctrl_ = 0;
     live_ = true;
@@ -140,7 +140,7 @@ class Harmonic {
   void NoteOff() {
     if (frame_mode_) {
       frame_gate_off_ = true;
-      loud_target_ = 0.0f;
+      loud_target_ = 0.0_r;
     } else {
       env_.Release();
     }
@@ -165,17 +165,17 @@ class Harmonic {
    * Passing a pointer with count 0 clears the frame spectrum and falls back
    * to the parametric one, which is what an empty array does in the JS.
    */
-  void SetControlFrame(float f0, float loudness, const float* harmonics = nullptr,
+  void SetControlFrame(real f0, real loudness, const float* harmonics = nullptr,
                        int count = 0) {
     if (!frame_mode_) {
       frame_mode_ = true;
       frame_gate_off_ = false;
       live_ = true;
     }
-    log_target_ = fm::Log2(Clamp(f0, 16.0f, sr_ * 0.45f));
-    const float port = Clamp(p_.portamento, 0.0f, 4.0f);
-    glide_coef_ = port > 0.0f ? 1.0f - fm::Exp(-1.0f / (port * sr_)) : 1.0f;
-    loud_target_ = Clamp(loudness, 0.0f, 1.0f);
+    log_target_ = fm::Log2(Clamp(f0, 16.0_r, sr_ * 0.45_r));
+    const real port = Clamp(p_.portamento, 0.0_r, 4.0_r);
+    glide_coef_ = port > 0.0_r ? 1.0_r - fm::Exp(-1.0_r / (port * sr_)) : 1.0_r;
+    loud_target_ = Clamp(loudness, 0.0_r, 1.0_r);
     if (harmonics != nullptr) {
       const int n = ClampI(count, 0, kHarmonicMaxPartials);
       for (int k = 0; k < n; ++k) frame_amps_[k] = harmonics[k];
@@ -186,43 +186,43 @@ class Harmonic {
 
   void Process(float* l, float* r, int from, int to) {
     if (!live_) return;
-    const float level = p_.level;
-    const float n_mix = Clamp(p_.noise_mix, 0.0f, 1.0f);
+    const real level = p_.level;
+    const real n_mix = Clamp(p_.noise_mix, 0.0_r, 1.0_r);
     for (int i = from; i < to; ++i) {
       log_f0_ += glide_coef_ * (log_target_ - log_f0_);
-      const float f0 = fm::Exp2(log_f0_);
+      const real f0 = fm::PowTwo(log_f0_);
       if (ctrl_ <= 0) {
         Control(f0);
         ctrl_ = kCtrl;
       }
       --ctrl_;
 
-      phase_ += PhaseIncrement(f0 / sr_);
-      const float t = kTwoPi * (static_cast<float>(phase_) * kPhaseToUnit);
-      const float c1 = fm::Cos(t);
-      const float s1 = fm::Sin(t);
-      float sk = s1;
-      float ck = c1;
-      float harm = amps_[0] * s1;
+      phase_.Advance(f0 / sr_);
+      const real t = kTwoPi * phase_.Value();
+      const real c1 = fm::Cos(t);
+      const real s1 = fm::Sin(t);
+      real sk = s1;
+      real ck = c1;
+      real harm = amps_[0] * s1;
       const int count = harm_count_;
       for (int k = 1; k < count; ++k) {
-        const float s2 = sk * c1 + ck * s1;
+        const real s2 = sk * c1 + ck * s1;
         ck = ck * c1 - sk * s1;
         sk = s2;
         harm += amps_[k] * sk;
       }
 
-      const float nz = noise_bp_.Process(noise_.Process());
-      const float dry = harm * (1.0f - n_mix) + nz * n_mix;
+      const real nz = noise_bp_.Process(noise_.Process());
+      const real dry = harm * (1.0_r - n_mix) + nz * n_mix;
 
-      float gain;
+      real gain;
       if (frame_mode_) {
         loud_ += loud_coef_ * (loud_target_ - loud_);
         gain = loud_;
       } else {
         gain = env_.Process() * vel_;
       }
-      const float o = dry * gain * level;
+      const real o = dry * gain * level;
       l[i] += o;
       r[i] += o;
     }
@@ -238,11 +238,11 @@ class Harmonic {
  private:
   /* Spectral envelope and noise filter refresh divider. */
   static constexpr int kCtrl = 64;
-  static constexpr float kSilence = 1e-4f;
+  static constexpr real kSilence = 1e-4_r;
 
   /* Rebuild partial amplitudes and the noise filter for the current f0. */
-  void Control(float f0) {
-    const float nyq = sr_ * 0.45f;
+  void Control(real f0) {
+    const real nyq = sr_ * 0.45_r;
     /*
      * Partials that fit under 0.45 fs. The JS floors a double and clamps
      * after; the cast is done inside the range test instead, because
@@ -252,54 +252,54 @@ class Harmonic {
      * way a NaN takes the one partial path, which is the policy Clamp() in
      * config.h settled on for the same reason.
      */
-    const float fits = nyq / f0;
-    harm_count_ = fits >= static_cast<float>(kHarmonicMaxPartials)
+    const real fits = nyq / f0;
+    harm_count_ = fits >= static_cast<real>(kHarmonicMaxPartials)
                       ? kHarmonicMaxPartials
-                      : (fits >= 1.0f ? static_cast<int>(fits) : 1);
+                      : (fits >= 1.0_r ? static_cast<int>(fits) : 1);
 
     if (frame_mode_ && frame_amp_count_ > 0) {
-      float sum = 0.0f;
+      real sum = 0.0_r;
       for (int k = 0; k < kHarmonicMaxPartials; ++k) {
-        const float a = (k < frame_amp_count_ && k < harm_count_) ? frame_amps_[k] : 0.0f;
+        const real a = (k < frame_amp_count_ && k < harm_count_) ? frame_amps_[k] : 0.0_r;
         amps_[k] = a;
-        sum += a < 0.0f ? -a : a;
+        sum += a < 0.0_r ? -a : a;
       }
       /* Only normalize a frame that would clip; a quiet one keeps its own
        * loudness, which is the controller's business and not this class's. */
-      if (sum > 1.0f) {
-        const float norm = 1.0f / sum;
+      if (sum > 1.0_r) {
+        const real norm = 1.0_r / sum;
         for (int k = 0; k < harm_count_; ++k) amps_[k] *= norm;
       }
     } else {
-      const float tilt = 2.5f * (1.0f - Clamp(p_.brightness, 0.0f, 1.0f));
-      const float eo = Clamp(p_.even_odd, 0.0f, 1.0f);
-      const float even_gain = eo <= 0.5f ? eo * 2.0f : 1.0f;
-      const float odd_gain = eo >= 0.5f ? (1.0f - eo) * 2.0f : 1.0f;
-      const float corner = 3500.0f * Clamp(p_.formant_shift, 0.25f, 4.0f);
-      float sum = 0.0f;
+      const real tilt = 2.5_r * (1.0_r - Clamp(p_.brightness, 0.0_r, 1.0_r));
+      const real eo = Clamp(p_.even_odd, 0.0_r, 1.0_r);
+      const real even_gain = eo <= 0.5_r ? eo * 2.0_r : 1.0_r;
+      const real odd_gain = eo >= 0.5_r ? (1.0_r - eo) * 2.0_r : 1.0_r;
+      const real corner = 3500.0_r * Clamp(p_.formant_shift, 0.25_r, 4.0_r);
+      real sum = 0.0_r;
       for (int k = 0; k < kHarmonicMaxPartials; ++k) {
         if (k >= harm_count_) {
-          amps_[k] = 0.0f;
+          amps_[k] = 0.0_r;
           continue;
         }
         const int h = k + 1;
-        const float hf = static_cast<float>(h);
-        float a = fm::Pow(hf, -tilt);
+        const real hf = static_cast<real>(h);
+        real a = fm::Pow(hf, -tilt);
         a *= (h % 2 == 0) ? even_gain : odd_gain;
-        const float rel = (hf * f0) / corner;
-        a /= 1.0f + rel * rel * rel * rel;
+        const real rel = (hf * f0) / corner;
+        a /= 1.0_r + rel * rel * rel * rel;
         amps_[k] = a;
         sum += a;
       }
-      const float norm = 1.0f / (sum > 1.0f ? sum : 1.0f);
+      const real norm = 1.0_r / (sum > 1.0_r ? sum : 1.0_r);
       for (int k = 0; k < harm_count_; ++k) amps_[k] *= norm;
     }
 
-    const float bp_hz = Clamp(f0 * Clamp(p_.noise_color, 0.25f, 16.0f), 40.0f, nyq);
-    noise_bp_.Set(bp_hz, 1.5f);
+    const real bp_hz = Clamp(f0 * Clamp(p_.noise_color, 0.25_r, 16.0_r), 40.0_r, nyq);
+    noise_bp_.Set(bp_hz, 1.5_r);
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Params p_;
   NoiseGen noise_;
   Svf noise_bp_;
@@ -309,20 +309,20 @@ class Harmonic {
   float frame_amps_[kHarmonicMaxPartials] = {};
   int frame_amp_count_ = 0;
 
-  uint32_t phase_ = 0u;
-  float log_f0_ = 8.78135971352466f; /* log2(440) */
-  float log_target_ = 8.78135971352466f;
-  float glide_coef_ = 1.0f;
+  SweptPhase phase_;
+  real log_f0_ = 8.7813597135246599_r; /* log2(440) */
+  real log_target_ = 8.7813597135246599_r;
+  real glide_coef_ = 1.0_r;
   int harm_count_ = 0;
   int ctrl_ = 0;
 
-  float vel_ = 1.0f;
+  real vel_ = 1.0_r;
   bool live_ = false;
 
   /* Frame driven mode. */
   bool frame_mode_ = false;
   bool frame_gate_off_ = false;
-  float loud_ = 0.0f, loud_target_ = 0.0f, loud_coef_ = 1.0f;
+  real loud_ = 0.0_r, loud_target_ = 0.0_r, loud_coef_ = 1.0_r;
 };
 
 }  // namespace bellows

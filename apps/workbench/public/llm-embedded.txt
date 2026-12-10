@@ -168,22 +168,65 @@ class Bank
 Build-time configuration.
 
 constants:
-  float kPi = 3.14159265358979f
-  float kTwoPi = 6.28318530717959f
-  float kSqrtHalf = 0.70710678118655f
-  float kLn3 = 1.09861228866811f
-  float kLn100 = 4.60517018598809f
-  float kLn1000 = 6.90775527898214f
-  float kMaxSampleRate = 1.0e7f
+  bool kRealIsDouble = sizeof(real) == sizeof(double)
+  real kPi = 3.141592653589793_r
+  real kTwoPi = 6.283185307179586_r
+  real kSqrtHalf = 0.7071067811865476_r
+  real kLn3 = 1.0986122886681098_r
+  real kLn100 = 4.605170185988092_r
+  real kLn1000 = 6.907755278982137_r
+  real kMaxSampleRate = 1.0e7_r
   float kPhaseToUnit = 2.32830643653870e-10f
   float kPhaseScale = 4294967296.0f
 
 functions:
-  float Clamp(float v, float lo, float hi)
-  float SafeRate(float sr, float fallback)
+  real Clamp(real v, real lo, real hi)
+  real SafeRate(real sr, real fallback)
   int ClampI(int v, int lo, int hi)
   uint32_t PhaseIncrement(float cycles_per_sample)
   uint32_t PhaseFromCycles(float phase)
+
+class CyclePhase
+  public:
+    void SetIncrement(real cycles_per_sample)
+    void Set(real phase)
+    real Value() const
+    uint32_t Bits() const
+    bool Advance()
+
+class CyclePhase
+  public:
+    void SetIncrement(real cycles_per_sample)
+    void Set(real phase)
+    real Value() const
+    uint32_t Bits() const
+    bool Advance()
+
+class SweptPhase
+  public:
+    void Set(real phase)
+    real Value() const
+    void Advance(real cycles)
+
+class SweptPhase
+  public:
+    void Set(real phase)
+    real Value() const
+    void Advance(real cycles)
+
+class WrappedPhase
+  public:
+    void SetIncrement(real cycles)
+    void Reset()
+    real Value() const
+    void Advance()
+
+class WrappedPhase
+  public:
+    void SetIncrement(real cycles)
+    void Reset()
+    real Value() const
+    void Advance()
 
 ### bellows/kernel.h
 Transcription of the render core in src/kernel/engine.ts.
@@ -205,21 +248,21 @@ class EventRing
 template <class Voice, int kPoly, int kQueue = 64, int kRamps = 8>
 class Kernel
   public:
-    void Init(float sample_rate)
+    void Init(real sample_rate)
     void InitVoices(Args&&... args)
     Voice& VoiceAt(int i)
     void SetParamHandler(ParamFn fn, void* ctx)
     void SetTarget(uint8_t accept)
     uint32_t CurrentFrame() const
-    float SampleRate() const
+    real SampleRate() const
     void SetFrame(uint32_t frame)
-    uint32_t FrameAtSeconds(float seconds) const
-    uint32_t FramesFromNow(float seconds) const
+    uint32_t FrameAtSeconds(real seconds) const
+    uint32_t FramesFromNow(real seconds) const
     bool Push(const KernelEvent& e)
-    bool PushNoteOn(uint32_t frame, uint16_t note_id, float hz, float vel, uint8_t target = 0)
+    bool PushNoteOn(uint32_t frame, uint16_t note_id, real hz, real vel, uint8_t target = 0)
     bool PushNoteOff(uint32_t frame, uint16_t note_id, uint8_t target = 0)
-    bool PushParam(uint32_t frame, uint16_t param, float value, uint8_t target = 0)
-    bool PushParamRamp(uint32_t frame, uint16_t param, float value, float seconds, uint8_t target = 0)
+    bool PushParam(uint32_t frame, uint16_t param, real value, uint8_t target = 0)
+    bool PushParamRamp(uint32_t frame, uint16_t param, real value, real seconds, uint8_t target = 0)
     bool PushAllNotesOff(uint32_t frame, uint8_t target = 0)
     void Process(float* l, float* r, int n)
     int ActiveVoices() const
@@ -329,7 +372,7 @@ class VoicePool
   public:
     V& at(int i)
     int NoteIdAt(int i) const
-    void NoteOn(int note_id, float freq, float vel, uint32_t frame)
+    void NoteOn(int note_id, real freq, real vel, uint32_t frame)
     void NoteOff(int note_id)
     void Process(float* l, float* r, int from, int to)
     int ActiveCount() const
@@ -368,9 +411,29 @@ functions:
   float Tan(float x)
   float Atan2(float y, float x)
   float Sqrt(float x)
+  double Sin(double x)
+  double Cos(double x)
+  double Tanh(double x)
+  double Exp(double x)
+  double Exp2(double x)
+  double Log2(double x)
+  double Pow(double base, double e)
+  double Log(double x)
+  double Tan(double x)
+  double Atan2(double y, double x)
+  double Sqrt(double x)
+  double Floor(double x)
+  float Abs(float x)
+  double Abs(double x)
+  double Ceil(double x)
   float CentsRatio(float cents)
   float SemisRatio(float semis)
   float DbToGain(float db)
+  float PowTwo(float x)
+  double PowTwo(double x)
+  double CentsRatio(double cents)
+  double SemisRatio(double semis)
+  double DbToGain(double db)
 
 ### bellows/core/prng.h
 Direct transcription of src/core/prng.ts. All uint32 ops, so streams
@@ -383,8 +446,8 @@ class Rng
     public: void Init(uint32_t seed)
     void Init(const char* label)
     uint32_t NextU32()
-    float Next()
-    float Bipolar()
+    real Next()
+    real Bipolar()
 
 ## dsp
 
@@ -395,8 +458,8 @@ constants:
   int kBlepKernelHalf = 16
   int kBlepTableRes = 64
   int kBlepTableLen = 2049
-  float kBlepStep[kBlepTableLen] = { 0.00000000f, -0.00000456304134f, -0.00000916611016f, -0.00
-  float kBlepRamp[kBlepTableLen] = { 0.00000000f, -3.56487604e-8f, -1.42907757e-7f, -3.22333520
+  real kBlepStep[kBlepTableLen] = { 0.0_r, -0.0000045630413360583345_r, -0.0000091661101612517
+  real kBlepRamp[kBlepTableLen] = { 0.0_r, -3.5648760437955738e-8_r, -1.4290775651069095e-7_r,
 
 ### bellows/dsp/delayline.h
 Transcription of src/dsp/delayline.ts.
@@ -405,10 +468,10 @@ class DelayLineExt
   public:
     public: void Init(float* buf, uint32_t cap)
     void Clear()
-    void Write(float x)
-    float ReadInt(int32_t d) const
-    float ReadLinear(float d) const
-    float ReadCubic(float d) const
+    void Write(real x)
+    real ReadInt(int32_t d) const
+    real ReadLinear(real d) const
+    real ReadCubic(real d) const
     uint32_t MaxDelay() const
 
 template <uint32_t kSamples>
@@ -423,39 +486,43 @@ enum class Stage: kIdle, kAttack, kDecay, kSustain, kRelease
 
 class Adsr
   public:
-    void Init(float sample_rate)
-    void Set(float a, float d, float s, float r)
+    void Init(real sample_rate)
+    void Set(real a, real d, real s, real r)
     void Trigger()
     void Release()
     void Reset()
-    float Process()
+    real Process()
     bool Active() const
-    float Level() const
+    real Level() const
 
 class ExpDecay
   public:
-    public: void Init(float sample_rate)
-    void SetTime(float sec)
-    void Trigger(float v = 1.0f)
-    float Process()
-    float Level() const
+    public: void Init(real sample_rate)
+    void SetTime(real sec)
+    void Trigger(real v = 1.0_r)
+    real Process()
+    real Level() const
 
 class Smoother
   public:
-    public: void Init(float sample_rate, float time_sec)
-    void SetTarget(float v)
-    void Snap(float v)
-    float Process()
-    float Value() const
+    public: void Init(real sample_rate, real time_sec)
+    void SetTarget(real v)
+    void Snap(real v)
+    real Process()
+    real Value() const
 
 ### bellows/dsp/fft.h
 Transcription of src/dsp/fft.ts.
 
+constants:
+  uint32_t kTwiddleFloats = static_cast<uint32_t>(sizeof(real) / sizeof(float))
+
 functions:
   bool IsPow2(uint32_t n)
-  void FirstOctantCosSin(uint32_t k, uint32_t n, float* c, float* s)
-  float CosTurn(uint32_t i, uint32_t n)
-  void Radix2(float* re, float* im, uint32_t n, const float* cs, const float* sn, uint32_t stride, bool inverse)
+  void FirstOctantCosSin(uint32_t k, uint32_t n, real* c, real* s)
+  real CosTurn(uint32_t i, uint32_t n)
+  void Radix2(float* re, float* im, uint32_t n, const real* cs, const real* sn, uint32_t stride, bool inverse)
+  bool TwiddleAligned(const float* p)
   void Hann(float* w, uint32_t n)
   void Hamming(float* w, uint32_t n)
   void BlackmanHarris(float* w, uint32_t n)
@@ -483,31 +550,31 @@ enum class SvfMode: kLp, kHp, kBp, kNotch, kPeak, kAllpass, kBell, kLowShelf, kH
 
 class Svf
   public:
-    public: void Init(float sample_rate)
+    public: void Init(real sample_rate)
     void SetMode(SvfMode m)
-    void Set(float cutoff_hz, float q, float gain_db = 0.0f)
-    float Process(float x)
+    void Set(real cutoff_hz, real q, real gain_db = 0.0_r)
+    real Process(real x)
     void Reset()
 
 class LadderFilter
   public:
-    public: void Init(float sample_rate)
-    void Set(float cutoff_hz, float resonance, float drive = 1.0f)
-    float Process(float x)
+    public: void Init(real sample_rate)
+    void Set(real cutoff_hz, real resonance, real drive = 1.0_r)
+    real Process(real x)
     void Reset()
 
 class OnePole
   public:
-    public: void Init(float sample_rate)
-    void SetLowpass(float hz)
-    void SetHighpass(float hz)
-    float Process(float x)
+    public: void Init(real sample_rate)
+    void SetLowpass(real hz)
+    void SetHighpass(real hz)
+    real Process(real x)
     void Reset()
 
 class DcBlocker
   public:
-    public: void Init(float sample_rate)
-    float Process(float x)
+    public: void Init(real sample_rate)
+    real Process(real x)
     void Reset()
 
 ### bellows/dsp/hilbert.h
@@ -515,9 +582,9 @@ Transcription of the HilbertPair in src/fx/freqshift.ts.
 
 class HilbertPair
   public:
-    void Process(float x)
-    float I() const
-    float Q() const
+    void Process(real x)
+    real I() const
+    real Q() const
     void Reset()
 
 ### bellows/dsp/lfo.h
@@ -530,11 +597,11 @@ constants:
 
 class Lfo
   public:
-    public: void Init(float sample_rate, Rng* rng = nullptr)
-    void SetFreq(float hz)
+    public: void Init(real sample_rate, Rng* rng = nullptr)
+    void SetFreq(real hz)
     void SetShape(LfoShape s)
-    void Reset(float phase = 0.0f)
-    float Process()
+    void Reset(real phase = 0.0_r)
+    real Process()
 
 ### bellows/dsp/noise.h
 Transcription of src/dsp/noise.ts. The Rng is held by reference so a
@@ -543,9 +610,9 @@ enum class NoiseColor: kWhite, kPink, kBrown, kVelvet, kCrackle
 
 class NoiseGen
   public:
-    public: void Init(float sample_rate, NoiseColor color, Rng* rng)
+    public: void Init(real sample_rate, NoiseColor color, Rng* rng)
     void SetColor(NoiseColor c)
-    float Process()
+    real Process()
 
 ### bellows/dsp/oscillators.h
 Transcription of src/dsp/oscillators.ts. The Kaiser-sinc BLEP/BLAMP
@@ -554,31 +621,31 @@ enum class BlepShape: kSaw, kSquare, kTriangle, kSine
 
 class BlepOsc
   public:
-    public: void Init(float sample_rate)
+    public: void Init(real sample_rate)
     void SetShape(BlepShape s)
-    void SetFreq(float hz)
-    void SetPulseWidth(float pw)
-    void Reset(float phase = 0.0f)
-    float Process()
-    float ProcessSaw()
-    float ProcessSquare()
-    float ProcessTriangle()
-    float ProcessSine()
+    void SetFreq(real hz)
+    void SetPulseWidth(real pw)
+    void Reset(real phase = 0.0_r)
+    real Process()
+    real ProcessSaw()
+    real ProcessSquare()
+    real ProcessTriangle()
+    real ProcessSine()
 
 class SineOsc
   public:
-    public: void Init(float sample_rate)
-    void SetFreq(float hz)
-    void Reset(float phase = 0.0f)
-    float Process()
-    float ProcessPm(float pm)
+    public: void Init(real sample_rate)
+    void SetFreq(real hz)
+    void Reset(real phase = 0.0_r)
+    real Process()
+    real ProcessPm(real pm)
 
 ### bellows/dsp/oversample.h
 Transcription of src/dsp/oversample.ts.
 
 constants:
   int kHalfbandOddTaps = 16
-  float kHalfbandOdd[kHalfbandOddTaps] = { -0.0000746390271f, 0.000853939594f, -0.00322899957f, 0.008
+  real kHalfbandOdd[kHalfbandOddTaps] = { -0.000074639027065050059_r, 0.00085393959353168535_r, -0.0
   int kHalfbandCenter = 16
 
 class HalfbandUpStage
@@ -624,22 +691,22 @@ class StftProcessorExt
     public: static constexpr uint32_t Samples(uint32_t n, uint32_t hop)
     bool Init(StftCommon* common, float* buf, uint32_t len)
     uint32_t Latency() const
-    template <class F> float Tick(float x, F&& spectral)
+    template <class F> real Tick(real x, F&& spectral)
     void Reset()
 
 ### bellows/dsp/waveshaper.h
 Transcription of src/dsp/waveshaper.ts.
 
 functions:
-  float TanhShape(float x, float drive)
-  float SoftClip(float x)
-  float HardClip(float x)
-  float Foldback(float x, float gain)
+  real TanhShape(real x, real drive)
+  real SoftClip(real x)
+  real HardClip(real x)
+  real Foldback(real x, real gain)
 
 class TableShaper
   public:
     public: void Init(const float* table, int len)
-    float Process(float x) const
+    real Process(real x) const
 
 ### bellows/dsp/wavetable.h
 Transcription of src/dsp/wavetable.ts, the reading half.
@@ -654,13 +721,13 @@ class WavetableMip
 
 class WavetableOsc
   public:
-    public: void Init(float sample_rate)
-    void Init(float sample_rate, const WavetableMip& table)
+    public: void Init(real sample_rate)
+    void Init(real sample_rate, const WavetableMip& table)
     void SetTable(const WavetableMip& t)
-    void SetFreq(float hz)
-    void SetPosition(float pos)
-    void Reset(float phase = 0.0f)
-    float Process()
+    void SetFreq(real hz)
+    void SetPosition(real pos)
+    void Reset(real phase = 0.0_r)
+    real Process()
     int Level() const
 
 ### bellows/dsp/wavetable_tables.h
@@ -678,23 +745,23 @@ constants:
 Transcription of src/engines/additive.ts.
 
 constants:
-  float kAdditiveFreqLimit = 0.45f
+  real kAdditiveFreqLimit = 0.45_r
 
 template <int kMaxPartials = 32>
 class Additive
   Params:
-    float morph = 0.0f
-    float inharm = 0.0f
-    float decay = 2.0f
-    float rolloff = 0.8f
-    float attack = 0.002f
-    float release = 0.3f
-    float gain = 1.0f
+    real morph = 0.0_r
+    real inharm = 0.0_r
+    real decay = 2.0_r
+    real rolloff = 0.8_r
+    real attack = 0.002_r
+    real release = 0.3_r
+    real gain = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -704,70 +771,70 @@ Transcription of src/engines/drums.ts. Kick, Snare, Hat, Clap, Tom.
 
 class Kick
   Params:
-    float click_tune = 6.0f
-    float pitch_decay = 0.05f
-    float decay = 0.4f
-    float drive = 2.0f
+    real click_tune = 6.0_r
+    real pitch_decay = 0.05_r
+    real decay = 0.4_r
+    real drive = 2.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Snare
   Params:
-    float tone = 0.5f
-    float decay = 0.18f
-    float snap = 0.15f
+    real tone = 0.5_r
+    real decay = 0.18_r
+    real snap = 0.15_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Hat
   Params:
-    float decay = 0.08f
-    float tone = 1.0f
+    real decay = 0.08_r
+    real tone = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Clap
   Params:
-    float decay = 0.25f
-    float spread = 0.012f
-    float tone = 1200.0f
+    real decay = 0.25_r
+    real spread = 0.012_r
+    real tone = 1200.0_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Tom
   Params:
-    float decay = 0.35f
-    float sweep = 0.08f
-    float noise = 0.15f
+    real decay = 0.35_r
+    real sweep = 0.08_r
+    real noise = 0.15_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -776,8 +843,8 @@ class Tom
 Transcription of src/engines/fm.ts.
 
 constants:
-  float kFmModDepth = 4.0f
-  float kFmFbDepth = kPi
+  real kFmModDepth = 4.0_r
+  real kFmFbDepth = kPi
   FmAlgo kFmAlgos2[] = { {{0x02, 0, 0, 0, 0, 0}, 0x01, 1, 1}, {{0x00, 0, 0, 0, 0, 0
   FmAlgo kFmAlgos4[] = { {{0x02, 0x04, 0x08, 0, 0, 0}, 0x01, 1, 3}, {{0x06, 0x00, 0
   FmAlgo kFmAlgos6[] = { {{0x02, 0x00, 0x08, 0x10, 0x20, 0x00}, 0x05, 2, 5}, {{0x02
@@ -786,20 +853,20 @@ class FmAlgo
 
 class Fm
   Params:
-    float ops = 4.0f
-    float algorithm = 1.0f
-    float feedback = 0.0f
-    float brightness = 0.5f
-    float attack = 0.003f, decay = 0.3f, sustain = 0.7f, release = 0.3f
-    float m_attack = 0.002f, m_decay = 0.4f, m_sustain = 0.5f, m_release = 0.2f
-    float ratio[kMaxOps] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f}
-    float level[kMaxOps] = {1.0f, 0.6f, 0.5f, 0.4f, 0.4f, 0.3f}
-    float fixed_hz[kMaxOps] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}
+    real ops = 4.0_r
+    real algorithm = 1.0_r
+    real feedback = 0.0_r
+    real brightness = 0.5_r
+    real attack = 0.003_r, decay = 0.3_r, sustain = 0.7_r, release = 0.3_r
+    real m_attack = 0.002_r, m_decay = 0.4_r, m_sustain = 0.5_r, m_release = 0.2_r
+    real ratio[kMaxOps] = {1.0_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r}
+    real level[kMaxOps] = {1.0_r, 0.6_r, 0.5_r, 0.4_r, 0.4_r, 0.3_r}
+    real fixed_hz[kMaxOps] = {0.0_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r, 0.0_r}
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -815,17 +882,17 @@ constants:
 
 class Formant
   Params:
-    float vowel = 0.0f
-    float breath = 0.1f
-    float vibrato_rate = 5.0f
-    float vibrato_depth = 0.25f
-    float shape = 0.0f
-    float level = 1.0f
+    real vowel = 0.0_r
+    real breath = 0.1_r
+    real vibrato_rate = 5.0_r
+    real vibrato_depth = 0.25_r
+    real shape = 0.0_r
+    real level = 1.0_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -835,30 +902,39 @@ Transcription of src/engines/granular.ts: a grain cloud over a mono
 
 functions:
   const float* Hann()
+  int64_t Whole(int64_t p)
+  real Frac(int64_t p)
+  int64_t Whole(double p)
+  real Frac(double p)
+
+template <bool kDouble>
+class Pos
 
 class Granular
   Params:
-    float grain_size = 80.0f
-    float density = 20.0f
-    float position = 0.25f
-    float spray = 0.05f
-    float pitch = 1.0f
-    float pitch_jitter = 0.0f
-    float spread = 0.5f
-    float reverse = 0.0f
-    float base_note = 69.0f
-    float level = 0.9f
+    real grain_size = 80.0_r
+    real density = 20.0_r
+    real position = 0.25_r
+    real spray = 0.05_r
+    real pitch = 1.0_r
+    real pitch_jitter = 0.0_r
+    real spread = 0.5_r
+    real reverse = 0.0_r
+    real base_note = 69.0_r
+    real level = 0.9_r
   public:
     void FillTestTone(float* out)
-    void Init(float sample_rate, Rng* rng, const float* buffer, uint32_t frames, float buffer_rate)
-    void Init(float sample_rate, Rng* rng, const float* buffer, uint32_t frames, float buffer_rate, const Params& p)
+    void Init(real sample_rate, Rng* rng, const float* buffer, uint32_t frames, real buffer_rate)
+    void Init(real sample_rate, Rng* rng, const float* buffer, uint32_t frames, real buffer_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Grain
+
+class Pos
 
 ### bellows/engines/harmonic.h
 Transcription of src/engines/harmonic.ts.
@@ -868,22 +944,22 @@ constants:
 
 class Harmonic
   Params:
-    float brightness = 0.5f
-    float even_odd = 0.5f
-    float formant_shift = 1.0f
-    float noise_mix = 0.1f
-    float noise_color = 2.0f
-    float portamento = 0.0f
-    float attack = 0.01f
-    float release = 0.3f
-    float level = 0.8f
+    real brightness = 0.5_r
+    real even_odd = 0.5_r
+    real formant_shift = 1.0_r
+    real noise_mix = 0.1_r
+    real noise_color = 2.0_r
+    real portamento = 0.0_r
+    real attack = 0.01_r
+    real release = 0.3_r
+    real level = 0.8_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
-    void SetControlFrame(float f0, float loudness, const float* harmonics = nullptr, int count = 0)
+    void SetControlFrame(real f0, real loudness, const float* harmonics = nullptr, int count = 0)
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
@@ -893,23 +969,23 @@ Transcription of src/engines/modal.ts.
 constants:
   int kModalMaxModes = 24
   int kModalTableModes = 8
-  ModalMaterial kModalMaterials[] = { {6, 1.0f, {1.0f, 2.756f, 5.404f, 8.933f, 13.345f, 18.638f,
+  ModalMaterial kModalMaterials[] = { {6, 1.0_r, {1.0_r, 2.756_r, 5.404_r, 8.933_r, 13.345_r, 18
   int kModalMaterialCount = static_cast<int>(sizeof(kModalMaterials) / sizeof(kModalMate
 
 class ModalMaterial
 
 class Modal
   Params:
-    float material = 0.0f
-    float decay = 2.0f
-    float brightness = 0.5f
-    float strike_hardness = 0.6f
-    float level = 0.6f
+    real material = 0.0_r
+    real decay = 2.0_r
+    real brightness = 0.5_r
+    real strike_hardness = 0.6_r
+    real level = 0.6_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -923,24 +999,24 @@ class NoiseSynth
   Params:
     NoiseColor color = NoiseColor::kWhite
     NoiseFilterMode filter_mode = NoiseFilterMode::kLp
-    float cutoff = 2000.0f
-    float resonance = 0.1f
-    float env_amount = 0.0f
-    float key_track = 0.0f
-    float attack = 0.002f
-    float decay = 0.15f
-    float sustain = 0.3f
-    float release = 0.1f
-    float f_attack = 0.001f
-    float f_decay = 0.12f
-    float f_sustain = 0.0f
-    float f_release = 0.1f
-    float pan = 0.0f
+    real cutoff = 2000.0_r
+    real resonance = 0.1_r
+    real env_amount = 0.0_r
+    real key_track = 0.0_r
+    real attack = 0.002_r
+    real decay = 0.15_r
+    real sustain = 0.3_r
+    real release = 0.1_r
+    real f_attack = 0.001_r
+    real f_decay = 0.12_r
+    real f_sustain = 0.0_r
+    real f_release = 0.1_r
+    real pan = 0.0_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -951,18 +1027,18 @@ Transcription of src/engines/pluck.ts.
 template <int kMinFreqHz = 20, int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Pluck
   Params:
-    float damp = 0.35f
-    float pick_pos = 0.28f
-    float excite_type = 0.0f
-    float decay = 2.5f
-    float level = 0.9f
+    real damp = 0.35_r
+    real pick_pos = 0.28_r
+    real excite_type = 0.0_r
+    real decay = 2.5_r
+    real level = 0.9_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
-    float MinFreq() const
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
+    real MinFreq() const
     void SetParams(const Params& p)
-    float Freq() const
-    void NoteOn(float freq, float vel)
+    real Freq() const
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -985,33 +1061,38 @@ class SamplerBank
 
 class HoldAdsr
   public:
-    public: void Init(float sample_rate)
-    void Set(float attack, float hold, float decay, float sustain, float release)
+    public: void Init(real sample_rate)
+    void Set(real attack, real hold, real decay, real sustain, real release)
     void Trigger()
     void Release()
-    float Next()
+    real Next()
     bool Active() const
+
+template <bool kDouble>
+class Pos
 
 class Sampler
   Params:
-    float attack = 0.002f
-    float decay = 0.1f
-    float sustain = 1.0f
-    float release = 0.25f
-    float loop_xfade = 8.0f
-    float veltrack = 100.0f
-    float gain = 0.0f
-    float pan = 0.0f
+    real attack = 0.002_r
+    real decay = 0.1_r
+    real sustain = 1.0_r
+    real release = 0.25_r
+    real loop_xfade = 8.0_r
+    real veltrack = 100.0_r
+    real gain = 0.0_r
+    real pan = 0.0_r
   public:
-    void Init(float sample_rate, SamplerBank* bank)
-    void Init(float sample_rate, SamplerBank* bank, const Params& p)
+    void Init(real sample_rate, SamplerBank* bank)
+    void Init(real sample_rate, SamplerBank* bank, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
 class Layer
+
+class Pos
 
 ### bellows/engines/tube.h
 Transcription of the TubeVoice half of src/engines/waveguide.ts.
@@ -1019,18 +1100,18 @@ Transcription of the TubeVoice half of src/engines/waveguide.ts.
 template <int kMinFreqHz = 20, int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Tube
   Params:
-    float breath = 0.85f
-    float noise = 0.1f
-    float level = 0.7f
-    float glide = 0.03f
-    float legato_scratch = 0.15f
+    real breath = 0.85_r
+    real noise = 0.1_r
+    real level = 0.7_r
+    real glide = 0.03_r
+    real legato_scratch = 0.15_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
-    void Glide(float target_hz)
+    void Glide(real target_hz)
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
@@ -1039,25 +1120,25 @@ Transcription of src/engines/va.ts: two BLEP oscillators plus a square
 
 class Va
   Params:
-    float shape = 0.0f
-    float detune = 7.0f
-    float sub = 0.0f
-    float cutoff = 9000.0f
-    float resonance = 0.2f
-    float filter_type = 0.0f
-    float env_amount = 0.0f
-    float attack = 0.005f, decay = 0.1f, sustain = 0.8f, release = 0.2f
-    float f_attack = 0.003f, f_decay = 0.15f, f_sustain = 0.5f, f_release = 0.2f
-    float drift = 0.0f
-    float pan = 0.0f
-    float vel_level = 0.5f
-    float vel_filter = 0.0f
+    real shape = 0.0_r
+    real detune = 7.0_r
+    real sub = 0.0_r
+    real cutoff = 9000.0_r
+    real resonance = 0.2_r
+    real filter_type = 0.0_r
+    real env_amount = 0.0_r
+    real attack = 0.005_r, decay = 0.1_r, sustain = 0.8_r, release = 0.2_r
+    real f_attack = 0.003_r, f_decay = 0.15_r, f_sustain = 0.5_r, f_release = 0.2_r
+    real drift = 0.0_r
+    real pan = 0.0_r
+    real vel_level = 0.5_r
+    real vel_filter = 0.0_r
   public:
-    void Init(float sample_rate, Rng* rng)
-    void Init(float sample_rate, Rng* rng, const Params& p)
+    void Init(real sample_rate, Rng* rng)
+    void Init(real sample_rate, Rng* rng, const Params& p)
     void SetParams(const Params& p)
-    void SetFreq(float freq)
-    void NoteOn(float freq, float vel)
+    void SetFreq(real freq)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -1071,68 +1152,72 @@ constants:
   int kStringTotalModes = kStringBodyModes + kStringForestModes
   int kStringBodyAnchors = 4
   int kStringDispersionStages = 4
-  float kStringAnchorS[kStringBodyAnchors] = {0.0f, 0.18f, 0.62f, 1.0f}
-  float kStringForestF[kStringForestModes] = { 893.797992f, 819.650089f, 1065.59403f, 1103.42953f, 1571.7
-  float kStringForestQ[kStringForestModes] = { 16.0636552f, 24.9933025f, 20.8635211f, 13.8087731f, 14.384
-  float kStringForestG[kStringForestModes] = { 0.366847425f, -0.308274551f, 0.373796395f, -0.341595155f, 
+  real kStringAnchorS[kStringBodyAnchors] = {0.0_r, 0.18_r, 0.62_r, 1.0_r}
+  real kStringForestF[kStringForestModes] = { 893.79799182713032_r, 819.65008895326002_r, 1065.594026024
+  real kStringForestQ[kStringForestModes] = { 16.063655195757747_r, 24.993302546674386_r, 20.86352110141
+  real kStringForestG[kStringForestModes] = { 0.36684742486104371_r, -0.30827455057296904_r, 0.373796395
 
 template <int kMinFreqHz = 20, int kSampleRate = BELLOWS_SAMPLE_RATE, bool kSecondPolarization = true>
 class Waveguide
   Params:
-    float damp = 0.35f
-    float sustain = 0.6f
-    float dispersion = 0.0f
-    float bow = 0.0f
-    float bow_pressure = 0.5f
-    float bow_speed = 0.5f
-    float level = 0.9f
-    float body = 0.0f
-    float body_size = 0.0f
-    float bow_noise = 0.0f
-    float attack_bite = 0.0f
-    float vib_rate = 6.1f
-    float vib_depth = 0.0f
-    float vib_onset = 0.3f
-    float bow_pos = 0.11f
-    float dynamics = 0.0f
-    float pol_detune = 0.0f
-    float glide = 0.03f
-    float legato_scratch = 0.15f
+    real damp = 0.35_r
+    real sustain = 0.6_r
+    real dispersion = 0.0_r
+    real bow = 0.0_r
+    real bow_pressure = 0.5_r
+    real bow_speed = 0.5_r
+    real level = 0.9_r
+    real body = 0.0_r
+    real body_size = 0.0_r
+    real bow_noise = 0.0_r
+    real attack_bite = 0.0_r
+    real vib_rate = 6.1_r
+    real vib_depth = 0.0_r
+    real vib_onset = 0.3_r
+    real bow_pos = 0.11_r
+    real dynamics = 0.0_r
+    real pol_detune = 0.0_r
+    real glide = 0.03_r
+    real legato_scratch = 0.15_r
   public:
-    void Init(float sample_rate, Rng* rng, Rng* note_rng)
-    void Init(float sample_rate, Rng* rng, Rng* note_rng, const Params& p)
+    void Init(real sample_rate, Rng* rng, Rng* note_rng)
+    void Init(real sample_rate, Rng* rng, Rng* note_rng, const Params& p)
     void SetParams(const Params& p)
-    float MinFreq() const
-    float Freq() const
-    void NoteOn(float freq, float vel)
+    real MinFreq() const
+    real Freq() const
+    void NoteOn(real freq, real vel)
     void NoteOff()
-    void Glide(float target_hz)
+    void Glide(real target_hz)
     void Process(float* l, float* r, int from, int to)
     bool Active() const
+
+class Clock
+
+class Clock
 
 ### bellows/engines/wavetable.h
 Transcription of src/engines/wavetable.ts.
 
 class Wavetable
   Params:
-    float position = 0.0f
-    float scan_rate = 0.5f
-    float scan_depth = 0.0f
-    float env_to_position = 0.0f
-    float attack = 0.005f
-    float decay = 0.1f
-    float sustain = 0.8f
-    float release = 0.2f
-    float filter = 0.0f
-    float cutoff = 8000.0f
-    float resonance = 0.1f
-    float pan = 0.0f
+    real position = 0.0_r
+    real scan_rate = 0.5_r
+    real scan_depth = 0.0_r
+    real env_to_position = 0.0_r
+    real attack = 0.005_r
+    real decay = 0.1_r
+    real sustain = 0.8_r
+    real release = 0.2_r
+    real filter = 0.0_r
+    real cutoff = 8000.0_r
+    real resonance = 0.1_r
+    real pan = 0.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
-    void Init(float sample_rate, const WavetableMip& table, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
+    void Init(real sample_rate, const WavetableMip& table, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -1142,17 +1227,17 @@ Transcription of src/engines/westcoast.ts.
 
 class WestCoast
   Params:
-    float fold_amount = 0.35f
-    float fold_stages = 2.0f
-    float fold_env = 0.5f
-    float lpg_color = 0.7f
-    float lpg_decay = 0.5f
-    float level = 0.8f
+    real fold_amount = 0.35_r
+    real fold_stages = 2.0_r
+    real fold_env = 0.5_r
+    real lpg_color = 0.7_r
+    real lpg_decay = 0.5_r
+    real level = 0.8_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
-    void NoteOn(float freq, float vel)
+    void NoteOn(real freq, real vel)
     void NoteOff()
     void Process(float* l, float* r, int from, int to)
     bool Active() const
@@ -1163,28 +1248,28 @@ class WestCoast
 Transcription of src/fx/delay.ts: the clean stereo delay, the tape
 
 constants:
-  float kWowDepthSec = 0.004f
-  float kFlutterDepthSec = 0.0004f
+  real kWowDepthSec = 0.004_r
+  real kFlutterDepthSec = 0.0004_r
   uint32_t kTapeHissSeed = Xmur3("fx/tapeDelay/hiss")
   uint32_t kMtApL[2] = {113, 173}
   uint32_t kMtApR[2] = {127, 181}
 
 functions:
-  uint32_t CeilU(float x)
+  uint32_t CeilU(real x)
   uint32_t Scale44k(uint32_t n, uint32_t sr)
-  uint32_t TapeDelaySamples(uint32_t sample_rate, float max_sec)
-  uint32_t MultitapSamples(uint32_t sample_rate, float max_sec)
+  uint32_t TapeDelaySamples(uint32_t sample_rate, real max_sec)
+  uint32_t MultitapSamples(uint32_t sample_rate, real max_sec)
 
 class StereoDelayExt
   Params:
-    float time_l = 0.35f
-    float time_r = 0.5f
-    float feedback = 0.4f
-    float cross_feedback = 0.0f
-    float damping = 8000.0f
-    float mix = 0.35f
+    real time_l = 0.35_r
+    real time_r = 0.5_r
+    real feedback = 0.4_r
+    real cross_feedback = 0.0_r
+    real damping = 8000.0_r
+    real mix = 0.35_r
   public:
-    void Init(float sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, float max_sec = 0.0f)
+    void Init(real sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, real max_sec = 0.0_r)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1192,35 +1277,35 @@ class StereoDelayExt
 template <uint32_t kMaxMs = 500, uint32_t kSampleRate = BELLOWS_SAMPLE_RATE>
 class StereoDelay
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
 
 class TapeHead
   public:
-    public: void Init(float sample_rate, float* buf, uint32_t cap)
-    void SetTone(float hz)
-    float Tick(float x, float read_pos, float fb, float drive, float hiss)
+    public: void Init(real sample_rate, float* buf, uint32_t cap)
+    void SetTone(real hz)
+    real Tick(real x, real read_pos, real fb, real drive, real hiss)
     void Reset()
 
 class Allpass
   public:
     public: void Init(float* buf, uint32_t cap, uint32_t len)
-    void SetGain(float g)
-    float Process(float x)
+    void SetGain(real g)
+    real Process(real x)
     void Reset()
 
 class TapeDelayExt
   Params:
-    float time = 0.35f
-    float feedback = 0.45f
-    float wow = 0.3f
-    float flutter = 0.15f
-    float saturation = 0.4f
-    float tone = 4500.0f
-    float hiss = 0.0f
-    float mix = 0.35f
+    real time = 0.35_r
+    real feedback = 0.45_r
+    real wow = 0.3_r
+    real flutter = 0.15_r
+    real saturation = 0.4_r
+    real tone = 4500.0_r
+    real hiss = 0.0_r
+    real mix = 0.35_r
   public:
-    void Init(float sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, float max_sec = 0.0f)
+    void Init(real sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, real max_sec = 0.0_r)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1228,17 +1313,17 @@ class TapeDelayExt
 template <uint32_t kMaxMs = 500, uint32_t kSampleRate = BELLOWS_SAMPLE_RATE>
 class TapeDelay
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
 
 class MultitapExt
   Params:
-    float time[kTaps] = {0.125f, 0.25f, 0.375f, 0.5f}
-    float level[kTaps] = {1.0f, 0.8f, 0.6f, 0.45f}
-    float diffusion = 0.4f
-    float mix = 0.5f
+    real time[kTaps] = {0.125_r, 0.25_r, 0.375_r, 0.5_r}
+    real level[kTaps] = {1.0_r, 0.8_r, 0.6_r, 0.45_r}
+    real diffusion = 0.4_r
+    real mix = 0.5_r
   public:
-    bool Init(float sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, float max_sec = 0.0f)
+    bool Init(real sample_rate, float* buf_l, float* buf_r, uint32_t cap, const Params& p, real max_sec = 0.0_r)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1247,40 +1332,40 @@ class MultitapExt
 template <uint32_t kMaxMs = 500, uint32_t kSampleRate = BELLOWS_SAMPLE_RATE>
 class Multitap
   public:
-    bool Init(float sample_rate)
-    bool Init(float sample_rate, const Params& p)
+    bool Init(real sample_rate)
+    bool Init(real sample_rate, const Params& p)
 
 ### bellows/fx/dynamics.h
 Transcription of src/fx/dynamics.ts: Compressor, Limiter, Gate,
 
 constants:
-  float kDynFloorDb = -96.0f
-  float kDynFloorLin = 1.58489319e-5f
-  float kDynLog2ToDb = 6.020599913279624f
+  real kDynFloorDb = -96.0_r
+  real kDynFloorLin = 1.58489319e-5_r
+  real kDynLog2ToDb = 6.020599913279624_r
   int32_t kSampleCountMax = 1 << 30
-  float kCompCrestTc = 0.2f
-  float kGateHysteresisDb = 3.0f
-  float kTransientMaxDb = 24.0f
+  real kCompCrestTc = 0.2_r
+  real kGateHysteresisDb = 3.0_r
+  real kTransientMaxDb = 24.0_r
 
 functions:
-  float LevelDb(float x)
-  float OnePoleCoef(float time_sec, float sample_rate)
-  int32_t SampleCount(float samples, int32_t max = kSampleCountMax)
+  real LevelDb(real x)
+  real OnePoleCoef(real time_sec, real sample_rate)
+  int32_t SampleCount(real samples, int32_t max = kSampleCountMax)
 
 template <int kMaxLookaheadMs = 10, int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Compressor
   Params:
-    float threshold_db = -18.0f
-    float ratio = 4.0f
-    float knee_db = 6.0f
-    float attack = 0.01f
-    float release = 0.2f
-    float makeup_db = 0.0f
-    float lookahead = 0.0f
-    float mix = 1.0f
+    real threshold_db = -18.0_r
+    real ratio = 4.0_r
+    real knee_db = 6.0_r
+    real attack = 0.01_r
+    real release = 0.2_r
+    real makeup_db = 0.0_r
+    real lookahead = 0.0_r
+    real mix = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     int32_t Latency() const
     void Process(float* l, float* r, int from, int to)
@@ -1295,11 +1380,11 @@ class LimiterTruePeak
 template <int kSampleRate = BELLOWS_SAMPLE_RATE, bool kTruePeak = false, int kMaxBlock = BELLOWS_BLOCK_SIZE>
 class Limiter
   Params:
-    float ceiling_db = -0.3f
-    float release = 0.05f
+    real ceiling_db = -0.3_r
+    real release = 0.05_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     int32_t Latency() const
     void SetTruePeak(bool on)
@@ -1308,31 +1393,31 @@ class Limiter
 
 class EnvFollow
   public:
-    public: void Init(float sample_rate, float attack_sec, float release_sec)
-    float Process(float x)
+    public: void Init(real sample_rate, real attack_sec, real release_sec)
+    real Process(real x)
     void Reset()
 
 class Gate
   Params:
-    float threshold_db = -40.0f
-    float attack = 0.001f
-    float hold = 0.05f
-    float release = 0.1f
-    float range_db = -60.0f
+    real threshold_db = -40.0_r
+    real attack = 0.001_r
+    real hold = 0.05_r
+    real release = 0.1_r
+    real range_db = -60.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
 class Transient
   Params:
-    float attack = 0.0f
-    float sustain = 0.0f
+    real attack = 0.0_r
+    real sustain = 0.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1348,26 +1433,26 @@ Parametric EQ, ported from src/fx/eq.ts.
 
 constants:
   int kEqBands = 6
-  float kEqBandFreq[kEqBands] = {80.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 12000.0f}
-  float kEqBandQ[kEqBands] = {0.707f, 1.0f, 1.0f, 1.0f, 1.0f, 0.707f}
+  real kEqBandFreq[kEqBands] = {80.0_r, 250.0_r, 800.0_r, 2500.0_r, 6000.0_r, 12000.0_r}
+  real kEqBandQ[kEqBands] = {0.707_r, 1.0_r, 1.0_r, 1.0_r, 1.0_r, 0.707_r}
 
 functions:
   SvfMode EqBandMode(int i)
 
 class EqBand
   public:
-    public: void Init(float sample_rate, SvfMode mode, float freq, float q)
-    void Set(float freq, float gain_db, float q, bool enabled)
+    public: void Init(real sample_rate, SvfMode mode, real freq, real q)
+    void Set(real freq, real gain_db, real q, bool enabled)
     bool Bypassed() const
-    float Process(int ch, float x)
+    real Process(int ch, real x)
     void Reset()
 
 class Eq6
   Params:
-    Band band[kEqBands] = { {80.0f, 0.0f, 0.707f, true}, {250.0f, 0.0f, 1.0f, true}, {800.0f, 0.0f, 1.0f, true}, {2500.0f, 0.0f, 1.0f, true}, {6000.0f, 0.0f, 1.0f, true}, {12000.0f, 0.0f, 0.707f, true}, }
+    Band band[kEqBands] = { {80.0_r, 0.0_r, 0.707_r, true}, {250.0_r, 0.0_r, 1.0_r, true}, {800.0_r, 0.0_r, 1.0_r, true}, {2500.0_r, 0.0_r, 1.0_r, true}, {6000.0_r, 0.0_r, 1.0_r, true}, {12000.0_r, 0.0_r, 0.707_r, true}, }
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1376,12 +1461,12 @@ class Band
 
 class Eq3
   Params:
-    float low_freq = 120.0f, low_gain = 0.0f
-    float mid_freq = 1000.0f, mid_gain = 0.0f, mid_q = 0.7f
-    float high_freq = 6000.0f, high_gain = 0.0f
+    real low_freq = 120.0_r, low_gain = 0.0_r
+    real mid_freq = 1000.0_r, mid_gain = 0.0_r, mid_q = 0.7_r
+    real high_freq = 6000.0_r, high_gain = 0.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1391,16 +1476,16 @@ Transcription of src/fx/filter.ts: the engines' filters as an insert.
 
 class Filter
   Params:
-    float type = 0.0f
-    float cutoff = 1000.0f
-    float resonance = 0.1f
-    float gain = 0.0f
-    float slope = 0.0f
-    float drive = 1.0f
-    float mix = 1.0f
+    real type = 0.0_r
+    real cutoff = 1000.0_r
+    real resonance = 0.1_r
+    real gain = 0.0_r
+    real slope = 0.0_r
+    real drive = 1.0_r
+    real mix = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1410,11 +1495,11 @@ Transcription of src/fx/freqshift.ts: FreqShift, a single sideband
 
 class FreqShift
   Params:
-    float shift = 0.0f
-    float mix = 1.0f
+    real shift = 0.0_r
+    real mix = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1424,29 +1509,29 @@ Transcription of src/fx/modfx.ts: Chorus, Flanger, Phaser, Tremolo,
 
 constants:
   int kChorusTaps = 3
-  float kChorusCenterMs[kChorusTaps] = {10.0f, 17.5f, 25.0f}
-  float kChorusModMs = 5.0f
-  float kFlangerMinMs = 0.5f
-  float kFlangerMaxMs = 10.0f
+  real kChorusCenterMs[kChorusTaps] = {10.0_r, 17.5_r, 25.0_r}
+  real kChorusModMs = 5.0_r
+  real kFlangerMinMs = 0.5_r
+  real kFlangerMaxMs = 10.0_r
   int kPhaserMaxPairs = 8
 
 class SineCarrier
   public:
-    public: void Init(float sample_rate)
-    void SetFreq(float hz)
-    void Reset(float phase = 0.0f)
-    float Process()
+    public: void Init(real sample_rate)
+    void SetFreq(real hz)
+    void Reset(real phase = 0.0_r)
+    real Process()
 
 template <int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Chorus
   Params:
-    float rate = 0.5f
-    float depth = 0.5f
-    float mix = 0.5f
-    float feedback = 0.0f
+    real rate = 0.5_r
+    real depth = 0.5_r
+    real mix = 0.5_r
+    real feedback = 0.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1454,31 +1539,31 @@ class Chorus
 template <int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Flanger
   Params:
-    float rate = 0.25f
-    float depth = 0.7f
-    float manual = 0.25f
-    float feedback = 0.4f
-    float mix = 0.5f
+    real rate = 0.25_r
+    real depth = 0.7_r
+    real manual = 0.25_r
+    real feedback = 0.4_r
+    real mix = 0.5_r
     bool invert = false
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
 class Phaser
   Params:
-    float rate = 0.3f
-    float freqlo = 300.0f
-    float freqhi = 3000.0f
-    float feedback = 0.3f
-    float stages = 6.0f
-    float spread = 0.25f
-    float mix = 0.5f
+    real rate = 0.3_r
+    real freqlo = 300.0_r
+    real freqhi = 3000.0_r
+    real feedback = 0.3_r
+    real stages = 6.0_r
+    real spread = 0.25_r
+    real mix = 0.5_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Resync()
     void Process(float* l, float* r, int from, int to)
@@ -1486,36 +1571,36 @@ class Phaser
 
 class Tremolo
   Params:
-    float rate = 4.0f
-    float depth = 0.8f
+    real rate = 4.0_r
+    real depth = 0.8_r
     LfoShape shape = LfoShape::kSine
-    float phase = 0.0f
+    real phase = 0.0_r
   public:
-    void Init(float sample_rate, Rng* rng = nullptr)
-    void Init(float sample_rate, const Params& p, Rng* rng = nullptr)
+    void Init(real sample_rate, Rng* rng = nullptr)
+    void Init(real sample_rate, const Params& p, Rng* rng = nullptr)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
 class AutoPan
   Params:
-    float rate = 1.0f
-    float depth = 1.0f
+    real rate = 1.0_r
+    real depth = 1.0_r
     LfoShape shape = LfoShape::kSine
   public:
-    void Init(float sample_rate, Rng* rng = nullptr)
-    void Init(float sample_rate, const Params& p, Rng* rng = nullptr)
+    void Init(real sample_rate, Rng* rng = nullptr)
+    void Init(real sample_rate, const Params& p, Rng* rng = nullptr)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
 class RingMod
   Params:
-    float freq = 440.0f
-    float mix = 1.0f
+    real freq = 440.0_r
+    real mix = 1.0_r
   public:
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1526,13 +1611,13 @@ Transcription of src/fx/plate.ts.
 constants:
   uint32_t kRefRate = 29761
   uint32_t kExcursion = 8
-  float kModDepthMax = 2.0f
+  real kModDepthMax = 2.0_r
   uint32_t kDiffLen[4] = {142, 107, 379, 277}
-  float kDiffG[4] = {0.75f, 0.75f, 0.625f, 0.625f}
+  real kDiffG[4] = {0.75_r, 0.75_r, 0.625_r, 0.625_r}
   uint32_t kApA1 = 672, kDelA1 = 4453, kApA2 = 1800, kDelA2 = 3720
   uint32_t kApB1 = 908, kDelB1 = 4217, kApB2 = 2656, kDelB2 = 3163
-  float kDecayDiff1 = 0.7f
-  float kDecayDiff2 = 0.5f
+  real kDecayDiff1 = 0.7_r
+  real kDecayDiff2 = 0.5_r
   uint32_t kTapsL[7] = {266, 2974, 1913, 1996, 1990, 187, 1066}
   uint32_t kTapsR[7] = {353, 3627, 1228, 2673, 2111, 335, 121}
 
@@ -1544,30 +1629,30 @@ functions:
 
 class Allpass
   public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len, float g)
-    float Process(float x)
-    float ProcessMod(float x, float excursion)
-    float Tap(uint32_t offset) const
+    public: void Init(float* buf, uint32_t cap, uint32_t len, real g)
+    real Process(real x)
+    real ProcessMod(real x, real excursion)
+    real Tap(uint32_t offset) const
     void Reset()
 
 class TankDelay
   public:
     public: void Init(float* buf, uint32_t cap, uint32_t len)
-    float Process(float x)
-    float Tap(uint32_t offset) const
+    real Process(real x)
+    real Tap(uint32_t offset) const
     void Reset()
 
 class PlateExt
   Params:
-    float decay = 0.5f
-    float damping = 0.3f
-    float bandwidth = 0.9995f
-    float predelay = 0.0f
-    float mod_depth = 1.0f
-    float mix = 0.35f
+    real decay = 0.5_r
+    real damping = 0.3_r
+    real bandwidth = 0.9995_r
+    real predelay = 0.0_r
+    real mod_depth = 1.0_r
+    real mix = 0.35_r
   public:
-    bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms)
-    bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms)
+    bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t predelay_ms, const Params& p)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1576,21 +1661,21 @@ class PlateExt
 template <int kSampleRate = BELLOWS_SAMPLE_RATE, int kMaxPredelayMs = 250>
 class Plate
   public:
-    bool Init(float sample_rate)
-    bool Init(float sample_rate, const Params& p)
+    bool Init(real sample_rate)
+    bool Init(real sample_rate, const Params& p)
 
 ### bellows/fx/reverb.h
 Transcription of src/fx/reverb.ts.
 
 constants:
   int kLines = 8
-  float kBaseMs[kLines] = {23.9f, 26.6f, 29.8f, 32.8f, 36.6f, 40.7f, 44.9f, 49.6f}
+  real kBaseMs[kLines] = {23.9_r, 26.6_r, 29.8_r, 32.8_r, 36.6_r, 40.7_r, 44.9_r, 49.
   uint32_t kBaseTenthMs[kLines] = {239, 266, 298, 328, 366, 407, 449, 496}
   uint32_t kDiffTenthMs[4] = {31, 43, 59, 79}
-  float kDiffG = 0.625f
-  float kModSamples = 5.0f
-  float kModHz[kLines] = {0.53f, 0.71f, 0.89f, 1.07f, 1.19f, 0.61f, 0.97f, 1.31f}
-  float kSizeMin = 0.25f
+  real kDiffG = 0.625_r
+  real kModSamples = 5.0_r
+  real kModHz[kLines] = {0.53_r, 0.71_r, 0.89_r, 1.07_r, 1.19_r, 0.61_r, 0.97_r, 1.3
+  real kSizeMin = 0.25_r
 
 functions:
   bool IsPrime(uint32_t n)
@@ -1603,20 +1688,20 @@ functions:
 
 class Allpass
   public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len, float g)
-    float Process(float x)
+    public: void Init(float* buf, uint32_t cap, uint32_t len, real g)
+    real Process(real x)
     void Reset()
 
 class FdnExt
   Params:
-    float size = 1.0f
-    float decay = 2.0f
-    float damp = 6000.0f
-    float chorus = 0.3f
-    float predelay = 0.01f
-    float mix = 0.35f
+    real size = 1.0_r
+    real decay = 2.0_r
+    real damp = 6000.0_r
+    real chorus = 0.3_r
+    real predelay = 0.01_r
+    real mix = 0.35_r
   public:
-    bool Init(float sample_rate, float* buf, uint32_t buf_len, uint32_t max_size_pct, uint32_t predelay_ms, const Params& p, float max_size = 0.0f)
+    bool Init(real sample_rate, float* buf, uint32_t buf_len, uint32_t max_size_pct, uint32_t predelay_ms, const Params& p, real max_size = 0.0_r)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1625,8 +1710,8 @@ class FdnExt
 template <int kSampleRate = BELLOWS_SAMPLE_RATE, int kMaxSizePct = 300, int kMaxPredelayMs = 250>
 class Fdn
   public:
-    bool Init(float sample_rate)
-    bool Init(float sample_rate, const Params& p)
+    bool Init(real sample_rate)
+    bool Init(real sample_rate, const Params& p)
 
 ### bellows/fx/saturator.h
 Transcription of src/fx/saturator.ts.
@@ -1634,10 +1719,10 @@ Transcription of src/fx/saturator.ts.
 enum class SatCurve: kTanh, kSoft, kFold, kCheby
 
 constants:
-  float kSatChebyCoeffs[5] = {0.5f, 0.25f, 0.15f, 0.08f, 0.04f}
-  float kSatTiltPivotHz = 700.0f
-  float kSatTiltRangeDb = 6.0f
-  float kSatCompRef = 0.5f
+  real kSatChebyCoeffs[5] = {0.5_r, 0.25_r, 0.15_r, 0.08_r, 0.04_r}
+  real kSatTiltPivotHz = 700.0_r
+  real kSatTiltRangeDb = 6.0_r
+  real kSatCompRef = 0.5_r
 
 template <bool kOn, int kFactor, int kBlock, uint32_t kLat>
 class SatOsState
@@ -1648,15 +1733,15 @@ class SatOsState
 template <int kOversample = 4, int kMaxBlock = BELLOWS_BLOCK_SIZE>
 class Saturator
   Params:
-    float drive = 2.0f
+    real drive = 2.0_r
     SatCurve curve = SatCurve::kTanh
-    float tone = 0.0f
-    float output_db = 0.0f
-    float mix = 1.0f
+    real tone = 0.0_r
+    real output_db = 0.0_r
+    real mix = 1.0_r
   public:
     public: static_assert(kOversample == 1 || kOversample == 2 || kOversample == 4, "Saturator kOversample must be 1, 2 or 4")
-    void Init(float sample_rate)
-    void Init(float sample_rate, const Params& p)
+    void Init(real sample_rate)
+    void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
@@ -1674,14 +1759,14 @@ constants:
   SpectralPhase kTwoPiPhase = static_cast<SpectralPhase>(7074237752028440LL) / static_cast
 
 functions:
-  float Princarg(float x)
+  real Princarg(real x)
   double PhaseFloor(double x)
   float PhaseFloor(float x)
   double PhaseExp2(double x)
   float PhaseExp2(float x)
   SpectralPhase PrincargPhase(SpectralPhase x)
   int NextPeak(const float* mag, int nb, int from)
-  void SeedLabel(char* buf, const char* prefix, float seed)
+  void SeedLabel(char* buf, const char* prefix, real seed)
   uint32_t Bins(uint32_t n)
 
 class Pair
@@ -1690,17 +1775,17 @@ class Pair
     bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len)
     bool Ready() const
     uint32_t Bins() const
-    template <class F> void Process(float* l, float* r, int from, int to, float mix, F&& frame)
+    template <class F> void Process(float* l, float* r, int from, int to, real mix, F&& frame)
     void Reset()
 
 class PitchShiftExt
   Params:
-    float semitones = 0.0f
-    float mix = 1.0f
+    real semitones = 0.0_r
+    real mix = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1708,12 +1793,12 @@ class PitchShiftExt
 
 class FreezeExt
   Params:
-    float freeze = 0.0f
-    float mix = 1.0f
+    real freeze = 0.0_r
+    real mix = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1721,13 +1806,13 @@ class FreezeExt
 
 class BlurExt
   Params:
-    float amount = 0.5f
-    float mix = 1.0f
-    float seed = 1.0f
+    real amount = 0.5_r
+    real mix = 1.0_r
+    real seed = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     void Reseed()
     bool Ready() const
@@ -1736,11 +1821,11 @@ class BlurExt
 
 class RobotExt
   Params:
-    float mix = 1.0f
+    real mix = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1748,12 +1833,12 @@ class RobotExt
 
 class WhisperExt
   Params:
-    float mix = 1.0f
-    float seed = 1.0f
+    real mix = 1.0_r
+    real seed = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     void Reseed()
     bool Ready() const
@@ -1762,12 +1847,12 @@ class WhisperExt
 
 class DenoiseExt
   Params:
-    float amount = 1.0f
-    float mix = 1.0f
+    real amount = 1.0_r
+    real mix = 1.0_r
   public:
     uint32_t Samples()
-    bool Init(float sample_rate, float* buf, uint32_t len)
-    bool Init(float sample_rate, float* buf, uint32_t len, const Params& p)
+    bool Init(real sample_rate, float* buf, uint32_t len)
+    bool Init(real sample_rate, float* buf, uint32_t len, const Params& p)
     void SetParams(const Params& p)
     bool Ready() const
     void Process(float* l, float* r, int from, int to)
@@ -1776,8 +1861,8 @@ class DenoiseExt
 template <class Ext>
 class SpectralOwned
   public:
-    bool Init(float sample_rate)
-    bool Init(float sample_rate, const typename Ext::Params& p)
+    bool Init(real sample_rate)
+    bool Init(real sample_rate, const typename Ext::Params& p)
 
 ## seq
 
@@ -2115,23 +2200,23 @@ class BellowsAudioStream
 Transcription of src/presets/instruments.ts: named instrument presets.
 
 constants:
-  PluckPresetParams kPluckPresetParams[] = { {0.50f, 0.32f, 0.60f, 2.20f, 0.90f}, {0.24f, 0.18f, 0.20f,
-  ModalPresetParams kModalPresetParams[] = { {0.0f, 0.40f, 0.45f, 0.50f, 0.75f}, {0.0f, 3.50f, 0.40f, 0
-  VaPresetParams kVaPresetParams[] = { {0.0f, 9.0f, 0.20f, 3200.0f, 0.35f, 0.0f, 1.5f, 0.004f, 0.
+  PluckPresetParams kPluckPresetParams[] = { {0.50_r, 0.32_r, 0.60_r, 2.20_r, 0.90_r}, {0.24_r, 0.18_r,
+  ModalPresetParams kModalPresetParams[] = { {0.0_r, 0.40_r, 0.45_r, 0.50_r, 0.75_r}, {0.0_r, 3.50_r, 0
+  VaPresetParams kVaPresetParams[] = { {0.0_r, 9.0_r, 0.20_r, 3200.0_r, 0.35_r, 0.0_r, 1.5_r, 0.0
   int kFmPresetOps = 4
-  FmPresetParams kFmPresetParams[] = { {2.0f, 1.0f, 0.25f, 0.80f, 0.060f, 0.25f, 0.85f, 0.25f, 0.
-  TubePresetParams kTubePresetParams[] = { {0.85f, 0.05f, 0.80f, 0.02f, 0.0f}, {0.70f, 0.12f, 0.75f, 
-  FormantPresetParams kFormantPresetParams[] = { {0.00f, 0.15f, 4.5f, 0.20f, 0.0f, 1.00f}, {3.20f, 0.12f, 5
-  WestCoastPresetParams kWestCoastPresetParams[] = { {0.55f, 2.0f, 0.80f, 0.85f, 0.30f, 0.85f}, }
-  StringPresetParams kStringPresetParams[] = { {0.18f, 0.85f, 0.00f, 0.80f, 0.55f, 0.60f, 0.80f, 0.80f, 0
-  HarmonicPresetParams kHarmonicPresetParams[] = { {0.32f, 0.5f, 1.0f, 0.18f, 4.0f, 0.0f, 0.06f, 0.20f, 0.85f
+  FmPresetParams kFmPresetParams[] = { {2.0_r, 1.0_r, 0.25_r, 0.80_r, 0.060_r, 0.25_r, 0.85_r, 0.
+  TubePresetParams kTubePresetParams[] = { {0.85_r, 0.05_r, 0.80_r, 0.02_r, 0.0_r}, {0.70_r, 0.12_r, 
+  FormantPresetParams kFormantPresetParams[] = { {0.00_r, 0.15_r, 4.5_r, 0.20_r, 0.0_r, 1.00_r}, {3.20_r, 0
+  WestCoastPresetParams kWestCoastPresetParams[] = { {0.55_r, 2.0_r, 0.80_r, 0.85_r, 0.30_r, 0.85_r}, }
+  StringPresetParams kStringPresetParams[] = { {0.18_r, 0.85_r, 0.00_r, 0.80_r, 0.55_r, 0.60_r, 0.80_r, 0
+  HarmonicPresetParams kHarmonicPresetParams[] = { {0.32_r, 0.5_r, 1.0_r, 0.18_r, 4.0_r, 0.0_r, 0.06_r, 0.20_
   int kAdditivePresetPartials = 12
-  AdditivePresetParams kAdditivePresetParams[] = { {0.000f, 20.0f, 1.00f, 0.004f, 0.08f, 1.0f, {1.0f, 0.85f, 
-  WavetablePresetParams kWavetablePresetParams[] = { {0.25f, 0.20f, 0.35f, 0.25f, 0.70f, 0.40f, 0.85f, 1.20f, 1
-  ChorusPresetParams kChorusPresetParams[] = { {0.80f, 0.35f, 0.55f, 0.0f}, {0.50f, 0.30f, 0.40f, 0.0f}, 
-  TremoloPresetParams kTremoloPresetParams[] = { {4.50f, 0.40f}, }
-  PlatePresetParams kPlatePresetParams[] = { {0.42f, 0.020f, 0.14f}, {0.42f, 0.020f, 0.14f}, {0.42f, 0.
-  TapeDelayPresetParams kTapeDelayPresetParams[] = { {0.115f, 0.12f, 0.22f}, }
+  AdditivePresetParams kAdditivePresetParams[] = { {0.000_r, 20.0_r, 1.00_r, 0.004_r, 0.08_r, 1.0_r, {1.0_r, 
+  WavetablePresetParams kWavetablePresetParams[] = { {0.25_r, 0.20_r, 0.35_r, 0.25_r, 0.70_r, 0.40_r, 0.85_r, 1
+  ChorusPresetParams kChorusPresetParams[] = { {0.80_r, 0.35_r, 0.55_r, 0.0_r}, {0.50_r, 0.30_r, 0.40_r, 
+  TremoloPresetParams kTremoloPresetParams[] = { {4.50_r, 0.40_r}, }
+  PlatePresetParams kPlatePresetParams[] = { {0.42_r, 0.020_r, 0.14_r}, {0.42_r, 0.020_r, 0.14_r}, {0.4
+  TapeDelayPresetParams kTapeDelayPresetParams[] = { {0.115_r, 0.12_r, 0.22_r}, }
   InstrumentPreset kInstrumentPresets[] = { {"nylon-guitar", "NYLON GUITAR", kFamilyGuitars, kEnginePl
   int kInstrumentPresetCount = static_cast<int>(sizeof(kInstrumentPresets) / sizeof(kInstru
   int kEnginePresetCount[kPresetEngineCount] = { static_cast<int>(sizeof(kPluckPresetParams) / sizeof(kPluc

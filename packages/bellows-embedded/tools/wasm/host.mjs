@@ -53,7 +53,7 @@ export function toolchain() {
  * single-threaded statics because there is one thread. */
 const CFLAGS = ['--target=wasm32', '-O2', '-nostdlibinc', '-isystem', join(HERE, 'include'), '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'];
 
-export function buildWasm(sources, out, { defines = [], include = [join(PKG, 'src')], runtime = join(HERE, 'libc.c'), opt = '-O2' } = {}) {
+export function buildWasm(sources, out, { defines = [], include = [join(PKG, 'src')], runtime = join(HERE, 'libc.c'), opt = '-O2', strip = false } = {}) {
   const { clang, lld, builtins } = toolchain();
   const dir = join(dirname(out), 'obj-' + basename(out, '.wasm'));
   mkdirSync(dir, { recursive: true });
@@ -68,7 +68,8 @@ export function buildWasm(sources, out, { defines = [], include = [join(PKG, 'sr
   };
   for (const s of sources) compile(s, 'c++');
   compile(runtime, 'c');
-  execFileSync(lld, ['-flavor', 'wasm', '--no-entry', '--gc-sections', '-z', 'stack-size=1048576', '--initial-memory=16777216', ...objs, builtins, '-o', out], {
+  /* strip drops the name and debug sections (about 96 KB on the plugin); exports keep their names */
+  execFileSync(lld, ['-flavor', 'wasm', '--no-entry', '--gc-sections', ...(strip ? ['--strip-all'] : []), '-z', 'stack-size=1048576', '--initial-memory=16777216', ...objs, builtins, '-o', out], {
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   return out;

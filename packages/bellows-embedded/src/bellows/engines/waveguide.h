@@ -154,6 +154,22 @@
 
 namespace bellows {
 
+namespace waveguide_detail {
+/* The string's vibrato phase and note age, one shape per build: see clk_. */
+template <bool kDouble>
+struct Clock;
+template <>
+struct Clock<false> {
+  uint32_t vib = 0u;
+  int32_t age = 0;
+};
+template <>
+struct Clock<true> {
+  real vib = 0.0_r;
+  real age = 0.0_r;
+};
+}  // namespace waveguide_detail
+
 inline constexpr int kStringBodyModes = 7;
 inline constexpr int kStringForestModes = 17;
 inline constexpr int kStringTotalModes = kStringBodyModes + kStringForestModes;
@@ -167,54 +183,60 @@ inline constexpr int kStringDispersionStages = 4;
  * Mode order per instrument: main air resonance, center bout rocking,
  * lower and upper main wood pair, mid wood band, bridge hill, upper bridge
  * hill. The modes never track the note, which is the main realism cue. */
-inline constexpr float kStringAnchorS[kStringBodyAnchors] = {0.0f, 0.18f, 0.62f, 1.0f};
+inline constexpr real kStringAnchorS[kStringBodyAnchors] = {0.0_r, 0.18_r, 0.62_r, 1.0_r};
 
-inline constexpr float kStringAnchorF[kStringBodyAnchors][kStringBodyModes] = {
-    {275.0f, 405.0f, 465.0f, 550.0f, 1000.0f, 2300.0f, 3500.0f},
-    {230.0f, 340.0f, 375.0f, 460.0f, 800.0f, 1700.0f, 2800.0f},
-    {105.0f, 150.0f, 175.0f, 220.0f, 400.0f, 1600.0f, 2500.0f},
-    {60.0f, 85.0f, 100.0f, 125.0f, 400.0f, 750.0f, 1400.0f},
+inline constexpr real kStringAnchorF[kStringBodyAnchors][kStringBodyModes] = {
+    {275.0_r, 405.0_r, 465.0_r, 550.0_r, 1000.0_r, 2300.0_r, 3500.0_r},
+    {230.0_r, 340.0_r, 375.0_r, 460.0_r, 800.0_r, 1700.0_r, 2800.0_r},
+    {105.0_r, 150.0_r, 175.0_r, 220.0_r, 400.0_r, 1600.0_r, 2500.0_r},
+    {60.0_r, 85.0_r, 100.0_r, 125.0_r, 400.0_r, 750.0_r, 1400.0_r},
 };
 
-inline constexpr float kStringAnchorQ[kStringBodyAnchors][kStringBodyModes] = {
-    {25.0f, 30.0f, 25.0f, 25.0f, 4.0f, 2.5f, 3.0f},
-    {25.0f, 25.0f, 22.0f, 22.0f, 3.0f, 2.5f, 3.0f},
-    {20.0f, 25.0f, 20.0f, 20.0f, 4.0f, 2.5f, 3.0f},
-    {15.0f, 20.0f, 15.0f, 15.0f, 3.0f, 2.0f, 2.5f},
+inline constexpr real kStringAnchorQ[kStringBodyAnchors][kStringBodyModes] = {
+    {25.0_r, 30.0_r, 25.0_r, 25.0_r, 4.0_r, 2.5_r, 3.0_r},
+    {25.0_r, 25.0_r, 22.0_r, 22.0_r, 3.0_r, 2.5_r, 3.0_r},
+    {20.0_r, 25.0_r, 20.0_r, 20.0_r, 4.0_r, 2.5_r, 3.0_r},
+    {15.0_r, 20.0_r, 15.0_r, 15.0_r, 3.0_r, 2.0_r, 2.5_r},
 };
 
-inline constexpr float kStringAnchorG[kStringBodyAnchors][kStringBodyModes] = {
-    {0.7f, 0.3f, 0.9f, 1.0f, 0.5f, 0.8f, 0.5f},
-    {0.55f, 0.35f, 0.85f, 1.0f, 0.75f, 0.7f, 0.45f},
-    {0.85f, 0.3f, 1.0f, 0.9f, 0.5f, 0.7f, 0.45f},
-    {0.8f, 0.3f, 1.0f, 0.9f, 0.6f, 0.6f, 0.35f},
+inline constexpr real kStringAnchorG[kStringBodyAnchors][kStringBodyModes] = {
+    {0.7_r, 0.3_r, 0.9_r, 1.0_r, 0.5_r, 0.8_r, 0.5_r},
+    {0.55_r, 0.35_r, 0.85_r, 1.0_r, 0.75_r, 0.7_r, 0.45_r},
+    {0.85_r, 0.3_r, 1.0_r, 0.9_r, 0.5_r, 0.7_r, 0.45_r},
+    {0.8_r, 0.3_r, 1.0_r, 0.9_r, 0.6_r, 0.6_r, 0.35_r},
 };
 
 /* The forest: 17 extra modes on top of the seven anchors, pseudo log spaced
  * 800 Hz to 8 kHz with random offsets, Q 8 to 25, gains 0.15 to 0.4 with
  * alternating signs so neighbouring modes interfere and carve notches as
  * well as peaks. The JS draws these once at module load from
- * rng('string-body-forest'); baked here, see note 1 at the top. Nine
- * significant digits, which is past the point where the literal changes the
- * stored float. The forest frequencies follow body_size through the same
+ * rng('string-body-forest'); baked here, see note 1 at the top, at the
+ * seventeen digits that give the double build the JS's own values (the float
+ * build rounds them to the floats it always had). The forest frequencies
+ * follow body_size through the same
  * geometric interpolation as the anchors, referenced to the bridge hill. */
-inline constexpr float kStringForestF[kStringForestModes] = {
-    893.797992f,  819.650089f,  1065.59403f, 1103.42953f, 1571.74139f, 1777.45496f,
-    1740.86986f,  2360.36675f,  2361.55759f, 2598.07334f, 3769.57911f, 3654.64521f,
-    4241.43812f,  5036.90532f,  6356.37672f, 7513.68671f, 8440.46492f,
+inline constexpr real kStringForestF[kStringForestModes] = {
+    893.79799182713032_r, 819.65008895326002_r, 1065.5940260241875_r, 1103.4295331853136_r,
+    1571.7413913024373_r, 1777.4549589292862_r, 1740.8698582292068_r, 2360.3667452018299_r,
+    2361.5575878904729_r, 2598.0733407519865_r, 3769.5791148238468_r, 3654.6452113356377_r,
+    4241.4381249364251_r, 5036.9053184444583_r, 6356.3767217318982_r, 7513.6867074690063_r,
+    8440.4649248719215_r,
 };
 
-inline constexpr float kStringForestQ[kStringForestModes] = {
-    16.0636552f, 24.9933025f, 20.8635211f, 13.8087731f, 14.3847162f, 8.52454061f,
-    24.0868496f, 15.9606378f, 17.7519802f, 12.2063043f, 18.1899027f, 12.9337151f,
-    16.4184380f, 16.9082207f, 10.5958267f, 12.1692279f, 10.3246911f,
+inline constexpr real kStringForestQ[kStringForestModes] = {
+    16.063655195757747_r, 24.993302546674386_r, 20.863521101418883_r, 13.808773149969056_r,
+    14.384716181550175_r, 8.5245406089816242_r, 24.086849584709853_r, 15.960637787589803_r,
+    17.751980236731470_r, 12.206304327817634_r, 18.189902736106887_r, 12.933715132530779_r,
+    16.418438049498945_r, 16.908220688579604_r, 10.595826742704958_r, 12.169227912323549_r,
+    10.324691092362627_r,
 };
 
-inline constexpr float kStringForestG[kStringForestModes] = {
-    0.366847425f,  -0.308274551f, 0.373796395f,  -0.341595155f, 0.333479250f,
-    -0.268428125f, 0.202886703f,  -0.328975820f, 0.206798770f,  -0.320772967f,
-    0.300053678f,  -0.269051920f, 0.206893103f,  -0.180868059f, 0.296160772f,
-    -0.333322826f, 0.231563391f,
+inline constexpr real kStringForestG[kStringForestModes] = {
+    0.36684742486104371_r, -0.30827455057296904_r, 0.37379639535211029_r, -0.34159515533829110_r,
+    0.33347925005946311_r, -0.26842812481336298_r, 0.20288670252775773_r, -0.32897581978468227_r,
+    0.20679876991780474_r, -0.32077296657953414_r, 0.30005367808043959_r, -0.26905191995901989_r,
+    0.20689310346497222_r, -0.18086805943166837_r, 0.29616077201208102_r, -0.33332282605115326_r,
+    0.23156339073320850_r,
 };
 
 /*
@@ -250,31 +272,31 @@ class Waveguide {
                 "Waveguide kMinFreqHz must be at most kSampleRate / 8");
 
   struct Params {
-    float damp = 0.35f;
-    float sustain = 0.6f;
-    float dispersion = 0.0f;
-    float bow = 0.0f;
-    float bow_pressure = 0.5f;
-    float bow_speed = 0.5f;
-    float level = 0.9f;
+    real damp = 0.35_r;
+    real sustain = 0.6_r;
+    real dispersion = 0.0_r;
+    real bow = 0.0_r;
+    real bow_pressure = 0.5_r;
+    real bow_speed = 0.5_r;
+    real level = 0.9_r;
     /* Bowed realism. All default to neutral, so a params record that sets
      * none of them sounds like the plain plucked loop. */
-    float body = 0.0f;
-    float body_size = 0.0f;
-    float bow_noise = 0.0f;
-    float attack_bite = 0.0f;
-    float vib_rate = 6.1f;   /* Hz */
-    float vib_depth = 0.0f;  /* cents */
-    float vib_onset = 0.3f;  /* s */
-    float bow_pos = 0.11f;
-    float dynamics = 0.0f;
-    float pol_detune = 0.0f; /* cents */
+    real body = 0.0_r;
+    real body_size = 0.0_r;
+    real bow_noise = 0.0_r;
+    real attack_bite = 0.0_r;
+    real vib_rate = 6.1_r;   /* Hz */
+    real vib_depth = 0.0_r;  /* cents */
+    real vib_onset = 0.3_r;  /* s */
+    real bow_pos = 0.11_r;
+    real dynamics = 0.0_r;
+    real pol_detune = 0.0_r; /* cents */
     /* Legato. */
-    float glide = 0.03f; /* s */
-    float legato_scratch = 0.15f;
+    real glide = 0.03_r; /* s */
+    real legato_scratch = 0.15_r;
   };
 
-  void Init(float sample_rate, Rng* rng, Rng* note_rng) {
+  void Init(real sample_rate, Rng* rng, Rng* note_rng) {
     Params d;
     Init(sample_rate, rng, note_rng, d);
   }
@@ -287,12 +309,12 @@ class Waveguide {
    * twice is legal and simply means those draws come out of the main
    * stream, which is not what the browser does.
    */
-  void Init(float sample_rate, Rng* rng, Rng* note_rng, const Params& p) {
+  void Init(real sample_rate, Rng* rng, Rng* note_rng, const Params& p) {
     /* A rate that is not finite and positive turns every coefficient below
      * into NaN and puts NaN on the mix bus for the rest of the session. Fall
      * back to the rate this instance was sized for, which is the only rate
      * it is known to be consistent at. */
-    sr_ = SafeRate(sample_rate, static_cast<float>(kSampleRate));
+    sr_ = SafeRate(sample_rate, static_cast<real>(kSampleRate));
     rng_ = rng;
     note_rng_ = note_rng ? note_rng : rng;
     p_ = p;
@@ -300,36 +322,36 @@ class Waveguide {
     force_delay_.Init();
     pol_delay_.Init();
     body_dirty_ = true;
-    track_coef_ = fm::Exp(-1.0f / (kTrackTau * sr_));
+    track_coef_ = fm::Exp(-1.0_r / (kTrackTau * sr_));
     /* Gentle dc blocker: the pole hugs the zero so its phase delay at and
      * above the fundamental stays small and nearly flat, keeping the loop
      * close to harmonic. It only has to bleed off the dc the bow injects,
      * which builds up slowly. The low note error at the top of this file is
      * what is left of "nearly". */
-    dc_r_ = Clamp(1.0f - (0.0005f * 44100.0f) / sr_, 0.99f, 0.999995f);
+    dc_r_ = Clamp(1.0_r - (0.0005_r * 44100.0_r) / sr_, 0.99_r, 0.999995_r);
     /* 20 ms bow velocity ramp in at NoteOn, 10 ms ramp out at NoteOff. */
-    bow_up_step_ = 1.0f / (0.02f * sr_);
-    bow_down_step_ = 1.0f / (0.01f * sr_);
+    bow_up_step_ = 1.0_r / (0.02_r * sr_);
+    bow_down_step_ = 1.0_r / (0.01_r * sr_);
     /* 30 ms one shot attack bite envelope. */
-    bite_coef_ = fm::Exp(-1.0f / (0.03f * sr_));
+    bite_coef_ = fm::Exp(-1.0_r / (0.03_r * sr_));
     /* One pole lowpass near 6 kHz shapes the rosin noise band. */
-    noise_a_ = 1.0f - fm::Exp((-kTwoPi * Min(6000.0f, sr_ * 0.45f)) / sr_);
+    noise_a_ = 1.0_r - fm::Exp((-kTwoPi * Min(6000.0_r, sr_ * 0.45_r)) / sr_);
     /* Bow hair compliance lowpass on the injected force. */
-    bow_lp_a_ = 1.0f - fm::Exp((-kTwoPi * Min(kBowHairFc, sr_ * 0.45f)) / sr_);
+    bow_lp_a_ = 1.0_r - fm::Exp((-kTwoPi * Min(kBowHairFc, sr_ * 0.45_r)) / sr_);
     /* Attack jitter walk: white through a 30 to 80 Hz one pole band,
      * normalized to roughly unit standard deviation. */
-    jit_af_ = 1.0f - fm::Exp((-kTwoPi * kJitterHi) / sr_);
-    jit_as_ = 1.0f - fm::Exp((-kTwoPi * kJitterLo) / sr_);
-    float band_var =
-        (1.0f / 3.0f) * (jit_af_ / (2.0f - jit_af_) - jit_as_ / (2.0f - jit_as_));
-    jit_norm_ = band_var > 0.0f ? 1.0f / fm::Sqrt(band_var) : 0.0f;
-    settle_coef_ = fm::Exp(-1.0f / (kSettleTau * sr_));
-    age_step_ = 1.0f / sr_;
+    jit_af_ = 1.0_r - fm::Exp((-kTwoPi * kJitterHi) / sr_);
+    jit_as_ = 1.0_r - fm::Exp((-kTwoPi * kJitterLo) / sr_);
+    real band_var =
+        (1.0_r / 3.0_r) * (jit_af_ / (2.0_r - jit_af_) - jit_as_ / (2.0_r - jit_as_));
+    jit_norm_ = band_var > 0.0_r ? 1.0_r / fm::Sqrt(band_var) : 0.0_r;
+    settle_coef_ = fm::Exp(-1.0_r / (kSettleTau * sr_));
+    age_step_ = 1.0_r / sr_;
     /* Vibrato drift: white through a one pole near 0.5 Hz wobbles rate and
      * depth so the LFO does not read as synthetic. The scale normalizes the
      * filtered noise to roughly unit swing. */
-    drift_a_ = 1.0f - fm::Exp((-kTwoPi * 0.5f) / sr_);
-    drift_scale_ = fm::Sqrt((2.0f - drift_a_) / drift_a_) * fm::Sqrt(3.0f);
+    drift_a_ = 1.0_r - fm::Exp((-kTwoPi * 0.5_r) / sr_);
+    drift_scale_ = fm::Sqrt((2.0_r - drift_a_) / drift_a_) * fm::Sqrt(3.0_r);
   }
 
   /*
@@ -353,62 +375,62 @@ class Waveguide {
    * the reason Pluck::MinFreq() is: a caller running at a rate the template
    * did not choose has no other way to learn its real bottom note.
    */
-  float MinFreq() const {
-    float cap = sr_ / static_cast<float>(kMaxSamples - 8);
-    float lo = static_cast<float>(kMinFreqHz);
+  real MinFreq() const {
+    real cap = sr_ / static_cast<real>(kMaxSamples - 8);
+    real lo = static_cast<real>(kMinFreqHz);
     return cap > lo ? cap : lo;
   }
 
   /* The pitch the voice settled on after NoteOn clamped it. */
-  float Freq() const { return freq_; }
+  real Freq() const { return freq_; }
 
-  void NoteOn(float freq, float vel) {
-    freq_ = Clamp(freq, MinFreq(), sr_ / 10.0f);
-    vel_ = Clamp(vel, 0.0f, 1.0f);
+  void NoteOn(real freq, real vel) {
+    freq_ = Clamp(freq, MinFreq(), sr_ / 10.0_r);
+    vel_ = Clamp(vel, 0.0_r, 1.0_r);
     gate_ = true;
     live_ = true;
     delay_.Clear();
-    lp_state_ = 0.0f;
-    dc_x1_ = 0.0f;
-    dc_y1_ = 0.0f;
+    lp_state_ = 0.0_r;
+    dc_x1_ = 0.0_r;
+    dc_y1_ = 0.0_r;
     for (int s = 0; s < kStringDispersionStages; ++s) {
-      ap_x1_[s] = 0.0f;
-      ap_y1_[s] = 0.0f;
+      ap_x1_[s] = 0.0_r;
+      ap_y1_[s] = 0.0_r;
     }
-    bow_env_ = 0.0f;
-    bite_env_ = 1.0f;
-    noise_lp_ = 0.0f;
-    bow_lp_ = 0.0f;
+    bow_env_ = 0.0_r;
+    bite_env_ = 1.0_r;
+    noise_lp_ = 0.0_r;
+    bow_lp_ = 0.0_r;
     force_delay_.Clear();
-    vib_phase_ = 0u;
-    drift_state_ = 0.0f;
-    age_n_ = 0;
+    clk_.vib = 0;
+    drift_state_ = 0.0_r;
+    clk_.age = 0;
     /* A fresh note owns its pitch: cancel any legato glide in flight. */
     glide_left_ = 0;
-    scratch_env_ = 0.0f;
+    scratch_env_ = 0.0_r;
     for (int k = 0; k < kStringTotalModes; ++k) {
-      body_z1_[k] = 0.0f;
-      body_z2_[k] = 0.0f;
+      body_z1_[k] = 0.0_r;
+      body_z2_[k] = 0.0_r;
     }
     if (kSecondPolarization) {
       pol_delay_.Clear();
-      pol_lp_ = 0.0f;
-      pol_dc_x1_ = 0.0f;
-      pol_dc_y1_ = 0.0f;
+      pol_lp_ = 0.0_r;
+      pol_dc_x1_ = 0.0_r;
+      pol_dc_y1_ = 0.0_r;
     }
     /* Per note life draws, in a fixed order so the note stream stays
      * aligned whatever the params: jitter scale (0.6 to 1.4), jitter decay
      * (30 to 50 ms, so the walk audibly rides the first 90 to 150 ms),
      * settle magnitude (8 to 15 cents) and its sign (mostly sharp,
      * occasionally flat). */
-    jit_scale_ = 0.6f + 0.8f * note_rng_->Next();
-    jit_coef_ = fm::Exp(-1.0f / ((0.03f + 0.02f * note_rng_->Next()) * sr_));
-    float settle_mag = 8.0f + 7.0f * note_rng_->Next();
-    settle_cents_ = note_rng_->Next() < 0.25f ? -settle_mag : settle_mag;
-    jit_env_ = 1.0f;
-    jit_lp_f_ = 0.0f;
-    jit_lp_s_ = 0.0f;
-    settle_env_ = 1.0f;
+    jit_scale_ = 0.6_r + 0.8_r * note_rng_->Next();
+    jit_coef_ = fm::Exp(-1.0_r / ((0.03_r + 0.02_r * note_rng_->Next()) * sr_));
+    real settle_mag = 8.0_r + 7.0_r * note_rng_->Next();
+    settle_cents_ = note_rng_->Next() < 0.25_r ? -settle_mag : settle_mag;
+    jit_env_ = 1.0_r;
+    jit_lp_f_ = 0.0_r;
+    jit_lp_s_ = 0.0_r;
+    settle_env_ = 1.0_r;
     UpdateLoop();
 
     /* Noise burst excitation, one period. A bowed note still gets a small
@@ -416,15 +438,15 @@ class Waveguide {
      * are taken from a copy of the stream and the main stream is advanced
      * past them, so the burst is evaluated as it is consumed instead of
      * being buffered: see note 3 at the top. */
-    float n = sr_ / freq_;
-    int len = static_cast<int>(n + 0.5f);
+    real n = sr_ / freq_;
+    int len = static_cast<int>(n + 0.5_r);
     if (len < 2) len = 2;
-    excite_amp_ = 0.55f * vel_ * (1.0f - 0.8f * Clamp(p_.bow, 0.0f, 1.0f));
+    excite_amp_ = 0.55_r * vel_ * (1.0_r - 0.8_r * Clamp(p_.bow, 0.0_r, 1.0_r));
     excite_rng_ = *rng_;
     for (int i = 0; i < len; ++i) rng_->NextU32();
     excite_len_ = len;
     excite_pos_ = 0;
-    tracker_ = vel_ * 0.5f > 0.01f ? vel_ * 0.5f : 0.01f;
+    tracker_ = vel_ * 0.5_r > 0.01_r ? vel_ * 0.5_r : 0.01_r;
   }
 
   void NoteOff() {
@@ -440,15 +462,15 @@ class Waveguide {
    * this through setParam('freq', hz); a named method is clearer and costs
    * no string compare.
    */
-  void Glide(float target_hz) {
+  void Glide(real target_hz) {
     if (!live_) return;
-    float target = Clamp(target_hz, MinFreq(), sr_ / 10.0f);
-    float semis = 12.0f * fm::Log2(target / freq_);
-    if (semis < 0.0f) semis = -semis;
+    real target = Clamp(target_hz, MinFreq(), sr_ / 10.0_r);
+    real semis = 12.0_r * fm::Log2(target / freq_);
+    if (semis < 0.0_r) semis = -semis;
     scratch_level_ =
         (semis < kLegatoScratchSemis ? semis : kLegatoScratchSemis) / kLegatoScratchSemis;
-    scratch_env_ = 1.0f;
-    int dur = static_cast<int>(Clamp(p_.glide, 0.0f, kGlideMaxSec) * sr_ + 0.5f);
+    scratch_env_ = 1.0_r;
+    int dur = static_cast<int>(Clamp(p_.glide, 0.0_r, kGlideMaxSec) * sr_ + 0.5_r);
     if (dur < 1) {
       glide_left_ = 0;
       freq_ = target;
@@ -456,7 +478,7 @@ class Waveguide {
     } else {
       glide_from_ = freq_;
       glide_to_ = target;
-      glide_dur_ = static_cast<float>(dur);
+      glide_dur_ = static_cast<real>(dur);
       glide_left_ = dur;
     }
   }
@@ -476,145 +498,153 @@ class Waveguide {
         glide_left_ = 0;
         freq_ = glide_to_;
       } else {
-        float t = 1.0f - static_cast<float>(glide_left_) / glide_dur_;
+        real t = 1.0_r - static_cast<real>(glide_left_) / glide_dur_;
         freq_ = glide_from_ * fm::Pow(glide_to_ / glide_from_, t);
       }
       UpdateLoop();
     }
-    const float level = p_.level;
-    const float bow_amt = Clamp(p_.bow, 0.0f, 1.0f);
+    const real level = p_.level;
+    const real bow_amt = Clamp(p_.bow, 0.0_r, 1.0_r);
     /* Dynamics coupling: velocity swings bow speed across 0.35 to 0.8 and
      * nudges pressure, so loud notes are brighter, not just louder. */
-    const float dyn = Clamp(p_.dynamics, 0.0f, 1.0f);
-    const float speed_eff =
-        Clamp(p_.bow_speed, 0.0f, 1.0f) * (1.0f - dyn) + (0.35f + 0.45f * vel_) * dyn;
-    const float bow_vel = 0.05f + 0.25f * Clamp(speed_eff, 0.0f, 1.0f);
-    const float pressure =
-        Clamp(Clamp(p_.bow_pressure, 0.0f, 1.0f) + dyn * 0.15f * (vel_ - 0.5f), 0.0f, 1.0f);
+    const real dyn = Clamp(p_.dynamics, 0.0_r, 1.0_r);
+    const real speed_eff =
+        Clamp(p_.bow_speed, 0.0_r, 1.0_r) * (1.0_r - dyn) + (0.35_r + 0.45_r * vel_) * dyn;
+    const real bow_vel = 0.05_r + 0.25_r * Clamp(speed_eff, 0.0_r, 1.0_r);
+    const real pressure =
+        Clamp(Clamp(p_.bow_pressure, 0.0_r, 1.0_r) + dyn * 0.15_r * (vel_ - 0.5_r), 0.0_r, 1.0_r);
     /* STK pressure to friction slope mapping: firm bow, low slope. */
-    const float slope = 5.0f - 4.0f * pressure;
-    const float bite = Clamp(p_.attack_bite, 0.0f, 1.0f);
+    const real slope = 5.0_r - 4.0_r * pressure;
+    const real bite = Clamp(p_.attack_bite, 0.0_r, 1.0_r);
     /* Bow position comb: the injected force cancels itself one round trip
      * to the near bridge later (2 * bow_pos periods). */
-    const float comb_delay = 2.0f * Clamp(p_.bow_pos, 0.02f, 0.45f) * period_n_;
-    const bool use_pol = kSecondPolarization && p_.pol_detune > 0.0f;
+    const real comb_delay = 2.0_r * Clamp(p_.bow_pos, 0.02_r, 0.45_r) * period_n_;
+    const bool use_pol = kSecondPolarization && p_.pol_detune > 0.0_r;
     /* Rosin noise level: proportional to bow speed, relatively more
      * prominent under a light bow. */
-    const float n_sus_amt =
-        Clamp(p_.bow_noise, 0.0f, 1.0f) * bow_vel * (0.05f + 0.1f * (1.0f - pressure));
+    const real n_sus_amt =
+        Clamp(p_.bow_noise, 0.0_r, 1.0_r) * bow_vel * (0.05_r + 0.1_r * (1.0_r - pressure));
     /* Break-away burst level, gated by the 30 ms bite envelope. */
-    const float n_att_amt = bite * bow_vel * (0.5f + pressure) * 0.3f;
+    const real n_att_amt = bite * bow_vel * (0.5_r + pressure) * 0.3_r;
     /* Legato transition cue level, gated by the one shot scratch env. */
-    const float n_scr_amt = Clamp(p_.legato_scratch, 0.0f, 1.0f) * scratch_level_ * bow_vel *
+    const real n_scr_amt = Clamp(p_.legato_scratch, 0.0_r, 1.0_r) * scratch_level_ * bow_vel *
                             kLegatoScratchGain;
-    const float body_mix = Clamp(p_.body, 0.0f, 1.0f);
-    const bool use_body = body_mix > 0.0f;
-    const float depth_cents = Clamp(p_.vib_depth, 0.0f, 50.0f);
-    const bool use_vib = depth_cents > 0.0f;
-    const float vib_cycles = Clamp(p_.vib_rate, 0.0f, 20.0f) / sr_;
-    const float onset_t = p_.vib_onset > 0.0f ? p_.vib_onset : 0.0f;
-    const float c = ap_c_;
+    const real body_mix = Clamp(p_.body, 0.0_r, 1.0_r);
+    const bool use_body = body_mix > 0.0_r;
+    const real depth_cents = Clamp(p_.vib_depth, 0.0_r, 50.0_r);
+    const bool use_vib = depth_cents > 0.0_r;
+    const real vib_cycles = Clamp(p_.vib_rate, 0.0_r, 20.0_r) / sr_;
+    const real vib_rad = (kTwoPi * Clamp(p_.vib_rate, 0.0_r, 20.0_r)) / sr_;
+    const real onset_t = p_.vib_onset > 0.0_r ? p_.vib_onset : 0.0_r;
+    const real c = ap_c_;
     for (int i = from; i < to; ++i) {
       /* One white sample per frame feeds both the rosin noise lowpass and
        * the vibrato drift walk, so renders that differ only in the new
        * params share the same underlying noise. Drawn unconditionally, the
        * way the JS draws it: moving it inside a branch would shift the
        * stream for every param setting that skips the branch. */
-      const float white = rng_->Bipolar();
-      float delta = 0.0f;
+      const real white = rng_->Bipolar();
+      real delta = 0.0_r;
       if (use_vib) {
         /* Note age from the sample count, see note 5 at the top. */
-        const float age = static_cast<float>(age_n_) * age_step_;
+        const real age = kRealIsDouble ? static_cast<real>(clk_.age) : static_cast<real>(clk_.age) * age_step_;
         drift_state_ += drift_a_ * (white - drift_state_);
-        const float drift = Clamp(drift_state_ * drift_scale_, -1.0f, 1.0f);
+        const real drift = Clamp(drift_state_ * drift_scale_, -1.0_r, 1.0_r);
         /* The rate ramps from 0.9x to 1.05x over the first second: a
          * player's vibrato widens into the note. */
-        const float rate_ramp = 0.9f + 0.15f * (age < 1.0f ? age : 1.0f);
-        vib_phase_ += PhaseIncrement(vib_cycles * rate_ramp * (1.0f + 0.08f * drift));
+        const real rate_ramp = 0.9_r + 0.15_r * (age < 1.0_r ? age : 1.0_r);
+        if constexpr (kRealIsDouble) {
+          /* the double build keeps the JS radians: vibInc * ramp * drift, wrapped past 2 pi */
+          clk_.vib += vib_rad * rate_ramp * (1.0_r + 0.08_r * drift);
+          if (clk_.vib > kTwoPi) clk_.vib -= kTwoPi;
+        } else {
+          clk_.vib += PhaseIncrement(vib_cycles * rate_ramp * (1.0_r + 0.08_r * drift));
+        }
         /* Raised cosine onset ramp: no vibrato inside the attack. */
-        const float tt = age - onset_t;
-        const float onset = tt <= 0.0f ? 0.0f
+        const real tt = age - onset_t;
+        const real onset = tt <= 0.0_r ? 0.0_r
                             : tt >= kVibRampSec
-                                ? 1.0f
-                                : 0.5f * (1.0f - fm::Cos((kPi * tt) / kVibRampSec));
-        const float d = depth_cents * (1.0f + 0.2f * drift) * onset;
+                                ? 1.0_r
+                                : 0.5_r * (1.0_r - fm::Cos((kPi * tt) / kVibRampSec));
+        const real d = depth_cents * (1.0_r + 0.2_r * drift) * onset;
         /* kVibAsym shifts the modulation center below the note: the
          * positive delay offset reads the loop long, so the mean pitch dips
          * under nominal by 0.3 of the depth. */
-        const float ph = static_cast<float>(vib_phase_) * kPhaseToUnit;
-        delta = read_delay_ * d * kCentsToRatio * (fm::Sin(kTwoPi * ph) + kVibAsym);
+        const real vib_sin = kRealIsDouble ? fm::Sin(static_cast<real>(clk_.vib))
+                                           : fm::Sin(kTwoPi * (static_cast<real>(clk_.vib) * kPhaseToUnit));
+        delta = read_delay_ * d * kCentsToRatio * (vib_sin + kVibAsym);
       }
-      if (bow_amt > 0.0f && settle_env_ > 1e-4f) {
+      if (bow_amt > 0.0_r && settle_env_ > 1e-4_r) {
         /* Pitch settle: the note starts settle_cents_ off (usually sharp)
          * and locks exponentially over about 120 ms. */
         settle_env_ *= settle_coef_;
         delta -= read_delay_ * settle_cents_ * kCentsToRatio * settle_env_;
       }
-      const float y = delay_.ReadCubic(read_delay_ + delta);
+      const real y = delay_.ReadCubic(read_delay_ + delta);
       /* Loop damping. */
       lp_state_ = lp_a_ * y + lp_b_ * lp_state_;
       /* dc blocker. */
-      float f = lp_state_ - dc_x1_ + dc_r_ * dc_y1_;
+      real f = lp_state_ - dc_x1_ + dc_r_ * dc_y1_;
       dc_x1_ = lp_state_;
       dc_y1_ = f;
       /* Dispersion allpasses. */
       for (int s = 0; s < kStringDispersionStages; ++s) {
-        const float yy = c * f + ap_x1_[s] - c * ap_y1_[s];
+        const real yy = c * f + ap_x1_[s] - c * ap_y1_[s];
         ap_x1_[s] = f;
         ap_y1_[s] = yy;
         f = yy;
       }
-      float s_in = f * gs_;
-      float ex = 0.0f;
+      real s_in = f * gs_;
+      real ex = 0.0_r;
       if (excite_pos_ < excite_len_) {
-        ex = excite_rng_.Bipolar() * excite_amp_;
+        ex = static_cast<float>(excite_rng_.Bipolar() * excite_amp_); /* the JS keeps it in a Float32Array */
         ++excite_pos_;
         s_in += ex;
       }
-      float inj = 0.0f;
-      if (bow_amt > 0.0f) {
+      real inj = 0.0_r;
+      if (bow_amt > 0.0_r) {
         if (gate_) {
           bow_env_ += bow_up_step_;
-          if (bow_env_ > 1.0f) bow_env_ = 1.0f;
+          if (bow_env_ > 1.0_r) bow_env_ = 1.0_r;
         } else {
           bow_env_ -= bow_down_step_;
-          if (bow_env_ < 0.0f) bow_env_ = 0.0f;
+          if (bow_env_ < 0.0_r) bow_env_ = 0.0_r;
         }
-        if (bow_env_ > 0.0f) {
+        if (bow_env_ > 0.0_r) {
           noise_lp_ += noise_a_ * (white - noise_lp_);
           bite_env_ *= bite_coef_;
           /* Raised sticking at onset: the bite envelope lowers the slope so
            * the string breaks away late and scratches before locking into
            * Helmholtz motion. */
-          const float slope_eff = slope * (1.0f - 0.35f * bite * bite_env_);
-          float noise_sus = n_sus_amt * noise_lp_;
+          const real slope_eff = slope * (1.0_r - 0.35_r * bite * bite_env_);
+          real noise_sus = n_sus_amt * noise_lp_;
           /* Legato scratch rides the sustain rosin path for its first
            * 30 ms. The branch keeps a never-glided render bit identical to
            * the pre-legato engine. */
-          if (scratch_env_ > 1e-4f) {
+          if (scratch_env_ > 1e-4_r) {
             scratch_env_ *= bite_coef_;
             noise_sus += n_scr_amt * scratch_env_ * noise_lp_;
           }
-          const float noise_att = n_att_amt * bite_env_ * noise_lp_;
-          const float noise = noise_sus + noise_att;
+          const real noise_att = n_att_amt * bite_env_ * noise_lp_;
+          const real noise = noise_sus + noise_att;
           /* Pre-Helmholtz jitter: the 30 to 80 Hz walk (fed by the same
            * white sample) wobbles the bow velocity through the attack,
            * scaled by attack_bite and the per note draw. */
           jit_env_ *= jit_coef_;
           jit_lp_f_ += jit_af_ * (white - jit_lp_f_);
           jit_lp_s_ += jit_as_ * (white - jit_lp_s_);
-          const float walk = Clamp((jit_lp_f_ - jit_lp_s_) * jit_norm_, -1.5f, 1.5f);
-          const float jit = 1.0f + kJitterAmt * bite * jit_scale_ * jit_env_ * walk;
-          const float bow_vel_inst = bow_vel * bow_env_ * jit + noise;
-          const float dv = bow_vel_inst - y;
-          const float t = BowTable(dv, slope_eff);
+          const real walk = Clamp((jit_lp_f_ - jit_lp_s_) * jit_norm_, -1.5_r, 1.5_r);
+          const real jit = 1.0_r + kJitterAmt * bite * jit_scale_ * jit_env_ * walk;
+          const real bow_vel_inst = bow_vel * bow_env_ * jit + noise;
+          const real dv = bow_vel_inst - y;
+          const real t = BowTable(dv, slope_eff);
           /* Friction force is mu(dv) times the normal force: pressure
            * scales the transmissible force as well as the table slope, so a
            * feather bow genuinely starves the string. */
-          const float n_force = kBowNForceLo + kBowNForceSpan * pressure;
+          const real n_force = kBowNForceLo + kBowNForceSpan * pressure;
           /* tanh bounds only the injected term, not the recirculating wave,
            * as a cheap torsional loss surrogate. */
-          const float force = fm::Tanh(dv * t * n_force * kBowJunctionGain) * bow_amt;
+          const real force = fm::Tanh(dv * t * n_force * kBowJunctionGain) * bow_amt;
           /* Bow hair compliance: lowpass the injected friction force only,
            * never the recirculating wave. The junction noise share keeps
            * its own 6 kHz band (rosin hiss and attack scratch live above
@@ -640,7 +670,7 @@ class Waveguide {
         }
       }
       delay_.Write(s_in);
-      float o = s_in;
+      real o = s_in;
       if (use_pol) {
         /* Second polarization: a plain damped loop a hair sharp, kicked by
          * the same excitation burst as the main loop and fed a sliver of
@@ -649,26 +679,26 @@ class Waveguide {
          * the burst keeps ringing at its own detuned frequency, and the
          * beat against the locked tone is the slow sustain undulation of a
          * real string. */
-        const float y2 = pol_delay_.ReadCubic(pol_read_);
+        const real y2 = pol_delay_.ReadCubic(pol_read_);
         pol_lp_ = pol_lp_a_ * y2 + pol_lp_b_ * pol_lp_;
-        const float f2 = pol_lp_ - pol_dc_x1_ + dc_r_ * pol_dc_y1_;
+        const real f2 = pol_lp_ - pol_dc_x1_ + dc_r_ * pol_dc_y1_;
         pol_dc_x1_ = pol_lp_;
         pol_dc_y1_ = f2;
-        const float s2 =
+        const real s2 =
             f2 * gs_ + (kPolCouple + kPolAtt * settle_env_) * inj + kPolKick * ex;
         pol_delay_.Write(s2);
         o += kPolMix * s2;
       }
       if (use_body) {
-        const float x = o;
-        float wet = 0.0f;
+        const real x = o;
+        real wet = 0.0_r;
         for (int k = 0; k < kStringTotalModes; ++k) {
-          const float yk = body_b0_[k] * x + body_z1_[k];
+          const real yk = body_b0_[k] * x + body_z1_[k];
           body_z1_[k] = body_z2_[k] - body_a1_[k] * yk;
           body_z2_[k] = -body_b0_[k] * x - body_a2_[k] * yk;
           wet += body_gain_[k] * yk;
         }
-        o = (1.0f - body_mix) * x + body_mix * (kBodyDry * x + kBodyMakeup * wet);
+        o = (1.0_r - body_mix) * x + body_mix * (kBodyDry * x + kBodyMakeup * wet);
       }
       o *= level;
       l[i] += o;
@@ -677,8 +707,9 @@ class Waveguide {
        * 6.8 hours at 44.1 kHz, by which point both consumers of the age (the
        * 1 second rate ramp and the vibrato onset) have long saturated. A
        * plain ++ is undefined at INT_MAX and a held drone would reach it. */
-      if (age_n_ < kAgeMax) ++age_n_;
-      const float as = s_in < 0.0f ? -s_in : s_in;
+      if constexpr (kRealIsDouble) clk_.age += age_step_;
+      else if (clk_.age < kAgeMax) ++clk_.age;
+      const real as = s_in < 0.0_r ? -s_in : s_in;
       tracker_ = as > tracker_ ? as : tracker_ * track_coef_;
     }
     if (!gate_ && tracker_ < kSilence && excite_pos_ >= excite_len_) live_ = false;
@@ -687,15 +718,15 @@ class Waveguide {
   bool Active() const { return live_; }
 
  private:
-  static constexpr float kReleaseT60 = 0.25f;
-  static constexpr float kTrackTau = 0.05f;
-  static constexpr float kSilence = 1e-4f;
+  static constexpr real kReleaseT60 = 0.25_r;
+  static constexpr real kTrackTau = 0.05_r;
+  static constexpr real kSilence = 1e-4_r;
 
   /* Dry bleed inside the wet path (prevents the hollow talking-through-a-
    * tube artifact) and makeup gain on the resonator sum. */
-  static constexpr float kBodyDry = 0.35f;
-  static constexpr float kBodyMakeup = 0.8f;
-  static constexpr float kBowJunctionGain = 1.1f;
+  static constexpr real kBodyDry = 0.35_r;
+  static constexpr real kBodyMakeup = 0.8_r;
+  static constexpr real kBowJunctionGain = 1.1_r;
   /* Source spectrum shaping, iterated against the tilt gate in the JS
    * waveguide.test.ts (body off, A4, pressure 0.55, speed 0.6: h8 at or
    * below -12 dB, h12 at or below -16 dB relative to h1, no harmonic above
@@ -703,27 +734,27 @@ class Waveguide {
    * only; the comb models the reflection from the bridge side of the bow
    * contact point; the loop cutoff cap while bowed stands in for the
    * heavier internal damping a bowed string shows against a plucked one. */
-  static constexpr float kBowHairFc = 3500.0f;
-  static constexpr float kCombDepth = 0.9f;
-  static constexpr float kCombMakeup = 1.3f;
-  static constexpr float kCombNorm = (1.0f / (1.0f + kCombDepth)) * kCombMakeup;
-  static constexpr float kBowLoopFcCap = 4200.0f;
+  static constexpr real kBowHairFc = 3500.0_r;
+  static constexpr real kCombDepth = 0.9_r;
+  static constexpr real kCombMakeup = 1.3_r;
+  static constexpr real kCombNorm = (1.0_r / (1.0_r + kCombDepth)) * kCombMakeup;
+  static constexpr real kBowLoopFcCap = 4200.0_r;
   /* Normal force scaling of the friction force (mu times N): the table is
    * mu(dv), pressure is N. Without it a feather bow rides the comb's
    * inter-null bands and comes out as loud as a firm one. */
-  static constexpr float kBowNForceLo = 0.3f;
-  static constexpr float kBowNForceSpan = 1.4f;
+  static constexpr real kBowNForceLo = 0.3_r;
+  static constexpr real kBowNForceSpan = 1.4_r;
   /* Attack life: pitch settle time constant and the bow velocity jitter
    * walk band, scaled per note from the note rng stream. */
-  static constexpr float kSettleTau = 0.12f;
-  static constexpr float kJitterAmt = 0.5f;
-  static constexpr float kJitterLo = 30.0f;
-  static constexpr float kJitterHi = 80.0f;
+  static constexpr real kSettleTau = 0.12_r;
+  static constexpr real kJitterAmt = 0.5_r;
+  static constexpr real kJitterLo = 30.0_r;
+  static constexpr real kJitterHi = 80.0_r;
   /* Vibrato center sits this fraction of the depth below nominal: real
    * vibrato dips under the note. */
-  static constexpr float kVibAsym = 0.3f;
-  static constexpr float kVibRampSec = 0.3f;
-  static constexpr float kCentsToRatio = 5.78e-4f;
+  static constexpr real kVibAsym = 0.3_r;
+  static constexpr real kVibRampSec = 0.3_r;
+  static constexpr real kCentsToRatio = 5.78e-4_r;
   /* Dual polarization: coupling from the main loop bow force into the
    * detuned second loop, the excitation kick share, and its output mix
    * (about 6 dB down). The second loop keeps its own gentle lowpass: the
@@ -733,11 +764,11 @@ class Waveguide {
    * to the main loop and cannot beat; the beat comes from stored energy
    * recirculating at the pol loop's own detuned period, which is what
    * kPolAtt and kPolKick are for. */
-  static constexpr float kPolCouple = 0.12f;
-  static constexpr float kPolMix = 0.5f;
-  static constexpr float kPolKick = 2.0f;
-  static constexpr float kPolAtt = 2.0f;
-  static constexpr float kPolLpFc = 16000.0f;
+  static constexpr real kPolCouple = 0.12_r;
+  static constexpr real kPolMix = 0.5_r;
+  static constexpr real kPolKick = 2.0_r;
+  static constexpr real kPolAtt = 2.0_r;
+  static constexpr real kPolLpFc = 16000.0_r;
   /* Force-side coupling for the junction noise. The velocity-side
    * perturbation alone is almost entirely cancelled by the stick phase,
    * which servos the string back to the bow velocity within a sample or
@@ -746,17 +777,17 @@ class Waveguide {
    * bite share carries a larger gain because the bow hair lowpass and the
    * comb normalization smooth the tonal scratch it used to rely on, so the
    * break-away burst has to supply the attack's high band itself. */
-  static constexpr float kNoiseForceGain = 3.0f;
-  static constexpr float kBiteForceGain = 20.0f;
+  static constexpr real kNoiseForceGain = 3.0_r;
+  static constexpr real kBiteForceGain = 20.0_r;
   /* Legato transition cue: extra rosin noise during the first 30 ms of a
    * glide, scaled by legato_scratch and by the interval in semitones. */
-  static constexpr float kLegatoScratchGain = 0.2f;
-  static constexpr float kLegatoScratchSemis = 5.0f;
-  static constexpr float kGlideMaxSec = 0.5f;
+  static constexpr real kLegatoScratchGain = 0.2_r;
+  static constexpr real kLegatoScratchSemis = 5.0_r;
+  static constexpr real kGlideMaxSec = 0.5_r;
   /* Sample count ceiling for the note age. See the note at the increment. */
   static constexpr int32_t kAgeMax = 1 << 30;
 
-  static float Min(float a, float b) { return a < b ? a : b; }
+  static real Min(real a, real b) { return a < b ? a : b; }
 
   /*
    * Bow friction curve after the STK bowed string: near 1 (stick) for a
@@ -768,131 +799,136 @@ class Waveguide {
    * off. See note 2 at the top for why the -4 power is three multiplies and
    * a divide rather than fm::Pow.
    */
-  static float BowTable(float dv, float slope) {
-    float a = dv + 0.001f;
-    if (a < 0.0f) a = -a;
-    const float x = a * slope + 0.75f;
-    const float x2 = x * x;
-    const float t = 1.0f / (x2 * x2);
-    return t > 1.0f ? 1.0f : t;
+  static real BowTable(real dv, real slope) {
+    real a = dv + 0.001_r;
+    if (a < 0.0_r) a = -a;
+    const real x = a * slope + 0.75_r;
+    real t;
+    if constexpr (kRealIsDouble) {
+      t = fm::Pow(x, -4.0_r); /* the JS Math.pow(x, -4), in the double build */
+    } else {
+      const real x2 = x * x;
+      t = 1.0_r / (x2 * x2);
+    }
+    return t > 1.0_r ? 1.0_r : t;
   }
 
   /* Phase delay in samples of y[n] = a x[n] + (1-a) y[n-1] at w. */
-  static float OnePolePhaseDelay(float a, float w) {
-    const float b = 1.0f - a;
-    return fm::Atan2(b * fm::Sin(w), 1.0f - b * fm::Cos(w)) / w;
+  static real OnePolePhaseDelay(real a, real w) {
+    const real b = 1.0_r - a;
+    return fm::Atan2(b * fm::Sin(w), 1.0_r - b * fm::Cos(w)) / w;
   }
 
   /* Phase delay in samples of the allpass (c + z^-1) / (1 + c z^-1) at w. */
-  static float AllpassPhaseDelay(float c, float w) {
-    const float s = fm::Sin(w);
-    const float co = fm::Cos(w);
-    const float angle = fm::Atan2(-s, c + co) - fm::Atan2(-c * s, 1.0f + c * co);
+  static real AllpassPhaseDelay(real c, real w) {
+    const real s = fm::Sin(w);
+    const real co = fm::Cos(w);
+    const real angle = fm::Atan2(-s, c + co) - fm::Atan2(-c * s, 1.0_r + c * co);
     return -angle / w;
   }
 
   /* Phase delay in samples of the dc blocker (1 - z^-1) / (1 - r z^-1) at
    * w. Negative: it is a phase lead, and compensating it at f0 alone is the
    * defect documented at the top. */
-  static float DcBlockerPhaseDelay(float r, float w) {
-    const float s = fm::Sin(w);
-    const float co = fm::Cos(w);
-    const float angle = fm::Atan2(s, 1.0f - co) - fm::Atan2(r * s, 1.0f - r * co);
+  static real DcBlockerPhaseDelay(real r, real w) {
+    const real s = fm::Sin(w);
+    const real co = fm::Cos(w);
+    const real angle = fm::Atan2(s, 1.0_r - co) - fm::Atan2(r * s, 1.0_r - r * co);
     return -angle / w;
   }
 
-  float LoopPhaseDelay(float a, float w) const {
+  real LoopPhaseDelay(real a, real w) const {
     return OnePolePhaseDelay(a, w) + DcBlockerPhaseDelay(dc_r_, w) +
            kStringDispersionStages * AllpassPhaseDelay(ap_c_, w);
   }
 
   void UpdateLoop() {
-    const float n = sr_ / freq_;
+    const real n = sr_ / freq_;
     period_n_ = n;
-    const float w = (kTwoPi * freq_) / sr_;
-    float fc = Min(15000.0f * fm::Pow(1200.0f / 15000.0f, Clamp(p_.damp, 0.0f, 1.0f)),
-                   sr_ * 0.45f);
+    const real w = (kTwoPi * freq_) / sr_;
+    real fc = Min(15000.0_r * fm::Pow(1200.0_r / 15000.0_r, Clamp(p_.damp, 0.0_r, 1.0_r)),
+                   sr_ * 0.45_r);
     /* A bowed string loses more to internal friction than a plucked one,
      * and the source spectrum gate needs the loop itself to tilt: cap the
      * loop cutoff while bowed. The phase compensation below absorbs the
      * cap, so pitch is unaffected. */
-    if (p_.bow > 0.0f) fc = Min(fc, kBowLoopFcCap);
-    const float a = 1.0f - fm::Exp((-kTwoPi * fc) / sr_);
+    if (p_.bow > 0.0_r) fc = Min(fc, kBowLoopFcCap);
+    const real a = 1.0_r - fm::Exp((-kTwoPi * fc) / sr_);
     lp_a_ = a;
-    lp_b_ = 1.0f - a;
+    lp_b_ = 1.0_r - a;
     /* Dispersion allpasses need their pole near z = 1 (negative c) so the
      * phase delay actually varies across the partials; a pole far from the
      * circle is flat there and detunes nothing. The chain's bulk delay is
      * compensated at the fundamental, so if it would eat the whole loop on
      * a high note, the coefficient is relaxed until enough delay is left. */
-    ap_c_ = -0.9f * fm::Pow(Clamp(p_.dispersion, 0.0f, 1.0f), 0.3f);
-    float pd = LoopPhaseDelay(a, w);
-    while (n - 1.0f - pd < 4.0f && ap_c_ < -1e-3f) {
-      ap_c_ *= 0.7f;
+    ap_c_ = -0.9_r * fm::Pow(Clamp(p_.dispersion, 0.0_r, 1.0_r), 0.3_r);
+    real pd = LoopPhaseDelay(a, w);
+    while (n - 1.0_r - pd < 4.0_r && ap_c_ < -1e-3_r) {
+      ap_c_ *= 0.7_r;
       pd = LoopPhaseDelay(a, w);
     }
-    read_delay_ = n - 1.0f - pd;
-    if (read_delay_ < 1.0f) read_delay_ = 1.0f;
+    read_delay_ = n - 1.0_r - pd;
+    if (read_delay_ < 1.0_r) read_delay_ = 1.0_r;
     if (kSecondPolarization) {
       /* Second polarization: one pole damping and dc blocker, no dispersion
        * chain, detuned sharp by pol_detune cents. */
-      const float a2 = 1.0f - fm::Exp((-kTwoPi * Min(kPolLpFc, sr_ * 0.45f)) / sr_);
+      const real a2 = 1.0_r - fm::Exp((-kTwoPi * Min(kPolLpFc, sr_ * 0.45_r)) / sr_);
       pol_lp_a_ = a2;
-      pol_lp_b_ = 1.0f - a2;
-      const float pd2 = OnePolePhaseDelay(a2, w) + DcBlockerPhaseDelay(dc_r_, w);
-      const float det = fm::CentsRatio(Clamp(p_.pol_detune, 0.0f, 50.0f));
-      pol_read_ = n / det - 1.0f - pd2;
-      if (pol_read_ < 1.0f) pol_read_ = 1.0f;
+      pol_lp_b_ = 1.0_r - a2;
+      const real pd2 = OnePolePhaseDelay(a2, w) + DcBlockerPhaseDelay(dc_r_, w);
+      const real det = fm::CentsRatio(Clamp(p_.pol_detune, 0.0_r, 50.0_r));
+      pol_read_ = n / det - 1.0_r - pd2;
+      if (pol_read_ < 1.0_r) pol_read_ = 1.0_r;
     }
-    const float t60 =
-        gate_ ? 0.3f * fm::Pow(40.0f, Clamp(p_.sustain, 0.0f, 1.0f)) : kReleaseT60;
+    const real t60 =
+        gate_ ? 0.3_r * fm::Pow(40.0_r, Clamp(p_.sustain, 0.0_r, 1.0_r)) : kReleaseT60;
     /* Loop loss is met once per period, so the per pass gain is set against
      * the period count in t60 seconds. */
-    gs_ = fm::Pow(10.0f, -3.0f / (t60 * freq_));
+    gs_ = fm::Pow(10.0_r, -3.0_r / (t60 * freq_));
   }
 
   /* Morph the body mode table at the current body_size and derive RBJ
    * constant peak bandpass coefficients. Block rate only. */
   void ComputeBody() {
-    const float s = Clamp(p_.body_size, 0.0f, 1.0f);
+    const real s = Clamp(p_.body_size, 0.0_r, 1.0_r);
     int hi = 1;
     while (hi < kStringBodyAnchors - 1 && s > kStringAnchorS[hi]) ++hi;
     const int lo = hi - 1;
-    const float t =
-        Clamp((s - kStringAnchorS[lo]) / (kStringAnchorS[hi] - kStringAnchorS[lo]), 0.0f,
-              1.0f);
+    const real t =
+        Clamp((s - kStringAnchorS[lo]) / (kStringAnchorS[hi] - kStringAnchorS[lo]), 0.0_r,
+              1.0_r);
     for (int k = 0; k < kStringBodyModes; ++k) {
-      const float f =
+      const real f =
           kStringAnchorF[lo][k] * fm::Pow(kStringAnchorF[hi][k] / kStringAnchorF[lo][k], t);
-      const float q =
+      const real q =
           kStringAnchorQ[lo][k] + t * (kStringAnchorQ[hi][k] - kStringAnchorQ[lo][k]);
-      const float g =
+      const real g =
           kStringAnchorG[lo][k] + t * (kStringAnchorG[hi][k] - kStringAnchorG[lo][k]);
       SetMode(k, f, q, g);
     }
     /* Forest modes ride the same geometric interpolation, referenced to the
      * bridge hill anchor (mode 5): the whole forest slides down as the body
      * grows. */
-    const float hill =
+    const real hill =
         kStringAnchorF[lo][5] * fm::Pow(kStringAnchorF[hi][5] / kStringAnchorF[lo][5], t);
-    const float scale = hill / kStringAnchorF[0][5];
+    const real scale = hill / kStringAnchorF[0][5];
     for (int j = 0; j < kStringForestModes; ++j) {
       SetMode(kStringBodyModes + j, kStringForestF[j] * scale, kStringForestQ[j],
               kStringForestG[j]);
     }
   }
 
-  void SetMode(int k, float f, float q, float g) {
-    const float w = Min((kTwoPi * f) / sr_, kPi * 0.95f);
-    const float alpha = fm::Sin(w) / (2.0f * q);
-    const float a0 = 1.0f + alpha;
+  void SetMode(int k, real f, real q, real g) {
+    const real w = Min((kTwoPi * f) / sr_, kPi * 0.95_r);
+    const real alpha = fm::Sin(w) / (2.0_r * q);
+    const real a0 = 1.0_r + alpha;
     body_b0_[k] = alpha / a0;
-    body_a1_[k] = (-2.0f * fm::Cos(w)) / a0;
-    body_a2_[k] = (1.0f - alpha) / a0;
+    body_a1_[k] = (-2.0_r * fm::Cos(w)) / a0;
+    body_a2_[k] = (1.0_r - alpha) / a0;
     body_gain_[k] = g;
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Rng* rng_ = nullptr;
   Rng* note_rng_ = nullptr;
   Params p_;
@@ -904,58 +940,59 @@ class Waveguide {
   /* Excitation: a copy of the main stream plus a length and a position,
    * where the JS keeps a buffer. */
   Rng excite_rng_;
-  float excite_amp_ = 0.0f;
+  real excite_amp_ = 0.0_r;
   int excite_len_ = 0, excite_pos_ = 0;
 
-  float read_delay_ = 2.0f, period_n_ = 4.0f;
-  float lp_a_ = 1.0f, lp_b_ = 0.0f, lp_state_ = 0.0f;
-  float gs_ = 0.0f, freq_ = 440.0f, vel_ = 1.0f;
+  real read_delay_ = 2.0_r, period_n_ = 4.0_r;
+  real lp_a_ = 1.0_r, lp_b_ = 0.0_r, lp_state_ = 0.0_r;
+  real gs_ = 0.0_r, freq_ = 440.0_r, vel_ = 1.0_r;
   bool gate_ = false, live_ = false;
-  float tracker_ = 0.0f, track_coef_ = 0.0f;
+  real tracker_ = 0.0_r, track_coef_ = 0.0_r;
 
   /* dc blocker. */
-  float dc_r_ = 0.9995f, dc_x1_ = 0.0f, dc_y1_ = 0.0f;
+  real dc_r_ = 0.9995_r, dc_x1_ = 0.0_r, dc_y1_ = 0.0_r;
 
   /* Allpass dispersion chain. */
-  float ap_c_ = 0.0f;
+  real ap_c_ = 0.0_r;
   float ap_x1_[kStringDispersionStages] = {};
   float ap_y1_[kStringDispersionStages] = {};
 
   /* Bow transient and noise. */
-  float bow_env_ = 0.0f, bite_env_ = 0.0f, noise_lp_ = 0.0f;
-  float bow_up_step_ = 0.0f, bow_down_step_ = 0.0f, bite_coef_ = 0.0f, noise_a_ = 0.0f;
+  real bow_env_ = 0.0_r, bite_env_ = 0.0_r, noise_lp_ = 0.0_r;
+  real bow_up_step_ = 0.0_r, bow_down_step_ = 0.0_r, bite_coef_ = 0.0_r, noise_a_ = 0.0_r;
 
   /* Bow force shaping: hair compliance lowpass and bow position comb. */
-  float bow_lp_ = 0.0f, bow_lp_a_ = 0.0f;
+  real bow_lp_ = 0.0_r, bow_lp_a_ = 0.0_r;
 
   /* Per note attack jitter and pitch settle, drawn from the note stream. */
-  float jit_scale_ = 1.0f, jit_env_ = 0.0f, jit_coef_ = 0.0f;
-  float jit_lp_f_ = 0.0f, jit_lp_s_ = 0.0f;
-  float jit_af_ = 0.0f, jit_as_ = 0.0f, jit_norm_ = 0.0f;
-  float settle_cents_ = 0.0f, settle_env_ = 0.0f, settle_coef_ = 0.0f;
+  real jit_scale_ = 1.0_r, jit_env_ = 0.0_r, jit_coef_ = 0.0_r;
+  real jit_lp_f_ = 0.0_r, jit_lp_s_ = 0.0_r;
+  real jit_af_ = 0.0_r, jit_as_ = 0.0_r, jit_norm_ = 0.0_r;
+  real settle_cents_ = 0.0_r, settle_env_ = 0.0_r, settle_coef_ = 0.0_r;
 
   /* Second polarization. */
-  float pol_read_ = 2.0f, pol_lp_ = 0.0f, pol_lp_a_ = 1.0f, pol_lp_b_ = 0.0f;
-  float pol_dc_x1_ = 0.0f, pol_dc_y1_ = 0.0f;
+  real pol_read_ = 2.0_r, pol_lp_ = 0.0_r, pol_lp_a_ = 1.0_r, pol_lp_b_ = 0.0_r;
+  real pol_dc_x1_ = 0.0_r, pol_dc_y1_ = 0.0_r;
 
   /* Legato glide. */
-  float glide_from_ = 440.0f, glide_to_ = 440.0f, glide_dur_ = 1.0f;
+  real glide_from_ = 440.0_r, glide_to_ = 440.0_r, glide_dur_ = 1.0_r;
   int glide_left_ = 0;
-  float scratch_env_ = 0.0f, scratch_level_ = 0.0f;
+  real scratch_env_ = 0.0_r, scratch_level_ = 0.0_r;
 
   /* Vibrato and note age. */
-  uint32_t vib_phase_ = 0u;
-  float drift_state_ = 0.0f, drift_a_ = 0.0f, drift_scale_ = 0.0f;
-  int32_t age_n_ = 0;
-  float age_step_ = 0.0f;
+  /* Vibrato phase and note age: a uint32 cycle counter and a sample count in the float build
+   * (note 5 above), the JS radians and seconds in the double build. */
+  waveguide_detail::Clock<kRealIsDouble> clk_;
+  real drift_state_ = 0.0_r, drift_a_ = 0.0_r, drift_scale_ = 0.0_r;
+  real age_step_ = 0.0_r;
 
   /* Body bank: seven anchors plus the seventeen mode forest. */
-  float body_b0_[kStringTotalModes] = {};
-  float body_a1_[kStringTotalModes] = {};
-  float body_a2_[kStringTotalModes] = {};
-  float body_gain_[kStringTotalModes] = {};
-  float body_z1_[kStringTotalModes] = {};
-  float body_z2_[kStringTotalModes] = {};
+  real body_b0_[kStringTotalModes] = {};
+  real body_a1_[kStringTotalModes] = {};
+  real body_a2_[kStringTotalModes] = {};
+  real body_gain_[kStringTotalModes] = {};
+  real body_z1_[kStringTotalModes] = {};
+  real body_z2_[kStringTotalModes] = {};
   bool body_dirty_ = true;
 };
 

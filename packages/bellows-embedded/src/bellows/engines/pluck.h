@@ -16,11 +16,11 @@ template <int kMinFreqHz = 20, int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Pluck {
  public:
   struct Params {
-    float damp = 0.35f;
-    float pick_pos = 0.28f;
-    float excite_type = 0.0f;
-    float decay = 2.5f;
-    float level = 0.9f;
+    real damp = 0.35_r;
+    real pick_pos = 0.28_r;
+    real excite_type = 0.0_r;
+    real decay = 2.5_r;
+    real level = 0.9_r;
   };
 
   static constexpr uint32_t kMaxPeriod = kSampleRate / kMinFreqHz + 4;
@@ -39,9 +39,9 @@ class Pluck {
   static_assert(kSampleRate / kMinFreqHz >= 8,
                 "Pluck kMinFreqHz must be at most kSampleRate / 8");
 
-  void Init(float sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
+  void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
 
-  void Init(float sample_rate, Rng* rng, const Params& p) {
+  void Init(real sample_rate, Rng* rng, const Params& p) {
     /* A rate that is NaN, infinite, zero or negative poisons everything
      * derived from it: sr_ / 8 is the Nyquist guard NoteOn clamps against,
      * so Init(0) forces freq_ to 0 and UpdateLoop's sr_ / freq_ becomes
@@ -52,12 +52,12 @@ class Pluck {
      * known to be consistent at. Init() has no way to report the swap, so
      * the caller reads it back through MinFreq() the same way it would
      * after any other rate. */
-    sr_ = (sample_rate > 0.0f && isfinite(sample_rate)) ? sample_rate
-                                                        : static_cast<float>(kSampleRate);
+    sr_ = (sample_rate > 0.0_r && isfinite(sample_rate)) ? sample_rate
+                                                        : static_cast<real>(kSampleRate);
     rng_ = rng;
     p_ = p;
     delay_.Init();
-    track_coef_ = fm::Exp(-1.0f / (0.05f * sr_));
+    track_coef_ = fm::Exp(-1.0_r / (0.05_r * sr_));
   }
 
   /*
@@ -96,9 +96,9 @@ class Pluck {
    * Public because a caller running at a rate the template did not choose
    * has no other way to learn what its real bottom note is.
    */
-  float MinFreq() const {
-    float cap = sr_ / static_cast<float>(kMaxPeriod - 4);
-    float lo = static_cast<float>(kMinFreqHz);
+  real MinFreq() const {
+    real cap = sr_ / static_cast<real>(kMaxPeriod - 4);
+    real lo = static_cast<real>(kMinFreqHz);
     return cap > lo ? cap : lo;
   }
 
@@ -114,11 +114,11 @@ class Pluck {
    * [MinFreq(), sr_ / 8]. A caller has no other way to read it back, and it
    * is the one number that says whether the loop the voice is running fits
    * the buffer: sr_ / Freq() is the period in samples. */
-  float Freq() const { return freq_; }
+  real Freq() const { return freq_; }
 
-  void NoteOn(float freq, float vel) {
-    float lo = MinFreq();
-    float hi = sr_ / 8.0f;
+  void NoteOn(real freq, real vel) {
+    real lo = MinFreq();
+    real hi = sr_ / 8.0_r;
     /* `!(freq > lo)` rather than `freq < lo` so a NaN request lands on lo.
      * Both comparisons are false for NaN, so the plain form passed it
      * through and freq_ became NaN, which UpdateLoop turned into a NaN
@@ -128,37 +128,37 @@ class Pluck {
     gate_ = true;
     live_ = true;
     delay_.Clear();
-    lp_state_ = 0.0f;
+    lp_state_ = 0.0_r;
     UpdateLoop();
 
-    float n = sr_ / freq_;
-    int len = static_cast<int>(n + 0.5f);
+    real n = sr_ / freq_;
+    int len = static_cast<int>(n + 0.5_r);
     if (len < 2) len = 2;
     /* The clamp above makes this unreachable, but the argument for that runs
      * through a float division and a truncation. The comb tail below has
      * carried the same guard since it was written; the fill loop should not
      * be the one place the bound is only argued rather than enforced. */
     if (len > static_cast<int>(kExciteLen)) len = kExciteLen;
-    float type = p_.excite_type < 0.0f ? 0.0f : (p_.excite_type > 1.0f ? 1.0f : p_.excite_type);
-    float v = vel < 0.0f ? 0.0f : (vel > 1.0f ? 1.0f : vel);
-    float amp = 0.6f * v;
+    real type = p_.excite_type < 0.0_r ? 0.0_r : (p_.excite_type > 1.0_r ? 1.0_r : p_.excite_type);
+    real v = vel < 0.0_r ? 0.0_r : (vel > 1.0_r ? 1.0_r : vel);
+    real amp = 0.6_r * v;
     for (int i = 0; i < len; ++i) {
-      float noise = rng_->Bipolar();
-      float imp = i == 0 ? 1.0f : (i == 1 ? 0.4f : 0.0f);
-      excite_[i] = ((1.0f - type) * noise + type * imp * 1.6f) * amp;
+      real noise = rng_->Bipolar();
+      real imp = i == 0 ? 1.0_r : (i == 1 ? 0.4_r : 0.0_r);
+      excite_[i] = ((1.0_r - type) * noise + type * imp * 1.6_r) * amp;
     }
-    float pp = p_.pick_pos < 0.0f ? 0.0f : (p_.pick_pos > 0.95f ? 0.95f : p_.pick_pos);
-    int comb_d = static_cast<int>(pp * n + 0.5f);
+    real pp = p_.pick_pos < 0.0_r ? 0.0_r : (p_.pick_pos > 0.95_r ? 0.95_r : p_.pick_pos);
+    int comb_d = static_cast<int>(pp * n + 0.5_r);
     int total = len;
     if (comb_d >= 1) {
       total = len + comb_d;
       if (total > static_cast<int>(kExciteLen)) total = kExciteLen;
-      for (int i = len; i < total; ++i) excite_[i] = 0.0f;
+      for (int i = len; i < total; ++i) excite_[i] = 0.0_r;
       for (int i = total - 1; i >= comb_d; --i) excite_[i] -= excite_[i - comb_d];
     }
     excite_len_ = total;
     excite_pos_ = 0;
-    tracker_ = amp > 0.01f ? amp : 0.01f;
+    tracker_ = amp > 0.01_r ? amp : 0.01_r;
   }
 
   void NoteOff() {
@@ -168,20 +168,20 @@ class Pluck {
 
   void Process(float* l, float* r, int from, int to) {
     if (!live_) return;
-    float level = p_.level;
+    real level = p_.level;
     for (int i = from; i < to; ++i) {
-      float y = delay_.ReadCubic(read_delay_);
+      real y = delay_.ReadCubic(read_delay_);
       lp_state_ = lp_a_ * y + lp_b_ * lp_state_;
-      float s = lp_state_ * gs_;
+      real s = lp_state_ * gs_;
       if (excite_pos_ < excite_len_) s += excite_[excite_pos_++];
       delay_.Write(s);
-      float o = s * level;
+      real o = s * level;
       l[i] += o;
       r[i] += o;
-      float as = fabsf(s);
+      real as = fm::Abs(s);
       tracker_ = as > tracker_ ? as : tracker_ * track_coef_;
     }
-    if (tracker_ < 1e-4f && excite_pos_ >= excite_len_) live_ = false;
+    if (tracker_ < 1e-4_r && excite_pos_ >= excite_len_) live_ = false;
   }
 
   bool Active() const { return live_; }
@@ -189,30 +189,30 @@ class Pluck {
  private:
   static constexpr uint32_t kExciteLen = 2 * kMaxPeriod;
 
-  static float OnePolePhaseDelay(float a, float w) {
-    float b = 1.0f - a;
-    return fm::Atan2(b * fm::Sin(w), 1.0f - b * fm::Cos(w)) / w;
+  static real OnePolePhaseDelay(real a, real w) {
+    real b = 1.0_r - a;
+    return fm::Atan2(b * fm::Sin(w), 1.0_r - b * fm::Cos(w)) / w;
   }
 
   void UpdateLoop() {
-    float n = sr_ / freq_;
-    float d = p_.damp < 0.0f ? 0.0f : (p_.damp > 1.0f ? 1.0f : p_.damp);
-    float fc = 18000.0f * fm::Pow(800.0f / 18000.0f, d);
-    float lim = sr_ * 0.45f;
+    real n = sr_ / freq_;
+    real d = p_.damp < 0.0_r ? 0.0_r : (p_.damp > 1.0_r ? 1.0_r : p_.damp);
+    real fc = 18000.0_r * fm::Pow(800.0_r / 18000.0_r, d);
+    real lim = sr_ * 0.45_r;
     if (fc > lim) fc = lim;
-    float a = 1.0f - fm::Exp((-6.28318530717959f * fc) / sr_);
+    real a = 1.0_r - fm::Exp((-kTwoPi * fc) / sr_);
     lp_a_ = a;
-    lp_b_ = 1.0f - a;
-    float w = (6.28318530717959f * freq_) / sr_;
-    float pd = OnePolePhaseDelay(a, w);
-    read_delay_ = n - 1.0f - pd;
-    if (read_delay_ < 1.0f) read_delay_ = 1.0f;
-    float dec = p_.decay < 0.05f ? 0.05f : (p_.decay > 20.0f ? 20.0f : p_.decay);
-    float t60 = gate_ ? dec : (dec < 0.18f ? dec : 0.18f);
-    gs_ = fm::Pow(10.0f, -3.0f / (t60 * freq_));
+    lp_b_ = 1.0_r - a;
+    real w = (kTwoPi * freq_) / sr_;
+    real pd = OnePolePhaseDelay(a, w);
+    read_delay_ = n - 1.0_r - pd;
+    if (read_delay_ < 1.0_r) read_delay_ = 1.0_r;
+    real dec = p_.decay < 0.05_r ? 0.05_r : (p_.decay > 20.0_r ? 20.0_r : p_.decay);
+    real t60 = gate_ ? dec : (dec < 0.18_r ? dec : 0.18_r);
+    gs_ = fm::Pow(10.0_r, -3.0_r / (t60 * freq_));
   }
 
-  float sr_ = 48000.0f;
+  real sr_ = 48000.0_r;
   Rng* rng_ = nullptr;
   Params p_;
   DelayLine<kMaxPeriod> delay_;
@@ -232,8 +232,8 @@ class Pluck {
    * tools/check-docs.mjs reads it. */
   float excite_[kExciteLen] = {};
   int excite_len_ = 0, excite_pos_ = 0;
-  float read_delay_ = 2.0f, lp_a_ = 1.0f, lp_b_ = 0.0f, lp_state_ = 0.0f;
-  float gs_ = 0.0f, freq_ = 440.0f, tracker_ = 0.0f, track_coef_ = 0.0f;
+  real read_delay_ = 2.0_r, lp_a_ = 1.0_r, lp_b_ = 0.0_r, lp_state_ = 0.0_r;
+  real gs_ = 0.0_r, freq_ = 440.0_r, tracker_ = 0.0_r, track_coef_ = 0.0_r;
   bool gate_ = false, live_ = false;
 };
 

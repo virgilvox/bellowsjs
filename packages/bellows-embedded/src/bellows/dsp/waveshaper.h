@@ -12,27 +12,27 @@ namespace bellows {
 
 /* tanh saturation normalized so an input of 1 maps to 1 at any drive.
  * Low drive approaches identity, high drive approaches a hard clip. */
-inline float TanhShape(float x, float drive) {
-  if (drive < 1e-6f) return x;
+inline real TanhShape(real x, real drive) {
+  if (drive < 1e-6_r) return x;
   return fm::Tanh(x * drive) / fm::Tanh(drive);
 }
 
 /* Cubic soft clip: 1.5x - 0.5x^3 inside [-1, 1], flat outside.
  * Continuous first derivative at the clip points, small-signal gain 1.5. */
-inline float SoftClip(float x) {
-  if (x <= -1.0f) return -1.0f;
-  if (x >= 1.0f) return 1.0f;
-  return x * (1.5f - 0.5f * x * x);
+inline real SoftClip(real x) {
+  if (x <= -1.0_r) return -1.0_r;
+  if (x >= 1.0_r) return 1.0_r;
+  return x * (1.5_r - 0.5_r * x * x);
 }
 
-inline float HardClip(float x) { return x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x); }
+inline real HardClip(real x) { return x < -1.0_r ? -1.0_r : (x > 1.0_r ? 1.0_r : x); }
 
 /* Triangle wavefolder. Scales by gain, then reflects anything outside
  * [-1, 1] back into range, repeatedly. Identity while |x * gain| <= 1. */
-inline float Foldback(float x, float gain) {
-  float t = x * gain + 1.0f;
-  t = t - 4.0f * fm::Floor(t * 0.25f); /* positive modulo 4 */
-  return t < 2.0f ? t - 1.0f : 3.0f - t;
+inline real Foldback(real x, real gain) {
+  real t = x * gain + 1.0_r;
+  t = t - 4.0_r * fm::Floor(t * 0.25_r); /* positive modulo 4 */
+  return t < 2.0_r ? t - 1.0_r : 3.0_r - t;
 }
 
 /* Table-driven shaper: x in [-1, 1] linearly interpolated, clamped
@@ -44,13 +44,13 @@ class TableShaper {
     last_ = len - 1;
   }
 
-  inline float Process(float x) const {
-    float t = (x + 1.0f) * 0.5f * static_cast<float>(last_);
-    if (t <= 0.0f) return table_[0];
-    if (t >= static_cast<float>(last_)) return table_[last_];
+  inline real Process(real x) const {
+    real t = (x + 1.0_r) * 0.5_r * static_cast<real>(last_);
+    if (t <= 0.0_r) return table_[0];
+    if (t >= static_cast<real>(last_)) return table_[last_];
     int i = static_cast<int>(t);
-    float f = t - static_cast<float>(i);
-    float a = table_[i];
+    real f = t - static_cast<real>(i);
+    real a = table_[i];
     return a + f * (table_[i + 1] - a);
   }
 
