@@ -28,6 +28,15 @@ const HIGH = [
 ];
 const CHORD17 = Array.from({ length: 17 }, (_, i) => ({ t: 0.01, hz: 130 * Math.pow(2, i / 12), vel: 0.8, off: 0.5 }));
 
+/* Every additive partial's level, target and detune off its default, by formula: levels and
+ * targets in (0, 1), detunes in [-20.5, 19.5] cents, none on a default. */
+const ADDITIVE = { decay: 0.5, attack: 0.03, release: 0.1, gain: 1.5, morph: 0.4 };
+for (let k = 1; k <= 32; k++) {
+  ADDITIVE['partial' + k] = 0.05 + ((k * 0.37) % 0.9);
+  ADDITIVE['target' + k] = 0.02 + ((k * 0.61) % 0.95);
+  ADDITIVE['detune' + k] = ((k * 17) % 41) - 20.5;
+}
+
 /* Per engine: creation params off their defaults, one live change. */
 export const ENGINES = {
   va: { params: { shape: 1, cutoff: 2400, resonance: 0.5, envAmount: 2, detune: 12, sub: 0.3 }, change: ['cutoff', 800] },
@@ -80,6 +89,64 @@ export const ENGINES = {
     change: ['cutoff', 3000],
   },
   granular: { params: { grainSize: 60, density: 23, spray: 0.2, pitchJitter: 2, spread: 0.8, reverse: 0.25 }, change: ['position', 0.6] },
+
+  /* The params the rows above leave at their defaults and the modes they never play (the ledger
+   * audit of 2026-12-10), each set off its default at creation or changed live. */
+  'va/filterType1': { engine: 'va', params: { filterType: 1, cutoff: 1500, resonance: 0.6 }, change: ['filterType', 0] },
+  'va/env': {
+    engine: 'va',
+    params: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.3, fAttack: 0.02, fDecay: 0.3, fSustain: 0.2, fRelease: 0.4, envAmount: 2 },
+    change: ['release', 0.05],
+  },
+  'va/shape3': { engine: 'va', params: { shape: 3, drift: 0.6, pan: -0.5, velLevel: 1, velFilter: 3 }, change: ['drift', 0.1] },
+  'fm/ops2': { engine: 'fm', params: { ops: 2, algorithm: 2, ratio1: 2, level1: 0.6 }, change: ['algorithm', 5] },
+  'fm/ops3': {
+    engine: 'fm',
+    params: { ops: 3, algorithm: 5, mAttack: 0.05, mDecay: 0.1, mSustain: 0.2, mRelease: 0.4, ratio3: 3.5, level3: 0.7 },
+    change: ['ops', 5],
+  },
+  'fm/ops6': { engine: 'fm', params: { ops: 6, algorithm: 8, ratio5: 0.5, level5: 0.8, ratio6: 11, level6: 0.9, fixed4: 440 }, change: ['algorithm', 7] },
+  'fm/alg4': { engine: 'fm', params: { algorithm: 4, fixed1: 100, fixed2: 220, fixed3: 330 }, change: ['algorithm', 6] },
+  'fm/env': {
+    engine: 'fm',
+    params: { ops: 6, attack: 0.05, decay: 0.1, sustain: 0.3, release: 0.1, ratio4: 7, level4: 0.9, fixed5: 550, fixed6: 50 },
+    change: ['ratio1', 3],
+  },
+  'additive/partials': { engine: 'additive', params: ADDITIVE, change: ['partial5', 0.9] },
+  'wavetable/env': {
+    engine: 'wavetable',
+    params: { envToPosition: 0.8, attack: 0.05, decay: 0.2, sustain: 0.3, release: 0.1, pan: 0.6 },
+    change: ['envToPosition', -0.6],
+  },
+  'kick/click': { engine: 'kick', params: { clickTune: 12, pitchDecay: 0.2 }, change: ['clickTune', 3] },
+  'pluck/excite1': { engine: 'pluck', params: { exciteType: 1, level: 0.5 }, change: ['exciteType', 0] },
+  'string/bow': {
+    engine: 'string',
+    params: { bow: 0.9, sustain: 0.9, bowSpeed: 0.8, bodySize: 0.7, bowNoise: 0.4, attackBite: 0.6, vibRate: 8, bowPos: 0.18, dynamics: 0.7, level: 0.5 },
+    change: ['bowPos', 0.07],
+  },
+  'string/scratch': { engine: 'string', params: { bow: 0.8, glide: 0.1, legatoScratch: 0.8 }, change: ['freq', 330] },
+  'tube/scratch': { engine: 'tube', params: { breath: 0.7, level: 0.4, glide: 0.1, legatoScratch: 0.9 }, change: ['freq', 392] },
+  'modal/material1': { engine: 'modal', params: { material: 1, level: 0.3 }, change: ['material', 3] },
+  'modal/material3': { engine: 'modal', params: { material: 3, brightness: 0.4 } },
+  'modal/material4': { engine: 'modal', params: { material: 4 }, change: ['material', 0] },
+  'westcoast/stages1': { engine: 'westcoast', params: { foldStages: 1, foldEnv: 0.9, lpgColor: 0.2, lpgDecay: 2, level: 0.5 }, change: ['foldStages', 6] },
+  'westcoast/stages5': { engine: 'westcoast', params: { foldStages: 5, foldEnv: 0.1 }, change: ['foldStages', 4] },
+  'westcoast/stages6': { engine: 'westcoast', params: { foldStages: 6, foldAmount: 0.8 } },
+  'formant/shape1': { engine: 'formant', params: { shape: 1, vibratoRate: 9, level: 1.5, vowel: 4 }, change: ['shape', 0] },
+  'harmonic/more': {
+    engine: 'harmonic',
+    params: { formantShift: 2.5, noiseColor: 8, portamento: 0.2, attack: 0.1, release: 0.5, level: 0.5, noiseMix: 0.4 },
+    change: ['formantShift', 0.5],
+  },
+  'noise/color2': {
+    engine: 'noise',
+    params: { color: 2, filterMode: 2, cutoff: 900, attack: 0.02, release: 0.2, fAttack: 0.03, fSustain: 0.5, fRelease: 0.2 },
+    change: ['color', 3],
+  },
+  'noise/color3': { engine: 'noise', params: { color: 3, filterMode: 2, fSustain: 0.8 }, change: ['cutoff', 400] },
+  'noise/color4': { engine: 'noise', params: { color: 4, filterMode: 0 }, change: ['filterMode', 2] },
+  'granular/pitch': { engine: 'granular', params: { pitch: 2, grainSize: 40, density: 30, reverse: 1 }, change: ['pitch', 0.5] },
 };
 
 /* Per effect, the same, on a VA chord from the TypeScript. */
@@ -166,6 +233,45 @@ export const EFFECTS = {
   /* bandpass to ladder: the bandpass scale must not follow */
   'filter/switch': { engine: 'filter', params: { type: 2, resonance: 0.9, cutoff: 700 }, change: ['type', 9] },
   'filter/bell': { engine: 'filter', params: { type: 6, cutoff: 1500, gain: -12, resonance: 0.4, mix: 0.5 }, change: ['mix', 0.8] },
+
+  /* The params and modes the rows above never set (the ledger audit of 2026-12-10). */
+  'filter/hp': { engine: 'filter', params: { type: 1, cutoff: 800, resonance: 0.7 }, change: ['type', 3] },
+  'filter/hp24': { engine: 'filter', params: { type: 1, slope: 1, cutoff: 300, resonance: 0.3 }, change: ['cutoff', 1200] },
+  'filter/notch24': { engine: 'filter', params: { type: 3, slope: 1, cutoff: 900, resonance: 0.5 }, change: ['type', 4] },
+  'filter/peak': { engine: 'filter', params: { type: 4, cutoff: 1200, resonance: 0.8 }, change: ['type', 5] },
+  'filter/allpass24': { engine: 'filter', params: { type: 5, slope: 1, cutoff: 600 }, change: ['slope', 0] },
+  /* The ladder driven hard near the top of its range, where its tanh stages and their feedback
+   * can carry a last bit of difference a long way (test/parity.mjs, LIBM). */
+  'filter/ladder-hot': { engine: 'filter', params: { type: 9, cutoff: 10000, resonance: 0.7, drive: 10 }, change: ['cutoff', 20000] },
+  'filter/ladder-top': { engine: 'filter', params: { type: 9, cutoff: 20000, resonance: 0.5, drive: 3 }, change: ['drive', 5] },
+  'filter/ladder-r0': { engine: 'filter', params: { type: 9, cutoff: 15000, resonance: 0, drive: 10 } },
+  'filter/ladder-ring': { engine: 'filter', params: { type: 9, cutoff: 3000, resonance: 0.8, drive: 6 }, change: ['cutoff', 5000] },
+  'plate/bandwidth': { engine: 'plate', params: { bandwidth: 0.3, modDepth: 2, decay: 0.8, mix: 0.6 }, change: ['modDepth', 0] },
+  'compressor/knee': { engine: 'compressor', params: { threshold: -30, ratio: 8, knee: 18, mix: 0.4 }, change: ['knee', 0] },
+  'gate/times': { engine: 'gate', params: { threshold: -20, attack: 0.02, release: 0.4, range: -20, hold: 0.05 }, change: ['range', -80] },
+  'chorus/mix': { engine: 'chorus', params: { mix: 0.9, depth: 0.3 }, change: ['mix', 0.2] },
+  'flanger/depth': { engine: 'flanger', params: { depth: 0.2, mix: 0.9 }, change: ['depth', 1] },
+  /* shape 4 is the Lfo's sample and hold */
+  'tremolo/shape2': { engine: 'tremolo', params: { shape: 2, rate: 4, depth: 0.8 }, change: ['shape', 4] },
+  'tremolo/sh': { engine: 'tremolo', params: { shape: 4, rate: 7, depth: 1 } },
+  'autopan/shape1': { engine: 'autopan', params: { shape: 1, rate: 3 }, change: ['shape', 3] },
+  'autopan/sh': { engine: 'autopan', params: { shape: 4, rate: 3, depth: 0.7 }, change: ['shape', 0] },
+  'eq/bands': {
+    engine: 'eq',
+    params: {
+      b0enabled: 0, b0gain: 6, b1q: 4, b1gain: 5, b1enabled: 0, b2freq: 300, b2gain: 4, b3freq: 5000, b3q: 6, b3gain: -6,
+      b4freq: 9000, b4gain: 8, b5freq: 15000, b5gain: -9, b5q: 3,
+    },
+    change: ['b0enabled', 1],
+  },
+  'eq/disable': {
+    engine: 'eq',
+    params: { b3gain: 5, b4gain: 6, b5gain: 4 },
+    changes: [[0.2, 'b5enabled', 0], [0.3, 'b3enabled', 0], [0.35, 'b4enabled', 0]],
+  },
+  'phaser/stages4': { engine: 'phaser', params: { stages: 4, feedback: -0.5 }, change: ['stages', 7] },
+  'multitap/level2': { engine: 'multitap', params: { level2: 0.2, time2: 0.05, maxSeconds: 0.3 }, change: ['level2', 1] },
+  'blur/mix': { engine: 'blur', params: { mix: 0.4, amount: 0.5 }, change: ['mix', 0.9] },
 };
 
 /* The note events of a row: its own notes, or the three above (the first alone with single). */

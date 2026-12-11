@@ -8,14 +8,15 @@
  * Inputs are sines, chords, sawtooths, the library's seeded noise, click tracks, silence, inputs
  * too short to analyse, and real material rendered with renderOffline (a pluck melody, a drum
  * pattern, a VA chord, the formant engine's vowels), at 44.1, 48 and 96 kHz. Every output value is
- * compared. A row's figure is the worst absolute difference over the largest TypeScript magnitude
+ * compared. The streaming analyzers and the resonators run again with reset() called partway
+ * through, in rows named "... reset()". A row's figure is the worst absolute difference over the largest TypeScript magnitude
  * in each comparison; a missing or extra result (a null on one side, a different count) is
  * Infinity.
  *
  * The TypeScript side runs twice. Inside withMusl (test/musl.mjs) Math's transcendentals are the
  * module's own musl libm, so the TypeScript computes what a faithful transcription computes and
- * every row of the double build is gated EXACT (0), transcendental paths included: a difference
- * left over is a transcription bug. It then runs again on V8's own Math, and that figure is printed
+ * every row of the double build is gated on identity (every value Object.is equal, so a zero's
+ * sign counts), transcendental paths included: a difference left over is a transcription bug. It then runs again on V8's own Math, and that figure is printed
  * beside it for information: what V8's last bits against musl's make of each output in a page.
  * LIBM names the calls behind the rows where the two differ.
  *
@@ -139,11 +140,13 @@ const FLOAT_GATES = {
   resonator: 1e-2,
   'higher-pole correction': EXACT,
 };
+/* A reset() row takes the gate and the LIBM note of the row it repeats. */
+const base = (name) => name.replace(' reset()', '');
 /* rows.get(name) holds both runs: musl (gated) and v8 (information). */
 const rows = new Map();
 let MODE = 'musl';
 function row(name) {
-  if (!rows.has(name)) rows.set(name, { name, gate: FLOAT ? (FLOAT_GATES[name] ?? EXACT) : EXACT });
+  if (!rows.has(name)) rows.set(name, { name, gate: FLOAT ? (FLOAT_GATES[base(name)] ?? EXACT) : EXACT });
   const r = rows.get(name);
   if (!r[MODE]) r[MODE] = { fig: 0, values: 0, differ: 0 };
   return r[MODE];
@@ -173,7 +176,7 @@ function compare(name, got, want) {
     const a = got[i];
     const b = want[i];
     r.values++;
-    if (a === b || (Number.isNaN(a) && Number.isNaN(b))) continue;
+    if (Object.is(a, b)) continue;
     r.differ++;
     const d = !Number.isFinite(a) || !Number.isFinite(b) ? Infinity : Math.abs(a - b) / (scale > 0 ? scale : 1);
     r.fig = Math.max(r.fig, d);
@@ -356,20 +359,24 @@ function suite() {
       [8, 0.1, 3, m.pluck.subarray(0, 200)],
       [2048, NaN, 128, m.vowels[0]],
     ]) {
-      const det = new YinDetector(sr, { bufferSize: size, threshold });
-      const want = [];
-      for (let i = 0; i < x.length; i += block) {
-        det.push(x, i, Math.min(x.length, i + block));
-        const r = det.poll();
-        want.push(r ? 1 : 0, r ? r.freq : 0, r ? r.probability : 0);
+      const polls = Math.ceil(x.length / block);
+      /* and again with reset() before the block halfway through */
+      for (const resetAt of [0, polls >> 1]) {
+        const det = new YinDetector(sr, { bufferSize: size, threshold });
+        const want = [];
+        for (let i = 0, b = 0; i < x.length; i += block, b++) {
+          if (resetAt > 0 && b === resetAt) det.reset();
+          det.push(x, i, Math.min(x.length, i + block));
+          const r = det.poll();
+          want.push(r ? 1 : 0, r ? r.freq : 0, r ? r.probability : 0);
+        }
+        const got = call(() => {
+          const o = alloc(8 * 3 * polls);
+          const n = ex.an_yin_detector(sr, size, threshold, f32(x), x.length, block, o, resetAt);
+          return n === polls ? Array.from(readF64(o, 3 * polls)) : null;
+        });
+        compare(resetAt ? 'yin detector reset()' : 'yin detector', got, want);
       }
-      const got = call(() => {
-        const polls = Math.ceil(x.length / block);
-        const o = alloc(8 * 3 * polls);
-        const n = ex.an_yin_detector(sr, size, threshold, f32(x), x.length, block, o);
-        return n === polls ? Array.from(readF64(o, 3 * polls)) : null;
-      });
-      compare('yin detector', got, want);
     }
   }
 
@@ -426,18 +433,22 @@ function suite() {
     }
     for (const x of [sigs[0], m.drums, m.pluck]) {
       for (const [o, block] of [[{}, 128], [{ frameSize: 512, hop: 128 }, 333], [{ medianWindow: 5 }, 1]]) {
-        const det = new OnsetDetector(sr, o);
-        const want = [];
-        for (let i = 0; i < x.length; i += block) {
-          det.push(x, i, Math.min(x.length, i + block));
-          want.push(...det.poll());
+        /* and again with reset() before the block halfway through */
+        for (const resetAt of [0, Math.ceil(x.length / block) >> 1]) {
+          const det = new OnsetDetector(sr, o);
+          const want = [];
+          for (let i = 0, b = 0; i < x.length; i += block, b++) {
+            if (resetAt > 0 && b === resetAt) det.reset();
+            det.push(x, i, Math.min(x.length, i + block));
+            want.push(...det.poll());
+          }
+          const got = call(() => {
+            const p = alloc(8 * CAP);
+            const n = ex.an_onset_detector(sr, f64(optsArray(o)), f32(x), x.length, block, p, CAP, resetAt);
+            return n < 0 ? null : Array.from(readF64(p, n));
+          });
+          compareList(resetAt ? 'onset detector reset()' : 'onset detector', got, want, 1, (a, b) => Math.abs(a - b) <= (o.hop ?? 256) / sr);
         }
-        const got = call(() => {
-          const p = alloc(8 * CAP);
-          const n = ex.an_onset_detector(sr, f64(optsArray(o)), f32(x), x.length, block, p, CAP);
-          return n < 0 ? null : Array.from(readF64(p, n));
-        });
-        compareList('onset detector', got, want, 1, (a, b) => Math.abs(a - b) <= (o.hop ?? 256) / sr);
       }
     }
   }
@@ -522,21 +533,25 @@ function suite() {
       [m.pluck, { frameSize: 1024, hop: 1024 }, 128],
       [m.pluck, { frameSize: 8192, hop: 4096 }, 4096],
     ]) {
-      const a = new ChromaAnalyzer(sr, o);
-      const want = [];
-      for (let i = 0; i < x.length; i += block) {
-        a.push(x, i, Math.min(x.length, i + block));
-        const c = a.poll();
-        want.push(c ? 1 : 0, ...(c ? Array.from(c) : new Array(12).fill(0)));
+      const polls = Math.ceil(x.length / block);
+      /* and again with reset() before the block halfway through */
+      for (const resetAt of [0, polls >> 1]) {
+        const a = new ChromaAnalyzer(sr, o);
+        const want = [];
+        for (let i = 0, b = 0; i < x.length; i += block, b++) {
+          if (resetAt > 0 && b === resetAt) a.reset();
+          a.push(x, i, Math.min(x.length, i + block));
+          const c = a.poll();
+          want.push(c ? 1 : 0, ...(c ? Array.from(c) : new Array(12).fill(0)));
+        }
+        const got = call(() => {
+          const p = alloc(4 * 13 * polls);
+          const n = ex.an_chroma_analyzer(sr, o.frameSize ?? 4096, o.hop ?? 2048, f32(x), x.length, block, p, resetAt);
+          return n === polls ? Array.from(readF32(p, 13 * polls)) : null;
+        });
+        compare(resetAt ? 'chroma analyzer reset()' : 'chroma analyzer', got, want);
+        if (!resetAt) for (let i = 0; i < want.length; i += 13) if (want[i]) compareKey(Float32Array.from(want.slice(i + 1, i + 13)));
       }
-      const got = call(() => {
-        const polls = Math.ceil(x.length / block);
-        const p = alloc(4 * 13 * polls);
-        const n = ex.an_chroma_analyzer(sr, o.frameSize ?? 4096, o.hop ?? 2048, f32(x), x.length, block, p);
-        return n === polls ? Array.from(readF32(p, 13 * polls)) : null;
-      });
-      compare('chroma analyzer', got, want);
-      for (let i = 0; i < want.length; i += 13) if (want[i]) compareKey(Float32Array.from(want.slice(i + 1, i + 13)));
     }
   }
   {
@@ -618,29 +633,32 @@ function suite() {
     });
     compare('k-weighting coefficients', got, [s.b0, s.b1, s.b2, s.a1, s.a2, h.b0, h.b1, h.b2, h.a1, h.a2]);
   }
-  function meter(sr, left, right, block) {
+  /* resetAt above 0: reset() before that block, under rows of their own */
+  function meter(sr, left, right, block, resetAt = 0) {
     const ch = right ? 2 : 1;
     const m = new LoudnessMeter(sr, ch);
     const want = [];
-    for (let i = 0; i < left.length; i += block) {
+    for (let i = 0, b = 0; i < left.length; i += block, b++) {
+      if (resetAt > 0 && b === resetAt) m.reset();
       m.push(left, right, i, Math.min(left.length, i + block));
       want.push(m.momentary(), m.shortTerm(), m.integrated(), m.range(), m.truePeak());
     }
     const got = call(() => {
       const polls = Math.ceil(left.length / block);
       const p = alloc(8 * 5 * polls);
-      const n = ex.an_loudness(sr, ch, f32(left), right ? f32(right) : 0, left.length, block, p);
+      const n = ex.an_loudness(sr, ch, f32(left), right ? f32(right) : 0, left.length, block, p, resetAt);
       return n === polls ? Array.from(readF64(p, 5 * polls)) : null;
     });
+    const tag = resetAt ? ' reset()' : '';
     if (got === null) {
-      compare('loudness levels', null, []);
+      compare('loudness levels' + tag, null, []);
       return;
     }
     const levels = (a) => a.filter((_, i) => i % 5 !== 4);
     const peaks = (a) => a.filter((_, i) => i % 5 === 4);
     /* one comparison per poll, so a level's scale is its own */
-    for (let i = 0; i < want.length; i += 5) compare('loudness levels', levels(got.slice(i, i + 5)), levels(want.slice(i, i + 5)));
-    compare('loudness true peak', peaks(got), peaks(want));
+    for (let i = 0; i < want.length; i += 5) compare('loudness levels' + tag, levels(got.slice(i, i + 5)), levels(want.slice(i, i + 5)));
+    compare('loudness true peak' + tag, peaks(got), peaks(want));
   }
   /* noise whose level steps every half second, so the gates and the range have work */
   function steps(sr, seconds, label) {
@@ -666,6 +684,9 @@ function suite() {
     meter(sr, new Float32Array(2 * sr), null, tenth);
     meter(sr, sine(500, sr, Math.round(0.3 * sr)), null, 1);
     meter(sr, m.drums, m.drums, 4096);
+    /* reset() halfway: the stepped noise mono, the chord and pluck in stereo */
+    meter(sr, steps(sr, 8, 'analysis/steps/' + sr), null, tenth, 40);
+    meter(sr, m.chord.left, pluckRight, tenth, 11);
   }
   meter(44100, steps(44100, 40, 'analysis/steps/long'), steps(44100, 40, 'analysis/steps/long/r'), 4410);
 
@@ -783,20 +804,22 @@ function suite() {
         else if (b % 17 === 9) sets.push(800, Infinity);
         else sets.push(200 + ((b * 37) % 3800), 40 + ((b * 13) % 260));
       }
-      for (const flush of [0, 1]) {
+      /* and again with reset() before block 99: in the Resonator's ring at 44.1 and 48 kHz, in the noise at 96 */
+      for (const [flush, resetAt] of [[0, 0], [1, 0], [0, 99], [1, 99]]) {
         const y = x.slice();
         const u = kind === 0 ? new Resonator(sr) : new AntiResonator(sr);
         for (let b = 0, i = 0; i < y.length; i += block, b++) {
+          if (resetAt > 0 && b === resetAt) u.reset();
           u.set(sets[2 * b], sets[2 * b + 1]);
           u.process(y, i, Math.min(y.length, i + block));
           if (flush && kind === 0) u.flush();
         }
         const got = call(() => {
           const p = f32(x);
-          ex.an_resonator(kind, sr, f64(sets), p, x.length, block, flush);
+          ex.an_resonator(kind, sr, f64(sets), p, x.length, block, flush, resetAt);
           return Array.from(readF32(p, x.length));
         });
-        compare('resonator', got, Array.from(y));
+        compare(resetAt ? 'resonator reset()' : 'resonator', got, Array.from(y));
       }
     }
   }
@@ -829,10 +852,11 @@ process.stdout.write(`gated: the TypeScript on the module's musl libm; V8: on V8
 process.stdout.write(`  ${'row'.padEnd(26)} ${'gated'.padStart(9)}  ${'gate'.padStart(12)}  ${'values'.padStart(7)}  ${'V8'.padStart(9)}  differ\n`);
 for (const r of rows.values()) {
   const m = r.musl;
-  const bad = !(m && m.fig <= r.gate);
+  /* the double build: every value Object.is equal, a zero's sign included */
+  const bad = !(m && m.fig <= r.gate && (FLOAT || m.differ === 0));
   if (bad) failed++;
   const v = r.v8;
-  const note = !FLOAT && LIBM[r.name] && v && v.differ ? `  ${LIBM[r.name]}` : '';
+  const note = !FLOAT && LIBM[base(r.name)] && v && v.differ ? `  ${LIBM[base(r.name)]}` : '';
   process.stdout.write(
     `  ${r.name.padEnd(26)} ${fmt(m)}  gate ${r.gate.toExponential(1).padStart(7)}  ${String(m ? m.values : 0).padStart(7)}  ${fmt(v)}  ${String(v ? v.differ : 0).padStart(6)}${bad ? '  FAIL' : ''}${note}\n`,
   );

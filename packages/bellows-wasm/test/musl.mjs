@@ -8,6 +8,11 @@
  * build, so a comparison made there can be gated on identity even where the code calls sin, exp,
  * pow or atan2; a difference left over is a transcription bug, not V8's last bit against musl's.
  * Outside it, the same comparison shows what those last bits make of the output in a real page.
+ *
+ *   await withMusl(() => render(), ['pow'])   only Math.pow from musl, the rest V8's
+ *
+ * A row gated on a named list of functions is identical with only those swapped, which is what
+ * says the list is the whole of its dependence on libm.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,17 +31,22 @@ function load() {
   return musl;
 }
 
-/** Run fn (sync or async) with Math's transcendentals swapped for musl's; restored after. */
-export async function withMusl(fn) {
+/** Every name withMusl can swap. */
+export const MUSL_NAMES = NAMES;
+
+/** Run fn (sync or async) with Math's transcendentals (or only those named) swapped for musl's; restored after. */
+export async function withMusl(fn, names = NAMES) {
   const m = load();
+  const unknown = names.filter((n) => !NAMES.includes(n));
+  if (unknown.length) throw new Error(`withMusl: no musl ${unknown.join(', ')}`);
   const saved = {};
-  for (const n of NAMES) {
+  for (const n of names) {
     saved[n] = Math[n];
     Math[n] = m['m_' + n];
   }
   try {
     return await fn();
   } finally {
-    for (const n of NAMES) Math[n] = saved[n];
+    for (const n of names) Math[n] = saved[n];
   }
 }
