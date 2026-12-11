@@ -18,9 +18,10 @@
  * are stolen while sounding. The granular score is one channel on a synthetic buffer with every
  * stochastic param on. Both change params while notes sound.
  *
- * The figure is parity.mjs's: RMS of the difference over RMS of the TypeScript render, both
- * channels, worst of 44.1, 48 and 96 kHz. The module computes as the TypeScript does (double
- * positions, double params across the ABI), so both rows are exact and gated as exact.
+ * The module computes as the TypeScript does (double positions, double params across the ABI),
+ * so both rows are exact, and the gate is identity: every sample of both channels Object.is equal
+ * at 44.1, 48 and 96 kHz. The figure printed is parity.mjs's, the RMS of the difference over the
+ * RMS of the TypeScript render ('same' where every sample is identical).
  */
 
 import { readFileSync } from 'node:fs';
@@ -316,7 +317,6 @@ const SAMPLER = {
     [0.6, { type: 'channelParam', id: 1, name: 'decay', value: 0.1 }],
     [0.62, { type: 'channelParam', id: 1, name: 'loopXfade', value: 4 }],
   ],
-  gate: 1e-12,
 };
 
 const GRANULAR = {
@@ -345,7 +345,6 @@ const GRANULAR = {
     [0.45, { type: 'channelParam', id: 1, name: 'density', value: 37 }],
     [0.55, { type: 'channelParam', id: 1, name: 'grainSize', value: 120 }],
   ],
-  gate: 1e-12,
 };
 
 /* ---------------- compare ---------------- */
@@ -362,31 +361,35 @@ function render(row, sampleRate, resolveBankEngine) {
   });
 }
 
-function relErr(a, b) {
+/* rel: RMS of the difference over the RMS of a, both channels. same: every sample Object.is. */
+function compare(a, b) {
   let d = 0;
   let s = 0;
+  let same = true;
   for (const ch of ['left', 'right']) {
     const x = a[ch];
     const y = b[ch];
+    if (x.length !== y.length) same = false;
     for (let i = 0; i < x.length; i++) {
+      if (!Object.is(x[i], y[i])) same = false;
       d += (x[i] - y[i]) ** 2;
       s += x[i] ** 2;
     }
   }
-  return { rel: Math.sqrt(d / Math.max(s, 1e-30)), rms: Math.sqrt(s / (2 * a.left.length)) };
+  return { same, rel: Math.sqrt(d / Math.max(s, 1e-30)), rms: Math.sqrt(s / (2 * a.left.length)) };
 }
 
 const e2 = (x) => x.toExponential(1);
-process.stdout.write(`bellows-wasm bank engines against the TypeScript: rel RMS of the difference\n\n`);
+const cell = (f) => (f.same ? 'same' : e2(f.rel));
+process.stdout.write(`bellows-wasm bank engines against the TypeScript: rel RMS of the difference ('same': every sample identical)\n\n`);
 process.stdout.write(`  ${'unit'.padEnd(12)} ${RATES.map((r) => String(r).padStart(8)).join('')}      gate      rms\n`);
 let failed = 0;
 for (const row of [SAMPLER, GRANULAR]) {
-  const figs = RATES.map((sr) => relErr(render(row, sr, bankEngineResolver), render(row, sr, wasmResolver)));
-  const worst = Math.max(...figs.map((f) => f.rel));
-  const bad = !(worst <= row.gate);
+  const figs = RATES.map((sr) => compare(render(row, sr, bankEngineResolver), render(row, sr, wasmResolver)));
+  const bad = !figs.every((f) => f.same);
   if (bad) failed++;
   process.stdout.write(
-    `  ${row.name.padEnd(12)} ${figs.map((f) => e2(f.rel).padStart(8)).join('')}  ${e2(row.gate).padStart(8)} ${e2(figs[0].rms).padStart(8)}${bad ? '  FAIL' : ''}${row.why ? '   ' + row.why : ''}\n`,
+    `  ${row.name.padEnd(12)} ${figs.map((f) => cell(f).padStart(8)).join('')}  ${'same'.padStart(8)} ${e2(figs[0].rms).padStart(8)}${bad ? '  FAIL' : ''}\n`,
   );
 }
 for (const b of banks) ex.bw_bank_free(b);
