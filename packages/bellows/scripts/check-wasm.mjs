@@ -6,7 +6,7 @@
  *   node scripts/check-wasm.mjs
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -16,6 +16,9 @@ const fail = (why) => {
   process.stderr.write(`check-wasm: ${why}\n`);
   process.exit(1);
 };
+for (const entry of existsSync(dirname(path)) ? readdirSync(dirname(path)) : []) {
+  if (entry.endsWith('.o') || entry.startsWith('obj-')) fail(`dist/${entry} is a build intermediate, and npm would publish it`);
+}
 if (!existsSync(path)) fail('dist/bellows.wasm is missing. Build with clang and rust-lld (BELLOWS_REQUIRE_WASM=1 npm run build).');
 const glue = readFileSync(join(pkg, 'src', 'kernel', 'wasm-kernel.gen.ts'), 'utf8');
 const hash = Number(/WASM_MANIFEST_HASH = (0x[0-9a-f]+);/.exec(glue)?.[1]);

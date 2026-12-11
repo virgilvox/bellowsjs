@@ -15,7 +15,7 @@
  *                       job) makes that an error instead.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -34,7 +34,12 @@ writeFileSync(esPath, es.replace(urlForm, 'new URL($1, import.meta.url)'));
 
 try {
   const { buildModule } = await import(pathToFileURL(join(pkg, '..', 'bellows-wasm', 'tools', 'module.mjs')).href);
-  await buildModule(join(pkg, 'dist', 'bellows.wasm'), { real: 'double' });
+  try {
+    await buildModule(join(pkg, 'dist', 'bellows.wasm'), { real: 'double' });
+  } finally {
+    /* buildWasm compiles into a directory beside its output; npm publishes all of dist */
+    rmSync(join(pkg, 'dist', 'obj-bellows'), { recursive: true, force: true });
+  }
   console.log('dist/bellows.wasm written');
 } catch (err) {
   if (process.env.BELLOWS_REQUIRE_WASM) throw err;
