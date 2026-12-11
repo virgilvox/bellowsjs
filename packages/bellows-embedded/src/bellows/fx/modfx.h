@@ -447,7 +447,12 @@ class Tremolo {
     }
   }
 
-  void Reset() {
+  void Reset() { Resync(); }
+
+  /* What the JS does on every phase write, changed or not: both Lfos back to their start, the
+   * right one at the phase offset. SetParams sees only a change of value, so a host that passes
+   * every write (bellows-wasm) calls this on a phase write itself. */
+  void Resync() {
     lfo_l_.Reset(0.0_r);
     lfo_r_.Reset(p_.phase);
   }

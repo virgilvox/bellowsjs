@@ -34,9 +34,12 @@ BW_EXPORT(bw_init) void bw_init() { __wasm_call_ctors(); }
 BW_EXPORT(bw_io) float* bw_io() { return bwasm::g_io; }
 BW_EXPORT(bw_io_frames) int bw_io_frames() { return bwasm::kIoFrames; }
 BW_EXPORT(bw_unit_count) int bw_unit_count() { return bwasm::kUnitCount; }
+/* The highest rate the module serves (RateServed): above it every constructor returns null. */
+BW_EXPORT(bw_max_rate) double bw_max_rate() { return bwasm::kMaxRate; }
 
 BW_EXPORT(bw_voice_new)
 bwasm::Voice* bw_voice_new(int unit, real sr, const char* label, const real* vals, int variant) {
+  if (!bwasm::RateServed(sr)) return nullptr;
   return bwasm::NewVoice(unit, sr, label, vals, variant);
 }
 BW_EXPORT(bw_voice_on) void bw_voice_on(bwasm::Voice* v, real hz, real vel) { v->On(hz, vel); }
@@ -62,6 +65,7 @@ BW_EXPORT(bw_voice_mix) int bw_voice_mix(bwasm::Voice* v, int n) {
 BW_EXPORT(bw_voice_free) void bw_voice_free(bwasm::Voice* v) { delete v; }
 
 BW_EXPORT(bw_fx_new) bwasm::Fx* bw_fx_new(int unit, real sr, const real* vals, real aux) {
+  if (!bwasm::RateServed(sr)) return nullptr;
   return bwasm::NewFx(unit, sr, vals, aux);
 }
 BW_EXPORT(bw_fx_set) void bw_fx_set(bwasm::Fx* f, int i, real x) { f->Set(i, x); }

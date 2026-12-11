@@ -181,5 +181,6 @@ BW_EXPORT(bw_bank_grain_new) bwasm::Bank* bw_bank_grain_new(float* data, uint32_
 BW_EXPORT(bw_bank_free) void bw_bank_free(bwasm::Bank* bank) { bwasm::FreeBank(bank); }
 BW_EXPORT(bw_voice_new_bank)
 bwasm::Voice* bw_voice_new_bank(int unit, real sr, const char* label, const real* vals, bwasm::Bank* bank) {
+  if (!bwasm::RateServed(sr)) return nullptr;
   return bwasm::NewBankVoice(unit, sr, label, vals, bank);
 }

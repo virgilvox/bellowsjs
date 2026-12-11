@@ -497,6 +497,10 @@ constants:
   int kBlepTableLen = 2049
   real kBlepStep[kBlepTableLen] = { 0.0_r, -0.0000045630413360583345_r, -0.0000091661101612517
   real kBlepRamp[kBlepTableLen] = { 0.0_r, -3.5648760437955738e-8_r, -1.4290775651069095e-7_r,
+  real kBlepSwitchDt = 0.22000000000000000_r
+  int kBlepMaxHarmonics = 2
+  int kBlepRespLen = 257
+  real kBlepResp[kBlepRespLen] = { 1.0000000000000000_r, 0.99999754114785810_r, 0.99999025377
 
 ### bellows/dsp/delayline.h
 Transcription of src/dsp/delayline.ts.
@@ -510,6 +514,7 @@ class DelayLineExt
     real ReadLinear(real d) const
     real ReadCubic(real d) const
     uint32_t MaxDelay() const
+    void Limit(uint32_t max_delay)
 
 template <uint32_t kSamples>
 class DelayLine
@@ -652,9 +657,16 @@ Transcription of src/dsp/oscillators.ts. The Kaiser-sinc BLEP/BLAMP
 
 enum class BlepShape: kSaw, kSquare, kTriangle, kSine
 
+enum class BlepHighFreq: kBlep, kAdditive
+
+functions:
+  BlepHighFreq BlepHighFreqFrom(real bounded)
+
 class BlepOsc
   public:
     public: void Init(real sample_rate)
+    void SetShape(BlepShape s)
+    void SetHighFreq(BlepHighFreq m)
     void SetShape(BlepShape s)
     void SetFreq(real hz)
     void SetPulseWidth(real pw)
@@ -846,6 +858,7 @@ class Snare
     real tone = 0.5_r
     real decay = 0.18_r
     real snap = 0.15_r
+    real bounded_high_freq = 0.0_r
   public:
     void Init(real sample_rate, Rng* rng)
     void Init(real sample_rate, Rng* rng, const Params& p)
@@ -859,6 +872,7 @@ class Hat
   Params:
     real decay = 0.08_r
     real tone = 1.0_r
+    real bounded_high_freq = 0.0_r
   public:
     void Init(real sample_rate)
     void Init(real sample_rate, const Params& p)
@@ -945,6 +959,7 @@ class Formant
     real vibrato_depth = 0.25_r
     real shape = 0.0_r
     real level = 1.0_r
+    real bounded_high_freq = 0.0_r
   public:
     void Init(real sample_rate, Rng* rng)
     void Init(real sample_rate, Rng* rng, const Params& p)
@@ -1190,6 +1205,7 @@ class Va
     real pan = 0.0_r
     real vel_level = 0.5_r
     real vel_filter = 0.0_r
+    real bounded_high_freq = 0.0_r
   public:
     void Init(real sample_rate, Rng* rng)
     void Init(real sample_rate, Rng* rng, const Params& p)
@@ -1286,6 +1302,7 @@ class WestCoast
     real lpg_color = 0.7_r
     real lpg_decay = 0.5_r
     real level = 0.8_r
+    real bounded_high_freq = 0.0_r
   public:
     void Init(real sample_rate)
     void Init(real sample_rate, const Params& p)
@@ -1370,8 +1387,9 @@ Transcription of src/fx/dynamics.ts: Compressor, Limiter, Gate,
 
 constants:
   real kDynFloorDb = -96.0_r
-  real kDynFloorLin = 1.58489319e-5_r
+  real kDynFloorLin = kRealIsDouble ? 1.5848931924611141e-5_r : 1.58489319e-5_r
   real kDynLog2ToDb = 6.020599913279624_r
+  real kDynDbToLn = 2.302585092994046_r / 20.0_r
   int32_t kSampleCountMax = 1 << 30
   real kCompCrestTc = 0.2_r
   real kGateHysteresisDb = 3.0_r
@@ -1379,6 +1397,7 @@ constants:
 
 functions:
   real LevelDb(real x)
+  real DynGain(real db)
   real OnePoleCoef(real time_sec, real sample_rate)
   int32_t SampleCount(real samples, int32_t max = kSampleCountMax)
 
@@ -1586,6 +1605,7 @@ class Tremolo
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
     void Reset()
+    void Resync()
 
 class AutoPan
   Params:

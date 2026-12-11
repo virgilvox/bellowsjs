@@ -70,6 +70,13 @@ class Formant {
     real vibrato_depth = 0.25_r;
     real shape = 0.0_r;
     real level = 1.0_r;
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    /* boundedHighFreq: not a param but a choice the JS reads from the params
+     * record once, at construction (dsp/oscillators.ts). Nonzero turns on the
+     * oscillators' bounded high frequency path; read at Init only. Only with
+     * BELLOWS_BOUNDED_HIGH_FREQ (bellows/config.h). */
+    real bounded_high_freq = 0.0_r;
+#endif
   };
 
   void Init(real sample_rate, Rng* rng) {
@@ -81,6 +88,9 @@ class Formant {
     sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     osc_.Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    osc_.SetHighFreq(BlepHighFreqFrom(p.bounded_high_freq));
+#endif
     noise_.Init(sample_rate, NoiseColor::kWhite, rng);
     vibrato_.Init(sample_rate, nullptr);
     vibrato_.SetShape(LfoShape::kSine);

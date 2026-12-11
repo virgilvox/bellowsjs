@@ -15,6 +15,13 @@ export interface KernelHook {
    * The factory is called as (sampleRate, kernelOptions, env).
    */
   registerKernel?(name: string, factory: unknown): void;
+  /**
+   * The def registerBuiltins() registered under an id, whatever the registry holds now, so a
+   * plugin that replaces a builtin can fall back to it (bellows-wasm plays the TypeScript unit at
+   * a rate its module does not serve). Optional: a kernel without it leaves the plugin to throw.
+   */
+  builtinEngine?(id: string): unknown;
+  builtinEffect?(id: string): unknown;
 }
 
 /** The global name of the hook. */

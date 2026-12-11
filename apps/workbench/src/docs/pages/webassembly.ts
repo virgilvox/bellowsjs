@@ -15,7 +15,7 @@ By the end of this page you can render any score in WebAssembly without changing
 
 \`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, computes in double where the TypeScript does, and plays the TypeScript's samples.
 
-It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 900 KB, because the plugin is one script that carries the module inline (the module itself is 602 KB, 221 KB with brotli).
+It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 908 KiB, because the plugin is one script that carries the module inline (the module itself is 607 KiB, 216 KiB with brotli).
 
 \`\`\`js
 // npm install bellowsjs bellows-wasm
@@ -33,7 +33,7 @@ lead.fx('plate');
 
 With \`{ kernel: true }\` the whole render runs in the module: the event queue and its sample-accurate block splitting, voice allocation and stealing, parameter ramps, gains and pans, insert chains, sends, buses, the master chain and the meter, one call into WebAssembly per 128-frame block. Every builtin plays from it under its own id, so a score needs no changes.
 
-Anything the module does not carry still plays: the singing voice from bellows-voice, a def of your own from [Custom DSP](/docs/custom-dsp), another plugin's engine, or a builtin you replaced with \`registerEngine\`. The kernel calls it in JavaScript at the point the TypeScript kernel would, inside the same render, so it sounds exactly as it does there.
+Anything the module does not carry still plays: the singing voice from bellows-voice, a def of your own from [Custom DSP](/docs/custom-dsp), another plugin's engine, or a builtin you replaced with \`registerEngine\`. The kernel calls it in JavaScript at the point the TypeScript kernel would, inside the same render, so it sounds exactly as it does there. The module's buffers are sized for 192 kHz; at a higher rate the TypeScript's own units and kernel play, bit for bit as without the plugin.
 
 The kernel is chosen when the worklet starts, so the plugin goes to \`Bellows.boot\`; \`b.use()\` refuses it once the instance is running. \`b.render()\` renders with the same kernel as live playback. It needs bellowsjs 0.5.1 or later.
 
@@ -73,7 +73,7 @@ A plugin of your own can bring a kernel the same way: \`registerKernel(name, fac
 
 ## How closely it matches
 
-Sample for sample. bellows-embedded has a compute type, \`BELLOWS_REAL\`: a microcontroller builds it as float, and the module builds it as double, computing in double where the TypeScript does (a JavaScript number is a double) and rounding to float exactly where the TypeScript writes a Float32Array, with the TypeScript's own phase accumulators, tables and constants. Each unit is played through the real kernel both ways at 44.1, 48 and 96 kHz, with params off their defaults and one changed while it sounds: 51 of the 55 rows are identical at every rate. The rest differ only where the module's libm and V8's \`Math\` round the last bit of a sine or an arctangent apart, which a float output almost always hides: the bowed string at 96 kHz by 6e-18, and the three spectral effects that accumulate phase from it (pitch shift, freeze, denoise) by at most 3e-6.
+Sample for sample. bellows-embedded has a compute type, \`BELLOWS_REAL\`: a microcontroller builds it as float, and the module builds it as double, computing in double where the TypeScript does (a JavaScript number is a double) and rounding to float exactly where the TypeScript writes a Float32Array, with the TypeScript's own phase accumulators, tables and constants. Each unit is played through the real kernel both ways at 44.1, 48 and 96 kHz, with params off their defaults and one changed while it sounds: 79 of the 83 rows are identical at every rate. The other four differ only where the module's libm and V8's \`Math\` round the last bit of a sine, a power or an arctangent apart, which a float output almost always hides: the bowed string at 96 kHz by 6e-18, freeze and denoise by at most 1.2e-18, and the VA's bounded high frequency path at 48 kHz by 1e-12. With the TypeScript computing through the module's libm, every row is identical.
 
 The kernel is exact too. On scores whose units all run in JavaScript, so that only the kernel differs, the WebAssembly kernel gives the TypeScript kernel's samples bit for bit, through voice stealing, ramps, gliding gains and sends, buses, channels replaced and removed, panic, and every direct output and input. Sample banks, with their round robin shared between channels, are exact as well. The same scores rendered in headless Chrome, through the worklet, hash the same as in Node.
 

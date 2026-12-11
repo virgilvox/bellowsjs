@@ -8,8 +8,8 @@
  * A band whose gain is exactly 0 dB is skipped, matching the JS. The Svf
  * bell and shelf modes are exact identities at 0 dB anyway, so skipping
  * changes nothing audible and makes 0 gain a bit-transparent bypass.
- * Re-enabling a band clears its filter state so stale integrator energy
- * cannot click in.
+ * Re-enabling a band (its enabled flag going off to on) clears its filter
+ * state so stale integrator energy cannot click in.
  *
  * Eq3 is a deliberate reduction, NOT a port: low shelf, one bell, high
  * shelf, at different default frequencies. It exists because six bands is
@@ -51,14 +51,15 @@ class EqBand {
     Update();
   }
 
+  /* Clamped as the JS setParam clamps (a NaN lands on the low end). Only `enabled` going from
+   * off to on resets the filters, as in the JS: a gain moved to 0 and back resumes the state the
+   * band held while it was skipped. */
   void Set(real freq, real gain_db, real q, bool enabled) {
-    const bool was_active = enabled_ && gain_db_ != 0.0_r;
-    freq_ = freq;
-    gain_db_ = gain_db;
-    q_ = q;
+    if (enabled && !enabled_) Reset();
+    freq_ = Clamp(freq, 20.0_r, 20000.0_r);
+    gain_db_ = Clamp(gain_db, -24.0_r, 24.0_r);
+    q_ = Clamp(q, 0.1_r, 12.0_r);
     enabled_ = enabled;
-    const bool now_active = enabled_ && gain_db_ != 0.0_r;
-    if (now_active && !was_active) Reset();
     Update();
   }
 

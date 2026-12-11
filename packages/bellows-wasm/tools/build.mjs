@@ -2,13 +2,12 @@
 /*
  * Build the plugin.
  *
- *   build/bellows.wasm  src/abi.cpp, voices.cpp and effects.cpp and the bellows-embedded headers, compiled by
- *                       bellows-embedded/tools/wasm/host.mjs (clang, rust-lld, musl libm) with
- *                       BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
+ *   build/bellows.wasm  src/*.cpp and the bellows-embedded headers, compiled by tools/module.mjs
+ *                       with BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
  *   build/include/      the wavetable morph table at 2048 points, the length the TypeScript
- *                       engine builds. The embedded header ships 512 to fit a small part's
- *                       flash; generated here, ahead of it on the include path, the module
- *                       plays the TypeScript's table and not a shorter one. 256 KB more.
+ *                       engine builds (tools/module.mjs). The embedded header ships 512 to fit a
+ *                       small part's flash; the 2048-point table is 327,680 bytes, 53 percent of
+ *                       the stripped module (621,255 bytes on 2026-12-10).
  *   dist/index.js       the plugin: the module as base64, the manifest, src/install.js once as
  *                       code for the calling thread and once as the text of the worklet script
  *   dist/index.d.ts     its types
@@ -21,28 +20,17 @@
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWasm } from '../../bellows-embedded/tools/wasm/host.mjs';
-import { generateWavetableHeader } from '../../bellows-embedded/tools/gen-tables.mjs';
+import { buildModule } from './module.mjs';
 
 const PKG = dirname(dirname(fileURLToPath(import.meta.url)));
-const EMB = join(PKG, '..', 'bellows-embedded');
 const wasm = join(PKG, 'build', 'bellows.wasm');
-mkdirSync(dirname(wasm), { recursive: true });
 mkdirSync(join(PKG, 'dist'), { recursive: true });
 
-const tables = join(PKG, 'build', 'include', 'bellows', 'dsp', 'wavetable_tables.h');
-mkdirSync(dirname(tables), { recursive: true });
-writeFileSync(tables, await generateWavetableHeader(false, 2048));
-
-buildWasm(['abi.cpp', 'voices.cpp', 'effects.cpp', 'kernel.cpp', 'banks.cpp'].map((f) => join(PKG, 'src', f)), wasm, {
-  include: [join(PKG, 'build', 'include'), join(EMB, 'src'), join(PKG, 'src')],
-  runtime: join(PKG, 'src', 'rt.c'),
-  /* The module computes in double, as the TypeScript does, so it plays the TypeScript's samples
-   * (bellows-embedded's BELLOWS_REAL; float is what a microcontroller builds). BELLOWS_WASM_REAL=float
-   * builds the float library instead, which the parity scripts use to guard the float build. */
-  defines: ['BELLOWS_REAL=' + (process.env.BELLOWS_WASM_REAL || 'double')],
-  strip: true,
-});
+/* The module computes in double, as the TypeScript does, so it plays the TypeScript's samples
+ * (bellows-embedded's BELLOWS_REAL; float is what a microcontroller builds). The float build is
+ * guarded by test/float-identity.mjs (npm run test:float), which compiles it into build/float/
+ * and never here, so dist is always the double module. */
+await buildModule(wasm, { real: 'double' });
 
 const bytes = readFileSync(wasm);
 const manifest = JSON.parse(readFileSync(join(PKG, 'src', 'manifest.gen.json'), 'utf8'));
@@ -50,6 +38,10 @@ const stripExports = (src) => src.replace(/^export \{[^}]*\};?\s*$/m, '');
 const installSrc = stripExports(readFileSync(join(PKG, 'src', 'install.js'), 'utf8'));
 const kernelSrc = stripExports(readFileSync(join(PKG, 'src', 'kernel.js'), 'utf8'));
 const version = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')).version;
+/* the highest rate the module serves, read from the module itself (bw_max_rate) */
+const probe = new WebAssembly.Module(bytes);
+const stubs = { env: Object.fromEntries(WebAssembly.Module.imports(probe).map((i) => [i.name, () => {}])) };
+const maxRate = new WebAssembly.Instance(probe, stubs).exports.bw_max_rate();
 
 const js = `/*! bellows-wasm ${version} | MIT | the bellows-embedded C++ engines and effects as WebAssembly */
 import * as bellows from 'bellowsjs';
@@ -58,6 +50,8 @@ const WASM = ${JSON.stringify(bytes.toString('base64'))};
 const MANIFEST = ${JSON.stringify(manifest)};
 const INSTALL = ${JSON.stringify(installSrc)};
 const KERNEL = ${JSON.stringify(kernelSrc)};
+/* Above this rate the module makes no voice, effect or kernel: its storage is sized for it. */
+const MAX_RATE = ${maxRate};
 ${installSrc}
 ${kernelSrc}
 /** The name the module's kernel registers under (BellowsPlugin.kernel). */
@@ -111,7 +105,19 @@ export function bellowsWasm(opts = {}) {
     register() {
       if (registered.has(id)) return;
       registered.add(id);
-      install({ registerEngine: bellows.registerEngine, registerEffect: bellows.registerEffect }, compile(), MANIFEST, cfg);
+      /* with the builtin defs, a voice or effect the module cannot make (a rate above MAX_RATE) is the TypeScript's */
+      const env = bellows.kernelEnv;
+      install(
+        {
+          registerEngine: bellows.registerEngine,
+          registerEffect: bellows.registerEffect,
+          builtinEngine: env ? env.builtinEngine : undefined,
+          builtinEffect: env ? env.builtinEffect : undefined,
+        },
+        compile(),
+        MANIFEST,
+        cfg,
+      );
     },
   };
 }
@@ -140,7 +146,11 @@ function kernelPlugin() {
       if (registered.has('kernel')) return;
       if (typeof bellows.registerKernel !== 'function') throw new Error('bellows-wasm: the kernel needs bellowsjs with registerKernel (0.5.1 or later)');
       registered.add('kernel');
-      bellows.registerKernel(KERNEL_NAME, (sr, o, env) => createKernel(compile(), MANIFEST, sr, o, env));
+      /* Above MAX_RATE the module declines and KernelEngine renders, as the worklet processor
+       * falls back when the module's kernel cannot be built. */
+      bellows.registerKernel(KERNEL_NAME, (sr, o, env) =>
+        sr > MAX_RATE && bellows.KernelEngine ? new bellows.KernelEngine(sr, o) : createKernel(compile(), MANIFEST, sr, o, env),
+      );
     },
   };
 }

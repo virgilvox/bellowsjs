@@ -201,12 +201,17 @@ jobs:
         # Doubles as the compile check for every header: a sketch that does not
         # build fails the job.
         run: ./tools/size-report.sh ${{ matrix.target }}
-      - name: every header compiles standalone
+      - name: every header compiles standalone, float and double
         working-directory: packages/bellows-embedded
+        # double is the compute type bellows-wasm builds (BELLOWS_REAL), with the
+        # bounded oscillator path on; a header that only compiles in float fails
+        # there first, so float, double and the module's double all run here.
         run: |
           set -e
-          for h in $(cd src && find bellows -name '*.h' | sort); do
-            ./tools/check-header.sh "$h"
+          for cfg in float:0 double:0 double:1; do
+            for h in $(cd src && find bellows -name '*.h' | sort) Bellows.h; do
+              BELLOWS_REAL=${cfg%:*} BELLOWS_BOUNDED_HIGH_FREQ=${cfg#*:} ./tools/check-header.sh "$h"
+            done
           done
       - name: documented figures match the size report
         # cortex-m7 only, because that is the target docs/HARDWARE.md quotes.
@@ -359,6 +364,15 @@ jobs:
       - name: the WAV, MIDI file, SF2 and SFZ readers and writers, exact
         # 319,727 lines, every one identical with the TypeScript on musl.
         run: npm run io:wasm -w packages/bellows-embedded
+      - name: the float build plays what it played
+        # bellows-embedded computes in BELLOWS_REAL, double for the module and
+        # float for a microcontroller. A change made for the double build can
+        # move the float one with every parity gate green, because those gates
+        # compare the double module. This builds the float library into
+        # build/float/, renders every unit row at three rates and compares the
+        # hashes with test/float-identity.json, which is regenerated only with
+        # a reason in the commit.
+        run: npm run test:float -w packages/bellows-wasm
       - name: the plugin in headless Chrome, through the worklet
         # The path a page takes: addModule, the processor choosing the kernel,
         # the processor's own arrays for the direct outputs. Each render must

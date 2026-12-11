@@ -78,6 +78,20 @@ struct PhaserFx final : Fx {
   void Reset() override { f.Reset(); }
 };
 
+/* The tremolo realigns its Lfos on every phase write in the JS, even an unchanged one. */
+struct TremoloFx final : Fx {
+  static constexpr int kPhase = 3;
+  bellows::Tremolo f;
+  bellows::Tremolo::Params p;
+  void Run(float* l, float* r, int n) override { f.Process(l, r, 0, n); }
+  void Set(int i, real x) override {
+    ParamsTremolo::Set(p, i, x);
+    f.SetParams(p);
+    if (i == kPhase) f.Resync();
+  }
+  void Reset() override { f.Reset(); }
+};
+
 /* The limiter carries the true-peak detector and switches it at run time, as the JS does with
  * its truePeak param: one delay line, one deque, one release envelope either way. */
 struct LimiterFx final : Fx {
@@ -95,11 +109,11 @@ struct LimiterFx final : Fx {
   void Reset() override { f.Reset(); }
 };
 
-/* A create-time capacity option the way the TypeScript reads it (capSeconds, capSize): a value
- * that is not finite falls back to the default, any other is clamped. install.js passes 0 when
- * the record has none, so 0 is the default here, where the TypeScript would clamp it to lo. */
+/* A create-time capacity option the way the TypeScript reads it (capSeconds, capSize): absent or
+ * not finite falls back to the default, any other value is clamped, 0 and negatives included.
+ * install.js and kernel.js pass NaN when the record has none. */
 static real CapOption(real aux, real fallback, real lo, real hi) {
-  if (aux == 0.0_r || !isfinite(aux)) return fallback;
+  if (!isfinite(aux)) return fallback;
   return bellows::Clamp(aux, lo, hi);
 }
 
@@ -109,9 +123,10 @@ Fx* NewFx(int unit, real sr, const real* vals, real aux) {
     case kUnitDelay: {
       auto* w = new FxStore<StereoDelayExt, ParamsDelay>;
       w->Fill(vals);
-      const real max_sec = aux > 0.0_r ? aux : 4.0_r;
-      /* the sizing StereoDelay<kMaxMs, rate> does, at this rate */
-      const uint32_t cap = static_cast<uint32_t>(max_sec * sr) + 4u;
+      const real max_sec = CapOption(aux, 4.0_r, 0.01_r, 60.0_r);
+      /* The TypeScript's DelayLine(Math.ceil(maxSeconds * sr) + 8) reads up to that many samples
+       * back; DelayLineExt reads up to cap - 4, so the ring is four longer. */
+      const uint32_t cap = delay_detail::CeilU(max_sec * sr) + 8u + 4u;
       w->store = static_cast<float*>(calloc(2 * cap, sizeof(float)));
       if (!w->store) {
         delete w;
@@ -160,7 +175,9 @@ Fx* NewFx(int unit, real sr, const real* vals, real aux) {
       return w;
     }
     case kUnitTremolo: {
-      auto* w = MakeFx<Tremolo, ParamsTremolo>(vals);
+      auto* w = new TremoloFx;
+      static_assert(TremoloFx::kPhase < ParamsTremolo::kCount, "the phase index is inside the spec list");
+      for (int i = 0; i < ParamsTremolo::kCount; ++i) ParamsTremolo::Set(w->p, i, vals[i]);
       w->f.Init(sr, w->p);
       return w;
     }

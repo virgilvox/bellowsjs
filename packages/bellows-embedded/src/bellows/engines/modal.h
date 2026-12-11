@@ -132,6 +132,12 @@ class Modal {
   }
 
   void NoteOn(real freq, real vel) {
+    /* The JS draws the whole strike's jitter at note on and this draws it a
+     * sample at a time, so a note that steals the voice before its strike has
+     * played out (a chord wider than the polyphony) leaves draws here that the
+     * JS has already taken. Take them now, unused, so the stream stays where
+     * the JS's is. */
+    for (; strike_pos_ < strike_len_; ++strike_pos_) (void)rng_->Next();
     freq_ = Clamp(freq, 20.0_r, sr_ * 0.4_r);
     vel_ = Clamp(vel, 0.0_r, 1.0_r);
     gate_ = true;

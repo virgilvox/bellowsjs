@@ -6,7 +6,9 @@
  *   install(hook, module, manifest, { prefix, label })
  *
  * hook is globalThis.bellowsKernel in the worklet, or { registerEngine, registerEffect } from
- * bellowsjs on the calling thread. Each unit in the manifest becomes a def whose id is prefix +
+ * bellowsjs on the calling thread, with builtinEngine and builtinEffect where the host has them:
+ * a voice or effect the module cannot make (a rate above bw_max_rate, or no memory) is then the
+ * TypeScript's, and without them it throws. Each unit in the manifest becomes a def whose id is prefix +
  * the TypeScript id and whose params are the TypeScript ParamSpecs, so a channel or an fx chain
  * takes it exactly as it takes the TypeScript one. The exception is a unit marked bankOnly (the
  * sampler), which plays only a registered bank and so has no def of its own.
@@ -42,7 +44,7 @@ function noKernelImports() {
   return { env: { host_ch_on: none, host_ch_off: none, host_ch_alloff: none, host_ch_param: none, host_ch_process: none, host_fx_process: none } };
 }
 /* The create-time capacity option each effect's TypeScript constructor reads from its params
- * record, passed to bw_fx_new as aux (0 when the record has none). */
+ * record, passed to bw_fx_new as aux (NaN when the record has none). */
 const AUX_OPTION = {
   delay: 'maxSeconds',
   tapeDelay: 'maxSeconds',
@@ -50,10 +52,34 @@ const AUX_OPTION = {
   fdn: 'maxSize',
 };
 
-/* aux for bw_fx_new: that option's value, or 0 (the unit's default) */
+/* aux for bw_fx_new: that option's value, or NaN for none, which the module reads as the unit's
+ * default, as the TypeScript reads an absent or non-finite one; any other number is clamped there */
 function fxAux(id, params) {
   const opt = AUX_OPTION[id];
-  return opt && params && typeof params[opt] === 'number' ? params[opt] : 0;
+  return opt && params && typeof params[opt] === 'number' ? params[opt] : NaN;
+}
+
+/* A creation param as the TypeScript pool keeps it (core/voicepool.ts): a non-finite number is
+ * dropped, so the engine takes its default as though the record had not named it. */
+function createParam(params, name) {
+  const x = params ? params[name] : undefined;
+  return typeof x === 'number' && !Number.isFinite(x) ? undefined : x;
+}
+function namesParam(params, name) {
+  return !!params && name in params && !(typeof params[name] === 'number' && !Number.isFinite(params[name]));
+}
+
+/* The variant argument of bw_voice_new and bw_k_channel: what a TypeScript voice decides from its
+ * params record when it is made rather than through a param. Bit 0, the string's second
+ * polarization, which exists when the record names polDetune at all (engines/waveguide.ts). Bit 1,
+ * the oscillators' bounded high frequency path, for a unit the manifest lists boundedHighFreq
+ * under `options`, on when the record's value is true in JavaScript (blepOptionsFromParams in
+ * dsp/oscillators.ts). */
+function voiceVariant(u, params) {
+  let v = 0;
+  if (u.id === 'string' && namesParam(params, 'polDetune')) v |= 1;
+  if (u.options && u.options.includes('boundedHighFreq') && createParam(params, 'boundedHighFreq')) v |= 2;
+  return v;
 }
 
 /* The module's compute type in bytes: 8 when it was built double, so param arrays (vals, zone
@@ -91,7 +117,7 @@ function install(hook, module, manifest, cfg) {
     const v = realView(ex, valsPtr, u.params.length);
     for (let i = 0; i < u.params.length; i++) {
       const p = u.params[i];
-      const x = params ? params[p.name] : undefined;
+      const x = createParam(params, p.name);
       v[i] = typeof x === 'number' ? x : p.default;
     }
   }
@@ -214,10 +240,13 @@ function install(hook, module, manifest, cfg) {
         createVoice(sampleRate, params, rng) {
           putVals(u, params);
           putLabel(rng && typeof rng.label === 'string' ? rng.label : id);
-          /* the string's second polarization exists when the record names polDetune, as in the TypeScript */
-          const variant = u.id === 'string' && params && 'polDetune' in params ? 1 : 0;
-          const h = ex.bw_voice_new(unit, sampleRate, labelPtr, valsPtr, variant);
-          if (!h) throw new Error(`bellows-wasm: could not create ${id} at ${sampleRate} Hz`);
+          const h = ex.bw_voice_new(unit, sampleRate, labelPtr, valsPtr, voiceVariant(u, params));
+          if (!h) {
+            /* a rate above the module's (bw_max_rate) or no memory: the TypeScript voice, if the host can give it */
+            const ts = hook.builtinEngine ? hook.builtinEngine(u.id) : undefined;
+            if (ts) return ts.createVoice(sampleRate, params, rng);
+            throw new Error(`bellows-wasm: could not create ${id} at ${sampleRate} Hz`);
+          }
           const v = new WasmVoice(h, index);
           if (voices) voices.register(v, h);
           return v;
@@ -231,7 +260,11 @@ function install(hook, module, manifest, cfg) {
         create(sampleRate, params) {
           putVals(u, params);
           const h = ex.bw_fx_new(unit, sampleRate, valsPtr, fxAux(u.id, params));
-          if (!h) throw new Error(`bellows-wasm: could not create ${id} at ${sampleRate} Hz`);
+          if (!h) {
+            const ts = hook.builtinEffect ? hook.builtinEffect(u.id) : undefined;
+            if (ts) return ts.create(sampleRate, params);
+            throw new Error(`bellows-wasm: could not create ${id} at ${sampleRate} Hz`);
+          }
           const fx = new WasmEffect(h, index);
           if (effects) effects.register(fx, h);
           return fx;

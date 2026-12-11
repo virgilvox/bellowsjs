@@ -1200,7 +1200,7 @@ the same as anyone being able to use it.
     `arduino-cli` prints on failure too, and called two broken examples fine. The 0.1.1 run on
     2026-08-20 also diffed the zip against the mirror clone that had been compiled by hand,
     `diff -rq` reporting only `.git` and `.gitignore`.
-- Library test suite: 100 files, 1466 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
+- Library test suite: 100 files, 1485 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
 - `tsc --noEmit` clean. Build: `npm run build -w packages/bellows` runs worklet generation, vite (ESM + standalone IIFE), declaration emit, and writes `dist/worklet.js`.
 - The Vue workbench builds clean (`vite build`) and type-checks clean (`npm run typecheck -w apps/workbench`, which CI runs as its own step; deliberately not inside the build script, because `.do/app.yaml` deploys the site by running that script and the site's deploy should not hang on a type check). Verified live in Chrome: bench plays and evolves seeded pieces, engine hot-swap works mid-phrase, 8-bar WAV export rendered in about 1.4 s while playing, code mode runs its examples. Its 60 examples are checked against the built library by `npm run check:examples -w apps/workbench`, in CI.
 - Embedded: 61 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 35 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.
@@ -1536,7 +1536,7 @@ Rules learned the hard way about these:
 9. Voices ADD into `(outL, outR, from, to)`; effects process IN PLACE; nothing allocates on the audio path at steady state.
 10. `Bellows.setup` is a `SetupLog` (`src/kernel/setuplog.ts`), not an array. Idempotent setters collapse last-write-wins by identity key, updated in place so non-idempotent ordering survives. Anything added to `KernelMessage` needs a decision in `collapseKey`: append or collapse. Getting it wrong silently changes what `render()` replays.
 11. `Instrument.dispose()` is the only way `removeChannel` is ever posted, and it prunes the channel from the setup log. Without it every channel leaks its whole voice pool, which is what the workbench engine swap used to do at about 400 KB a time. `dispose({ releaseSeconds })` defers the removal so a ringing tail decays instead of being cut.
-12. **The embedded library must never grow a global registry.** Playing one kick through a string-keyed registry of five engines costs 30488 bytes of flash and 30872 of RAM against 3760 and 1100 direct, because a registry names every engine so the linker must keep every engine. `bellows/bank.h` gives runtime index dispatch at byte-identical cost. This is the single load-bearing design rule of that package.
+12. **The embedded library must never grow a global registry.** Playing one kick through a string-keyed registry of five engines costs 30568 bytes of flash and 30872 of RAM against 3760 and 1100 direct, because a registry names every engine so the linker must keep every engine. `bellows/bank.h` gives runtime index dispatch at byte-identical cost. This is the single load-bearing design rule of that package.
 13. `BELLOWS_FAST_MATH=1` swaps libm for polynomials and takes the kick from 3760 to 936 bytes. It is also the most dangerous flag in the tree, for the reason in the harness table. Run `npm run fastmath` after touching any approximation.
 14. On the PlatformIO teensy platform, `board_build.usb_type` is silently ignored: use `-D USB_MIDI_SERIAL` in `build_flags`. The platform also still defaults to `gnu++14` on some releases, so `build_unflags` has to remove it. `examples/platformio.ini` carries both and is verified.
 
@@ -1985,7 +1985,7 @@ recorded anywhere else, so here it is. Flash on Cortex-M7, measured against the 
 
 | sketch | before | now | delta | why |
 | --- | --- | --- | --- | --- |
-| `s5_all` | 35104 | 35544 | +440 | NaN guards in the delay line, plate, dynamics and fastmath; the delay smoother that lands (2026-12-06) |
+| `s5_all` | 35104 | 35856 | +440 | NaN guards in the delay line, plate, dynamics and fastmath; the delay smoother that lands (2026-12-06) |
 | `s3_pluck` | 6552 | 6728 | +176 | the `MinFreq` clamp and the excitation bound |
 | `s9e_westcoast` | 16784 | 17656 | +872 | the 4x fold oversampler |
 
@@ -2009,8 +2009,8 @@ that follows is worth having in front of you before optimising anything:
 
 | | flash | SRAM |
 | --- | --- | --- |
-| `s5_all`, buffers in internal SRAM | 35544 B | 223324 B, 43 % of a Daisy Seed |
-| `s5_all`, buffers placed externally | 35544 B | about 31 KB, 6 % of a Daisy Seed |
+| `s5_all`, buffers in internal SRAM | 35856 B | 223324 B, 43 % of a Daisy Seed |
+| `s5_all`, buffers placed externally | 35856 B | about 31 KB, 6 % of a Daisy Seed |
 
 A Daisy Seed has 64 MB of SDRAM and a Teensy 4.1 takes soldered PSRAM to 16 MB, so on either
 board the whole ported engine set costs about 31 KB of the scarce memory once the buffers move.

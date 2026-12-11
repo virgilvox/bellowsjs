@@ -377,7 +377,7 @@ TRAPS THAT WILL BITE YOU, in the order they are likely to
    installed on this machine disagree on 45 of the 46 size rows, so a report run under the other
    one looks like a repository-wide regression and is not one.
 3. Never add a global registry to the C++ port. One kick through a string-keyed registry of five
-   engines costs 30488 bytes of flash and 30872 of RAM against 3760 and 1100 direct.
+   engines costs 30568 bytes of flash and 30872 of RAM against 3760 and 1100 direct.
    bellows/bank.h gives runtime dispatch at byte-identical cost.
 4. Golden renders: test/golden/piece-a.f32 must never change unless you intend a DSP change.
    Never set GOLDEN_UPDATE to make a test pass.

@@ -58,8 +58,9 @@ Rules for writing a unit so both profiles stay right:
 4. Where the float build takes a path of its own (a counter, a series, a reciprocal), the
    double build takes the TypeScript's, chosen with `kRealIsDouble` or one of `CyclePhase`,
    `SweptPhase`, `WrappedPhase`.
-5. The float build stays the float build: `npm test -w packages/bellows-wasm` with
-   `BELLOWS_WASM_REAL=float` hashes the same, and `check-docs` holds every size.
+5. The float build stays the float build: `npm run test:float -w packages/bellows-wasm` hashes
+   every unit row the same as `test/float-identity.json`, and `check-docs` holds every size. A
+   change meant to move it (a fix in both builds) writes the baseline again and says why.
 
 ## Phases
 
@@ -70,6 +71,16 @@ The compute type, every unit converted, the ABI at f64, bellows-wasm built doubl
 last bit (3e-6 at most, in the phase vocoders). Every parity gate is exact and was watched to
 fail on a 1e-7 change in one constant. The float build hashes as before, but for 40 BLEP table
 entries now correctly rounded.
+
+Three audits then found where the module and the TypeScript still parted: at the edges of the
+params (clamps, NaN, rates above 192 kHz, capacity options), in the formulas the double build
+still took in float's form (dynamics, the west coast gate, atan2 in the phase vocoders, the
+Chebyshev shaper), in clang's `pow(2, x)` to `exp2(x)` rewrite, and in `boundedHighFreq`, which
+had no C++. After those fixes, measured 2026-12-10: 79 of 83 unit rows identical at all three
+rates and the other four within 1e-12, the kernel exact but for the whole mix at 44.1 kHz
+(3.5e-9, the harmonic engine's Math.pow), the STFT exact but for one zeroed-bin row (2.2e-19);
+every one of those is identical with the TypeScript on musl. The float build moved only on rows
+added for fixes meant for both builds.
 
 ### 2. The singing voice in C++. DONE (2026-12-10, bellows-voice 2c66fed)
 
@@ -144,8 +155,8 @@ last bit against V8's where a transcendental is called, gated at a measured boun
 | engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact (parity.mjs, 44.1/48/96 kHz) |
 | engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
 | fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact |
-| fx/spectral | fx/spectral.h | DONE | libm: pitchshift 5e-7, freeze 1e-5, denoise 1e-15 |
-| kernel/engine | kernel.h, bellows-wasm kernel.cpp | DONE | exact (kernel-parity.mjs, 27 cases) |
+| fx/spectral | fx/spectral.h | DONE | exact: pitchshift; libm: freeze 1e-17, denoise 1e-17 (exact on musl) |
+| kernel/engine | kernel.h, bellows-wasm kernel.cpp | DONE | exact (kernel-parity.mjs, 32 cases; the whole mix libm 1e-8) |
 | render/banks | bank.h | DONE | exact (banks.mjs) |
 | presets/instruments | presets/instruments.h | DONE | values (presets.mjs) |
 | theory: chords, notes, scales, tuning | theory/*.h | DONE | values (tables.mjs) |
@@ -198,6 +209,8 @@ generators use), the probe's main-thread half, offline.ts, and the plugin glue.
 - **First blocks.** V8 runs WebAssembly through its baseline compiler first and optimizes hot
   functions later, with no on-stack replacement, so the first blocks run slower code. Rendering a
   few silent blocks before the node connects settles it.
-- **libm.** If bit-exactness to the TypeScript ever matters in the three phase vocoders before
-  phase 5, compiling V8's fdlibm port into the module closes them; after phase 5 the module's own
+- **libm.** If bit-exactness to the TypeScript ever matters where the last bit of a
+  transcendental still shows (the bowed string at 96 kHz, freeze, denoise, the VA's bounded path,
+  the harmonic engine's pow) before phase 5, compiling V8's fdlibm port into the module closes
+  them; after phase 5 the module's own
   libm is the reference and the question goes away.

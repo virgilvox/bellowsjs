@@ -59,10 +59,15 @@ class StereoDelayExt {
     sm_r_.Snap(p_.time_r * sample_rate);
   }
 
+  /* Every value clamped as the JS setParam clamps it (a NaN lands on the low end). */
   void SetParams(const Params& p) {
     p_ = p;
-    if (p_.time_l > max_sec_) p_.time_l = max_sec_;
-    if (p_.time_r > max_sec_) p_.time_r = max_sec_;
+    p_.time_l = Clamp(p_.time_l, 0.001_r, max_sec_);
+    p_.time_r = Clamp(p_.time_r, 0.001_r, max_sec_);
+    p_.feedback = Clamp(p_.feedback, 0.0_r, 0.99_r);
+    p_.cross_feedback = Clamp(p_.cross_feedback, 0.0_r, 1.0_r);
+    p_.damping = Clamp(p_.damping, 200.0_r, 20000.0_r);
+    p_.mix = Clamp(p_.mix, 0.0_r, 1.0_r);
     sm_l_.SetTarget(p_.time_l * sr_);
     sm_r_.SetTarget(p_.time_r * sr_);
     damp_l_.SetLowpass(p_.damping);

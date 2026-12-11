@@ -50,8 +50,11 @@ export function toolchain() {
 }
 
 /* Same optimisation level as the native harness builds (-O2), no exceptions or RTTI, and
- * single-threaded statics because there is one thread. */
-const CFLAGS = ['--target=wasm32', '-O2', '-nostdlibinc', '-isystem', join(HERE, 'include'), '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'];
+ * single-threaded statics because there is one thread. -fno-builtin-pow keeps every pow a call to
+ * musl's pow: left to itself clang turns pow(2, x) into exp2(x), pow(x, 0.5) into sqrt and pow(x, 2)
+ * into x * x, and folds pow of constants with the host's libm, each of which can differ from pow in
+ * the last bit, and the double build has to compute what Math.pow computes. */
+const CFLAGS = ['--target=wasm32', '-O2', '-nostdlibinc', '-isystem', join(HERE, 'include'), '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics', '-fno-builtin-pow'];
 
 export function buildWasm(sources, out, { defines = [], include = [join(PKG, 'src')], runtime = join(HERE, 'libc.c'), opt = '-O2', strip = false } = {}) {
   const { clang, lld, builtins } = toolchain();
@@ -68,7 +71,8 @@ export function buildWasm(sources, out, { defines = [], include = [join(PKG, 'sr
   };
   for (const s of sources) compile(s, 'c++');
   compile(runtime, 'c');
-  /* strip drops the name and debug sections (about 96 KB on the plugin); exports keep their names */
+  /* strip drops the name and debug sections, exports keeping their names: bellows-wasm's module
+   * went from 768,023 to 621,255 bytes (2026-12-10), and its plugin by 4/3 of that as base64 */
   execFileSync(lld, ['-flavor', 'wasm', '--no-entry', '--gc-sections', ...(strip ? ['--strip-all'] : []), '-z', 'stack-size=1048576', '--initial-memory=16777216', ...objs, builtins, '-o', out], {
     stdio: ['ignore', 'inherit', 'inherit'],
   });

@@ -702,7 +702,10 @@ using bwasm::Kernel;
 
 BW_EXPORT(bw_k_free) void bw_k_free(Kernel* k);
 
+/* Null above the rates the module serves (bwasm::RateServed), so the host runs the TypeScript
+ * kernel there, as it does when this runs out of memory. */
 BW_EXPORT(bw_k_new) Kernel* bw_k_new(double rate, int n) {
+  if (!bwasm::RateServed(rate)) return nullptr;
   Kernel* k = new Kernel;
   k->rate = rate;
   k->n = n;

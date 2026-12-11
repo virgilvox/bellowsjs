@@ -103,6 +103,15 @@ class DelayLineExt {
 
   uint32_t MaxDelay() const { return max_; }
 
+  /* Lowers the read clamp to max_delay samples, never above what the buffer holds. For a line
+   * sized at compile time for one rate and run at a lower one: the JS sizes its line from the
+   * rate it runs at, so its reads clamp there, and a read past that point has to clamp here too
+   * to read the same tap. */
+  void Limit(uint32_t max_delay) {
+    const uint32_t room = cap_ >= 4 ? cap_ - 4 : 0;
+    max_ = max_delay < room ? max_delay : room;
+  }
+
  private:
   /* One conditional add in place of the mask. See the note at the top for
    * why a single add is always sufficient here. */

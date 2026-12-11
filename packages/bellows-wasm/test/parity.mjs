@@ -5,6 +5,7 @@
  *   npm test -w packages/bellows-wasm        build, then compare, gated
  *   ... parity.mjs --report                  print the figures without gating
  *   ... --only=va,plate --no-change --defaults --single   take a row apart
+ *   ... --musl                               every row with the TypeScript on the module's libm
  *
  * Each engine row is one channel playing three overlapping notes with params off their defaults,
  * one param changed while all three sound, and the notes released, rendered once with the
@@ -19,183 +20,43 @@
  * and the gate is on the worst of the three rates. The module computes in double where the
  * TypeScript does and stores float where it does (bellows-embedded's BELLOWS_REAL), so a row is
  * the TypeScript's samples bit for bit and its gate is EXACT, 1e-12 only so a row reads as a
- * figure. Three spectral effects are not: they accumulate phase from atan2, sin and cos, and the
- * module's libm (musl) and V8's Math (fdlibm) differ in the last bit of those on 0.15 to 1.4
- * percent of inputs (measured on 200000 each), which a phase accumulator carries into the output.
- * LIBM below gives their gates and reasons. A wrong param mapping lands between 1e-1 and 1.
+ * figure. Rows in LIBM are not: the module's libm (musl) and V8's Math (fdlibm) differ in the last
+ * bit of atan2, sin, cos, pow and exp on 0.15 to 1.4 percent of inputs (measured on 200000 each),
+ * and those rows carry it into the output. LIBM below gives their bounds and reasons; with the
+ * TypeScript on musl (test/musl.mjs) they are gated exact like the rest. A wrong param mapping
+ * lands between 1e-1 and 1.
  *
  * Then the paths: the plugin's worklet script is run in a worklet scope on this thread
  * (renderWorkletInProcess, what a page without an OfflineAudioContext gets) and its output must be
  * bit for bit what register() and renderOffline gave for the same score, so the script a page
  * loads is the code this file measured.
+ *
+ * Last, a rate above the module's (bw_max_rate, 192 kHz): the module makes no voice or effect
+ * there, so each wasm- unit is the TypeScript's own and its render must be bit for bit the
+ * TypeScript's, on the units whose buffers are sized for the top rate.
  */
 
 import { renderOffline } from 'bellowsjs';
 import { renderWorkletInProcess } from '../../bellows/src/kernel/offline-context.ts';
 import { readFileSync } from 'node:fs';
 import { bellowsWasm, engineIds, effectIds } from '../dist/index.js';
+import { ENGINES, EFFECTS, RATES, SECONDS, changer, engineScore, fxScore, rowScore } from './rows.mjs';
+import { withMusl } from './musl.mjs';
 
 const REPORT = process.argv.includes('--report');
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
 const NO_CHANGE = process.argv.includes('--no-change');
 const DEFAULTS = process.argv.includes('--defaults');
 const SINGLE = process.argv.includes('--single');
-const DIAG = ONLY.length > 0 || NO_CHANGE || DEFAULTS || SINGLE;
+const MUSL = process.argv.includes('--musl');
+const DIAG = ONLY.length > 0 || NO_CHANGE || DEFAULTS || SINGLE || MUSL;
 
-const SECONDS = 0.8;
-const NOTES = [
-  { t: 0.0, hz: 220, vel: 0.9, off: 0.4 },
-  { t: 0.05, hz: 277.18, vel: 0.6, off: 0.45 },
-  { t: 0.11, hz: 329.63, vel: 0.75, off: 0.5 },
-];
-const CHANGE_AT = 0.2;
-const RATES = [44100, 48000, 96000];
+const opts = { single: SINGLE };
+const P = (row) => (DEFAULTS ? {} : row.params);
+const change = (kind, row) => (NO_CHANGE ? undefined : changer(kind, row));
 
-/* Per engine: creation params off their defaults, one live change, and the gate. */
-const ENGINES = {
-  va: { params: { shape: 1, cutoff: 2400, resonance: 0.5, envAmount: 2, detune: 12, sub: 0.3 }, change: ['cutoff', 800] },
-  fm: { params: { algorithm: 3, feedback: 0.3, ratio2: 2, level2: 0.8, brightness: 0.8 }, change: ['level2', 0.4] },
-  additive: { params: { morph: 0.3, inharm: 0.004, detune2: 5, rolloff: 0.7 }, change: ['morph', 0.7] },
-  wavetable: { params: { position: 0.25, scanDepth: 0.5, scanRate: 3, filter: 1, cutoff: 1500, resonance: 0.5 }, change: ['position', 0.6] },
-  kick: { params: { decay: 0.6, drive: 4 }, change: ['decay', 0.2] },
-  snare: { params: { tone: 0.7, snap: 0.3 }, change: ['decay', 0.4] },
-  hat: { params: { decay: 0.2, tone: 1.5 }, change: ['tone', 0.8] },
-  pluck: { params: { damp: 0.5, pickPos: 0.4, decay: 3 }, change: ['damp', 0.2] },
-  string: {
-    params: { bow: 0.8, bowPressure: 0.6, body: 0.5, vibDepth: 10, polDetune: 2 },
-    change: ['bowPressure', 0.8],
-  },
-  'string/plucked': { engine: 'string', params: { damp: 0.5, dispersion: 0.2 }, change: ['damp', 0.3] },
-  /* true legato: setParam('freq') glides every sounding voice, a name outside the spec (CALLS in tools/gen-units.mjs) */
-  'string/legato': { engine: 'string', params: { bow: 0.8, glide: 0.1 }, change: ['freq', 330] },
-  'tube/legato': { engine: 'tube', params: { breath: 0.7, glide: 0.1 }, change: ['freq', 392] },
-  tube: { params: { breath: 0.7, noise: 0.2 }, change: ['breath', 0.9] },
-  modal: {
-    params: { material: 2, brightness: 0.7 },
-    change: ['decay', 1],
-  },
-  westcoast: { params: { foldAmount: 0.6, foldStages: 3 }, change: ['foldAmount', 0.2] },
-  formant: { params: { vowel: 2, breath: 0.2 }, change: ['vowel', 3.5] },
-  harmonic: { params: { brightness: 0.7, evenOdd: 0.3, noiseMix: 0.2 }, change: ['brightness', 0.3] },
-  clap: { params: { decay: 0.4, spread: 0.02, tone: 1800 }, change: ['tone', 900] },
-  tom: {
-    params: { decay: 0.5, sweep: 0.15, noise: 0.4 },
-    change: ['decay', 0.2],
-  },
-  noise: {
-    params: { color: 1, filterMode: 1, cutoff: 1500, resonance: 0.4, envAmount: 2, keyTrack: 0.5, decay: 0.3, sustain: 0.5, fDecay: 0.2, pan: 0.3 },
-    change: ['cutoff', 3000],
-  },
-  granular: { params: { grainSize: 60, density: 23, spray: 0.2, pitchJitter: 2, spread: 0.8, reverse: 0.25 }, change: ['position', 0.6] },
-};
-
-/* Per effect, the same, on a VA chord from the TypeScript. */
-const EFFECTS = {
-  delay: {
-    params: { timeL: 0.12, timeR: 0.19, feedback: 0.5, crossFeedback: 0.2, mix: 0.5 },
-    change: ['timeL', 0.08],
-  },
-  plate: { params: { decay: 0.7, predelay: 0.02, mix: 0.5 }, change: ['damping', 0.6] },
-  compressor: { params: { threshold: -30, ratio: 6, attack: 0.005, release: 0.1, makeup: 3, lookahead: 0.005 }, change: ['threshold', -20] },
-  limiter: { params: { ceiling: -6, release: 0.1 }, change: ['truePeak', 1] },
-  gate: { params: { threshold: -30 }, change: ['hold', 0.1] },
-  chorus: { params: { rate: 1.2, depth: 0.7, mix: 0.5, feedback: 0.2 }, change: ['rate', 0.4] },
-  flanger: { params: { rate: 0.5, feedback: 0.6, invert: 1 }, change: ['manual', 0.5] },
-  tremolo: { params: { rate: 6, depth: 0.9, shape: 1 }, change: ['shape', 3] },
-  autopan: { params: { rate: 2, shape: 2 }, change: ['depth', 0.5] },
-  ringmod: { params: { freq: 300, mix: 0.7 }, change: ['freq', 600] },
-  eq: { params: { b1gain: 6, b3gain: -5, b4q: 2 }, change: ['b2gain', 4] },
-  saturator: { params: { drive: 5, curve: 1, tone: 0.3, output: -3 }, change: ['curve', 2] },
-  transient: { params: { attack: 0.6, sustain: -0.4 }, change: ['sustain', 0.5] },
-  phaser: { params: { rate: 0.8, freqlo: 200, freqhi: 4000, feedback: 0.5, stages: 8, spread: 0.4, mix: 0.6 }, change: ['stages', 5] },
-  /* the same spread written again: the TypeScript realigns both Lfos on every spread write */
-  'phaser/resync': { engine: 'phaser', params: { rate: 0.8, spread: 0.4, mix: 0.6 }, change: ['spread', 0.4] },
-  freqshift: { params: { shift: 150, mix: 0.7 }, change: ['shift', -250] },
-  /* The capacity options (maxSeconds, maxSize) sit below a param they clamp, so the aux path is
-   * in the row. The /time rows change a delay time live, which glides in the Smoother. */
-  tapeDelay: {
-    params: { time: 0.15, feedback: 0.8, wow: 0.6, flutter: 0.5, saturation: 0.7, tone: 3000, hiss: 1, mix: 0.5, maxSeconds: 0.12 },
-    change: ['tone', 6000],
-  },
-  'tapeDelay/time': {
-    engine: 'tapeDelay',
-    params: { time: 0.15, feedback: 0.6, wow: 0.3, flutter: 0.2, mix: 0.5, maxSeconds: 0.2 },
-    change: ['time', 0.09],
-  },
-  multitap: {
-    params: { time1: 0.03, time2: 0.07, time3: 0.13, time4: 0.3, level1: 0.9, level3: 0.7, level4: 0.6, diffusion: 0.8, mix: 0.6, maxSeconds: 0.2 },
-    change: ['diffusion', 0.3],
-  },
-  'multitap/time': {
-    engine: 'multitap',
-    params: { time1: 0.03, time2: 0.07, time3: 0.13, time4: 0.3, diffusion: 0.5, mix: 0.6, maxSeconds: 0.4 },
-    change: ['time2', 0.11],
-  },
-  fdn: { params: { size: 0.9, decay: 3, damp: 4000, chorus: 0.6, predelay: 0.02, mix: 0.5, maxSize: 0.7 }, change: ['size', 0.5] },
-  pitchshift: { params: { semitones: 5, mix: 0.8 }, change: ['semitones', -7] },
-  freeze: { params: { mix: 0.8 }, change: ['freeze', 1] },
-  blur: { params: { amount: 0.3, seed: 7 }, change: ['amount', 0.8] },
-  robot: { params: { mix: 0.7 }, change: ['mix', 0.4] },
-  whisper: { params: { mix: 0.8, seed: 5 }, change: ['seed', 9] },
-  denoise: { params: { amount: 2, mix: 0.9 }, change: ['amount', 3] },
-  /* the cutoff change glides in the log domain, coefficients every 16 samples */
-  filter: { params: { cutoff: 600, resonance: 0.5 }, change: ['cutoff', 3000] },
-  'filter/bp24': { engine: 'filter', params: { type: 2, slope: 1, cutoff: 900, resonance: 0.6 }, change: ['resonance', 0.2] },
-  'filter/ladder': { engine: 'filter', params: { type: 9, cutoff: 800, resonance: 0.7, drive: 1.5 }, change: ['cutoff', 2000] },
-  'filter/drive': {
-    engine: 'filter',
-    params: { type: 9, cutoff: 800, resonance: 0.6, drive: 2 },
-    change: ['drive', 2.5],
-  },
-  /* a type change resets the filters */
-  'filter/shelf': { engine: 'filter', params: { type: 7, cutoff: 400, gain: 9 }, change: ['type', 8] },
-  /* bandpass to ladder: the bandpass scale must not follow */
-  'filter/switch': { engine: 'filter', params: { type: 2, resonance: 0.9, cutoff: 700 }, change: ['type', 9] },
-  'filter/bell': { engine: 'filter', params: { type: 6, cutoff: 1500, gain: -12, resonance: 0.4, mix: 0.5 }, change: ['mix', 0.8] },
-};
-
-function notes() {
-  const ev = [];
-  (SINGLE ? NOTES.slice(0, 1) : NOTES).forEach((n, i) => {
-    ev.push({ time: n.t, kind: 0, target: 1, a: i + 1, b: n.hz, c: n.vel });
-    ev.push({ time: n.off, kind: 1, target: 1, a: i + 1, b: 0, c: 0 });
-  });
-  return { type: 'events', events: ev.sort((x, y) => x.time - y.time) };
-}
-
-function engineScore(engineId, params) {
-  return [
-    { type: 'masterGain', gain: 1 },
-    { type: 'createChannel', id: 1, engineId, params, seed: 'wasm-parity' },
-    { type: 'channelGain', id: 1, gain: 1 },
-    notes(),
-  ];
-}
-
-function fxScore(effectId, params) {
-  return [
-    { type: 'masterGain', gain: 1 },
-    { type: 'createChannel', id: 1, engineId: 'va', params: { shape: 1, cutoff: 3000 }, seed: 'wasm-parity' },
-    { type: 'channelGain', id: 1, gain: 1 },
-    { type: 'channelFx', id: 1, chain: [{ effectId, params }] },
-    notes(),
-  ];
-}
-
-/* A message applied at the first block at or after `seconds`. */
-function at(seconds, msg) {
-  if (NO_CHANGE) return undefined;
-  let done = false;
-  return (engine, t) => {
-    if (!done && t + 1e-9 >= seconds) {
-      engine.apply(msg);
-      done = true;
-    }
-  };
-}
-
-function render(score, sampleRate, onBlock) {
-  return renderOffline(score, { seconds: SECONDS, sampleRate, onBlock });
+function render(score, sampleRate, onBlock, seconds = SECONDS) {
+  return renderOffline(score, { seconds, sampleRate, onBlock });
 }
 
 function relErr(a, b) {
@@ -220,45 +81,42 @@ function identical(a, b) {
   return true;
 }
 
-/* Every row is exact but these, where libm's last bit reaches the output (see the header). */
+/* Every row is exact but these, where libm's last bit reaches the output (see the header). Each is
+ * gated twice: as a page plays it, at a measured bound, and with the TypeScript computing through
+ * the module's own libm (test/musl.mjs), where it must be exact like the rest, so what is left
+ * between V8's Math and the module is libm's last bit and nothing else. */
 const EXACT = 1e-12;
 const LIBM = {
-  pitchshift: { gate: 5e-7, why: 'phase accumulated from atan2 per bin and hop: musl and V8 differ in its last bit' },
-  freeze: { gate: 1e-5, why: 'the held phase advances by atan2 differences each hop, through cos and sin' },
-  denoise: { gate: 1e-15, why: 'a magnitude gate on sqrt and atan2; one bin in a render can round apart' },
+  string: { gate: 1e-16, why: 'the bow friction curve is a Math.pow per sample' },
+  freeze: { gate: 1e-17, why: 'the held phase advances by atan2 differences each hop, through cos and sin' },
+  denoise: { gate: 1e-17, why: "the noise floor's rise and smoothing coefficients come from pow and exp" },
+  'va/bounded': { gate: 1e-11, why: 'above the crossover each oscillator is a cos and a sin per sample' },
 };
 for (const [name, row] of [...Object.entries(ENGINES), ...Object.entries(EFFECTS)]) {
   row.gate = LIBM[name]?.gate ?? EXACT;
   row.why = LIBM[name]?.why;
+  row.libm = name in LIBM;
 }
 
 const plugin = bellowsWasm();
 plugin.register();
 const pick = (name) => !ONLY.length || ONLY.includes(name);
-const P = (row) => (DEFAULTS ? {} : row.params);
 
 const rows = [];
-function measure(kind, name, row, score, change) {
-  const figs = RATES.map((sr) => {
-    const ts = render(score(false), sr, change());
-    const wa = render(score(true), sr, change());
-    return relErr(ts, wa).rel;
-  });
-  rows.push({ kind, name, figs, worst: Math.max(...figs), gate: row.gate, why: row.why });
-}
-for (const [name, row] of Object.entries(ENGINES)) {
-  if (!pick(name)) continue;
+async function measure(kind, name, row) {
   const id = row.engine ?? name;
-  measure('engine', name, row, (w) => engineScore((w ? 'wasm-' : '') + id, P(row)), () =>
-    at(CHANGE_AT, { type: 'channelParam', id: 1, name: row.change[0], value: row.change[1] }),
-  );
+  const pair = (sr) => {
+    const ts = render(rowScore(kind, id, row, P(row), opts), sr, change(kind, row), row.seconds);
+    const wa = render(rowScore(kind, 'wasm-' + id, row, P(row), opts), sr, change(kind, row), row.seconds);
+    return relErr(ts, wa).rel;
+  };
+  /* an effect row's VA chord is the TypeScript's on both sides, so both renders run inside withMusl */
+  const figs = MUSL ? await withMusl(() => RATES.map(pair)) : RATES.map(pair);
+  const musl = row.libm && !MUSL ? await withMusl(() => RATES.map(pair)) : null;
+  rows.push({ kind, name, figs, musl, worst: Math.max(...figs), gate: row.gate, why: row.why });
 }
-for (const [name, row] of Object.entries(EFFECTS)) {
-  if (!pick(name)) continue;
-  measure('effect', name, row, (w) => fxScore((w ? 'wasm-' : '') + (row.engine ?? name), P(row)), () =>
-    at(CHANGE_AT, { type: 'fxParam', channelId: 1, fxIndex: 0, name: row.change[0], value: row.change[1] }),
-  );
-}
+for (const [name, row] of Object.entries(ENGINES)) if (pick(name)) await measure('engine', name, row);
+for (const [name, row] of Object.entries(EFFECTS)) if (pick(name)) await measure('effect', name, row);
 
 /* A unit that only plays a registered bank (the sampler) has no plugin def to render here;
  * test/banks.mjs covers it, and the bank-backed granular, through the bank exports. */
@@ -275,10 +133,12 @@ process.stdout.write(`bellows-wasm against the TypeScript: rel RMS of the differ
 process.stdout.write(`  ${'unit'.padEnd(16)} ${RATES.map((r) => String(r).padStart(8)).join('')}      gate\n`);
 let failed = 0;
 for (const r of rows) {
-  const bad = r.worst > r.gate;
+  /* negated, so a NaN figure fails */
+  const bad = !(r.worst <= r.gate) || (r.musl && !(Math.max(...r.musl) <= EXACT));
   if (bad) failed++;
+  const musl = r.musl ? `   on musl ${r.musl.map(e2).join(' ')}` : '';
   process.stdout.write(
-    `  ${r.name.padEnd(16)} ${r.figs.map((f) => e2(f).padStart(8)).join('')}  ${e2(r.gate).padStart(8)}${bad ? '  FAIL' : ''}${r.why ? '   ' + r.why : ''}\n`,
+    `  ${r.name.padEnd(16)} ${r.figs.map((f) => e2(f).padStart(8)).join('')}  ${e2(r.gate).padStart(8)}${bad ? '  FAIL' : ''}${musl}${r.why ? '   ' + r.why : ''}\n`,
   );
 }
 if (missing.length) process.stdout.write(`\nnot covered: ${missing.join(', ')}\n`);
@@ -287,10 +147,10 @@ if (missing.length) process.stdout.write(`\nnot covered: ${missing.join(', ')}\n
 const pathChecks = DIAG
   ? []
   : [
-      ['va', engineScore('wasm-va', ENGINES.va.params)],
-      ['string', engineScore('wasm-string', ENGINES.string.params)],
-      ['plate', fxScore('wasm-plate', EFFECTS.plate.params)],
-      ['limiter', fxScore('wasm-limiter', { ...EFFECTS.limiter.params, truePeak: 1 })],
+      ['va', engineScore('wasm-va', ENGINES.va)],
+      ['string', engineScore('wasm-string', ENGINES.string)],
+      ['plate', fxScore('wasm-plate', EFFECTS.plate)],
+      ['limiter', fxScore('wasm-limiter', EFFECTS.limiter, { ...EFFECTS.limiter.params, truePeak: 1 })],
     ];
 let paths = 0;
 if (pathChecks.length) process.stdout.write('\nthe worklet script against the calling thread, bit for bit\n\n');
@@ -303,6 +163,35 @@ for (const [name, score] of pathChecks) {
   process.stdout.write(`  ${name.padEnd(16)} ${same ? 'identical' : 'DIFFERENT ' + e2(relErr(a, b).rel)}\n`);
 }
 
-const ok = !failed && !paths && !missing.length;
-process.stdout.write(`\n${ok ? 'ok' : 'FAILED'}: ${rows.length - failed} of ${rows.length} rows inside their gates${pathChecks.length ? `, ${pathChecks.length - paths} of ${pathChecks.length} paths identical` : ''}\n`);
+/* Above the module's rate every wasm- unit is the TypeScript's. */
+const ABOVE = 384000;
+const aboveChecks = DIAG
+  ? []
+  : [
+      ['engine', 'string/20hz', ENGINES['string/20hz']],
+      ['engine', 'string', ENGINES.string],
+      ['engine', 'pluck', { ...ENGINES.pluck, notes: [{ t: 0, hz: 25, vel: 0.9, off: 0.5 }] }],
+      ['engine', 'tube', { ...ENGINES.tube, notes: [{ t: 0, hz: 30, vel: 0.9, off: 0.5 }] }],
+      ['effect', 'limiter', EFFECTS.limiter],
+      ['effect', 'compressor', { ...EFFECTS.compressor, params: { ...EFFECTS.compressor.params, lookahead: 0.01 } }],
+      ['effect', 'chorus', EFFECTS.chorus],
+      ['effect', 'flanger', EFFECTS.flanger],
+    ];
+let above = 0;
+if (aboveChecks.length) process.stdout.write(`\nat ${ABOVE} Hz, above the module's rate, the TypeScript's own units, bit for bit\n\n`);
+for (const [kind, name, row] of aboveChecks) {
+  const id = row.engine ?? name.split('/')[0];
+  const a = render(rowScore(kind, id, row), ABOVE, changer(kind, row), row.seconds);
+  const b = render(rowScore(kind, 'wasm-' + id, row), ABOVE, changer(kind, row), row.seconds);
+  const same = identical(a, b);
+  if (!same) above++;
+  process.stdout.write(`  ${name.padEnd(16)} ${same ? 'identical' : 'DIFFERENT ' + e2(relErr(a, b).rel)}\n`);
+}
+
+const ok = !failed && !paths && !above && !missing.length;
+process.stdout.write(
+  `\n${ok ? 'ok' : 'FAILED'}: ${rows.length - failed} of ${rows.length} rows inside their gates` +
+    `${pathChecks.length ? `, ${pathChecks.length - paths} of ${pathChecks.length} paths identical` : ''}` +
+    `${aboveChecks.length ? `, ${aboveChecks.length - above} of ${aboveChecks.length} identical above the module's rate` : ''}\n`,
+);
 if (!REPORT && !ok) process.exit(1);

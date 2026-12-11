@@ -17,7 +17,8 @@
  * + log b * c). Here the same interpolation runs in log2, because the
  * two endpoints are constants whose log2 can be written down (16000 and
  * the vactrol curve 40 * 500^v), so a per-control-tick pow and two logs
- * collapse into one Exp2.
+ * collapse into one Exp2. That is the float build; the double build keeps
+ * the JS's pow, logs and exp, so its cutoff lands on the JS's bits.
  *
  * Fall coefficients, the Svf and the output gain refresh once every 16
  * samples; the vactrol state itself ticks every sample, so the envelope
@@ -43,6 +44,13 @@ class WestCoast {
     real lpg_color = 0.7_r;
     real lpg_decay = 0.5_r;
     real level = 0.8_r;
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    /* boundedHighFreq: not a param but a choice the JS reads from the params
+     * record once, at construction (dsp/oscillators.ts). Nonzero turns on the
+     * oscillators' bounded high frequency path; read at Init only. Only with
+     * BELLOWS_BOUNDED_HIGH_FREQ (bellows/config.h). */
+    real bounded_high_freq = 0.0_r;
+#endif
   };
 
   void Init(real sample_rate) {
@@ -54,6 +62,9 @@ class WestCoast {
     sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
     p_ = p;
     osc_.Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    osc_.SetHighFreq(BlepHighFreqFrom(p.bounded_high_freq));
+#endif
     osc_.SetShape(BlepShape::kTriangle);
     lpg_.Init(sample_rate);
     lpg_.SetMode(SvfMode::kLp);
@@ -182,9 +193,17 @@ class WestCoast {
 
     real v = Clamp(s2_, 0.0_r, 1.0_r);
     real color = Clamp(p_.lpg_color, 0.0_r, 1.0_r);
-    /* cutoff: fully open at color 0, riding the vactrol at color 1 */
-    real vactrol_log2 = kVactrolBaseLog2 + v * kVactrolSpanLog2;
-    lpg_.Set(fm::Exp2(kOpenLog2 * (1.0_r - color) + vactrol_log2 * color), 0.6_r);
+    /* cutoff: fully open at color 0, riding the vactrol at color 1. The float
+     * build works in log2 with the logs folded to constants; the double build
+     * takes the JS's own steps, 40 * 500^v and then exp of the weighted logs,
+     * since the folded form is a different rounding of the same curve. */
+    if constexpr (kRealIsDouble) {
+      const real vactrol_hz = 40.0_r * fm::Pow(500.0_r, v);
+      lpg_.Set(fm::Exp(fm::Log(16000.0_r) * (1.0_r - color) + fm::Log(vactrol_hz) * color), 0.6_r);
+    } else {
+      real vactrol_log2 = kVactrolBaseLog2 + v * kVactrolSpanLog2;
+      lpg_.Set(fm::Exp2(kOpenLog2 * (1.0_r - color) + vactrol_log2 * color), 0.6_r);
+    }
     /* level: linear-in-vactrol VCA at color 0, mostly filter at color 1 */
     amp_ = fm::Pow(v, 1.0_r - 0.7_r * color);
   }

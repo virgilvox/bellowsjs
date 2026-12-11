@@ -41,19 +41,19 @@ the comparison.
 | --- | --- | --- |
 | baseline harness | 60 B | 1028 B |
 | `Kick` | 3760 B | 1100 B |
-| `Kick` + `Snare` + `Hat` | 28248 B | 1532 B |
+| `Kick` + `Snare` + `Hat` | 28272 B | 1532 B |
 | `Pluck<80>` (80 Hz lowest note) | 6840 B | 8388 B |
 | `Pluck<20>` (20 Hz lowest note) | 6728 B | 29988 B |
-| `Va` | 28640 B | 1376 B |
-| `Eq3` | 7072 B | 1392 B |
-| `StereoDelay<100>` | 1928 B | 39584 B |
-| `StereoDelay<500>` | 1920 B | 193184 B |
+| `Va` | 28704 B | 1376 B |
+| `Eq3` | 7232 B | 1392 B |
+| `StereoDelay<100>` | 1984 B | 39584 B |
+| `StereoDelay<500>` | 1976 B | 193184 B |
 | `theory/` (scales, chords, tunings, notes) | 2624 B | 116 B |
 | `seq/` (euclid, arp, CA, lsystem, tempomap) | 5296 B | 900 B |
-| `Fm` | 5384 B | 1536 B |
+| `Fm` | 5496 B | 1536 B |
 | `Plate` | 5984 B | 156736 B |
 | `kernel` | 6208 B | 2492 B |
-| everything, constructed and driven | 35544 B | 223324 B |
+| everything, constructed and driven | 35856 B | 223324 B |
 
 Run `./tools/size-report.sh` to reproduce it, or `./tools/check-header.sh bellows/engines/va.h`
 for one module.
@@ -72,7 +72,7 @@ constant table and every delay buffer, including ones the program can never reac
 | --- | --- | --- |
 | `Kick` used directly | 3760 B | 1100 B |
 | through `Bank<Kick>`, dispatched by runtime index | 3760 B | 1104 B |
-| through a string-keyed registry of five engines | 30488 B | 30872 B |
+| through a string-keyed registry of five engines | 30568 B | 30872 B |
 
 8.1 times the flash and 28.1 times the RAM for the same sound. So there is no registry
 here. `bellows/bank.h` gives you the same ergonomics for free:
@@ -185,9 +185,18 @@ of internal flash with room to spare, so it needs no bootloader at all.
 | `BELLOWS_SAMPLE_RATE` | `48000` | Only sizes compile-time buffers. `Init()` still takes the real rate. |
 | `BELLOWS_REAL` | `float` | The compute type. `double` computes where the JavaScript computes in double and rounds to float where it writes a Float32Array, with the JavaScript's own phase accumulators, tables and constants, so a unit plays the JavaScript's samples (bellows-wasm builds this). `float` is the library as it always was, and what a microcontroller wants. Not with `BELLOWS_FAST_MATH`. |
 | `BELLOWS_BLOCK_SIZE` | `128` | Matches the AudioWorklet quantum and the Teensy Audio Library block. |
+| `BELLOWS_BOUNDED_HIGH_FREQ` | `0` | `1` compiles in the JavaScript's bounded high frequency path (`boundedHighFreq`): above about 0.22 of the sample rate an oscillator sums its harmonics under Nyquist instead of its band-limited steps. `BlepOsc::SetHighFreq` turns it on, and the VA, snare, hat, west coast and formant engines take it from `bounded_high_freq` in their Params. Off at run time even when compiled, but it costs every oscillator 36 bytes of RAM and a sketch 1 to 5 KB of flash (measured on Cortex-M4 at `-Os`: the VA sketch 916 B, the saw alone 4748 B, since it links sinf and cosf), so the default leaves it out. bellows-wasm builds it on. |
 
 In PlatformIO put them in `build_flags`. In the Arduino IDE, edit `src/bellows/config.h` or
 define them before including any bellows header.
+
+Build at `-Og` or above. Constants are written as `_r` literals (`0.5_r`, the compute type), and
+GCC folds them at every optimization level but `-O0`, where each one stays a call that converts a
+double to float when it runs: 141 calls in the VA sketch and 318 in `s5_all`, about 2.5 KB and
+4.5 KB more flash than the same code with plain float literals (Cortex-M4, GCC 11.3.1, measured
+2026-12-10), and a software double conversion on a single precision FPU each time a literal is
+reached. Arduino and PlatformIO release builds use `-Os` or `-O2`, and PlatformIO's debug build
+`-Og`, so this only bites a hand-written `-O0`.
 
 ## Installing
 
