@@ -92,6 +92,8 @@ inline void Fft(real* re, real* im, int n, bool inverse) {
 
 inline constexpr bool UsableLength(int n) { return n >= 4 && (n & (n - 1)) == 0; }
 
+inline constexpr uint32_t Saturate(uint64_t x) { return x < 0xffffffffu ? static_cast<uint32_t>(x) : 0xffffffffu; }
+
 }  // namespace wavetable_build_detail
 
 /* Mip levels of a table `length` points long: one per harmonic limit,
@@ -118,8 +120,11 @@ class WavetableSetExt {
 
   /* Floats of mipmap for frame_count frames of length points. */
   static constexpr uint32_t Samples(int frame_count, int length) {
-    return static_cast<uint32_t>(WavetableLevels(length)) * static_cast<uint32_t>(frame_count) *
-           static_cast<uint32_t>(length);
+    /* in 64 bits and saturated, so a huge count cannot wrap past the length check */
+    return frame_count < 1 || length < 1
+               ? 0u
+               : wavetable_build_detail::Saturate(static_cast<uint64_t>(WavetableLevels(length)) * static_cast<uint64_t>(frame_count) *
+                          static_cast<uint64_t>(length));
   }
 
   /* Reals of transform scratch: one frame's spectrum and the working copy. */

@@ -116,7 +116,8 @@ inline real TimeStretchRatio(real ratio) { return Clamp(ratio, 0.25_r, 4.0_r); }
  * sizes the same buffer as the JS for the same ratio. */
 inline uint32_t TimeStretchLength(uint32_t in_len, real ratio) {
   const double l = stretch_detail::JsRound(static_cast<double>(in_len) * static_cast<double>(TimeStretchRatio(ratio)));
-  return static_cast<uint32_t>(l);
+  /* past 2^29 samples the scratch sums below would not fit a uint32_t; TimeStretch refuses it */
+  return l < 536870912.0 ? static_cast<uint32_t>(l) : 0xffffffffu;
 }
 
 /* Floats of scratch TimeStretch needs: the transform, the two overlap-add
@@ -124,8 +125,12 @@ inline uint32_t TimeStretchLength(uint32_t in_len, real ratio) {
 inline uint32_t TimeStretchScratch(uint32_t in_len, real ratio, const TimeStretchOptions& opts = TimeStretchOptions()) {
   using namespace stretch_detail;
   const uint32_t n = opts.fft_size;
-  const uint32_t sum = SumLength(TimeStretchLength(in_len, ratio), n, Hop(opts));
-  return RealFft::Samples(n) + 2u * kRealFloats * sum + 2u * n + 9u * (n / 2u + 1u);
+  const uint32_t out_len = TimeStretchLength(in_len, ratio);
+  if (out_len == 0xffffffffu || n > fft_detail::kMaxPoints) return 0xffffffffu;
+  const uint64_t sum = static_cast<uint64_t>(out_len) + n + Hop(opts);
+  const uint64_t total = static_cast<uint64_t>(RealFft::Samples(n)) + 2u * kRealFloats * sum + 2u * static_cast<uint64_t>(n) +
+                         9u * static_cast<uint64_t>(n / 2u + 1u);
+  return total < 0xffffffffu ? static_cast<uint32_t>(total) : 0xffffffffu;
 }
 
 /*
@@ -145,6 +150,7 @@ inline bool TimeStretch(const float* in, uint32_t in_len, real sample_rate, real
   if (hs < 1u || hs > n) return false;
   const uint32_t out_len = TimeStretchLength(in_len, ratio);
   if (in_len == 0u || out_len == 0u) return true;
+  if (out_len == 0xffffffffu) return false;
   if (in == nullptr || out == nullptr || out_cap < out_len) return false;
   if (scratch == nullptr || scratch_len < TimeStretchScratch(in_len, ratio, opts)) return false;
 
@@ -277,7 +283,8 @@ inline uint32_t PitchShiftOfflineLength(uint32_t in_len, real semitones) {
 /* Floats of scratch: the stretch's, then the stretched buffer. */
 inline uint32_t PitchShiftOfflineScratch(uint32_t in_len, real semitones) {
   const real ratio = PitchShiftOfflineRatio(semitones);
-  return TimeStretchScratch(in_len, ratio) + TimeStretchLength(in_len, ratio);
+  const uint64_t total = static_cast<uint64_t>(TimeStretchScratch(in_len, ratio)) + TimeStretchLength(in_len, ratio);
+  return total < 0xffffffffu ? static_cast<uint32_t>(total) : 0xffffffffu;
 }
 
 /*
@@ -292,7 +299,8 @@ inline bool PitchShiftOffline(const float* in, uint32_t in_len, real sample_rate
   const uint32_t s_len = TimeStretchLength(in_len, ratio);
   const uint32_t ts = TimeStretchScratch(in_len, ratio);
   const uint32_t out_len = PitchShiftOfflineLength(in_len, semitones);
-  if (out == nullptr || out_cap < out_len || scratch == nullptr || scratch_len < ts + s_len) return false;
+  if (s_len == 0xffffffffu) return false;
+  if (out == nullptr || out_cap < out_len || scratch == nullptr || scratch_len < PitchShiftOfflineScratch(in_len, semitones)) return false;
   float* stretched = scratch + ts;
   if (!TimeStretch(in, in_len, sample_rate, ratio, stretched, s_len, scratch, ts)) return false;
   for (uint32_t i = 0; i < out_len; ++i) {

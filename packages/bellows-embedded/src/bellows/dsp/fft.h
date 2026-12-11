@@ -44,6 +44,10 @@ namespace fft_detail {
 
 inline constexpr bool IsPow2(uint32_t n) { return n != 0u && (n & (n - 1u)) == 0u; }
 
+/* The largest transform Init takes, 2^24 points. Past 2^30 the storage
+ * counts below would wrap a uint32_t and pass a short buffer. */
+inline constexpr uint32_t kMaxPoints = 1u << 24;
+
 /*
  * cos and sin of 2 pi k / n for k in [0, n/2], n a power of two.
  *
@@ -154,7 +158,7 @@ class Fft {
 
   bool Init(uint32_t n, float* buf, uint32_t len) {
     n_ = 0;
-    if (!fft_detail::IsPow2(n) || (Samples(n) > 0u && (buf == nullptr || len < Samples(n)))) {
+    if (!fft_detail::IsPow2(n) || n > fft_detail::kMaxPoints || (Samples(n) > 0u && (buf == nullptr || len < Samples(n)))) {
       return false;
     }
     if (Samples(n) > 0u && !TwiddleAligned(buf)) return false;
@@ -205,7 +209,7 @@ class RealFft {
 
   bool Init(uint32_t n, float* buf, uint32_t len) {
     n_ = 0;
-    if (n < 2u || !fft_detail::IsPow2(n) || buf == nullptr || len < Samples(n)) return false;
+    if (n < 2u || !fft_detail::IsPow2(n) || n > fft_detail::kMaxPoints || buf == nullptr || len < Samples(n)) return false;
     if (!TwiddleAligned(buf)) return false;
     const uint32_t m = n / 2u;
     real* tw = reinterpret_cast<real*>(buf);

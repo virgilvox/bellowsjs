@@ -80,8 +80,10 @@ inline void TakeWindow(float* dst, const float* window, uint32_t n) {
   for (uint32_t i = 0; i < n; ++i) dst[i] = window[i];
 }
 
+inline constexpr uint32_t Saturate(uint64_t x) { return x < 0xffffffffu ? static_cast<uint32_t>(x) : 0xffffffffu; }
+
 inline bool ValidSizes(uint32_t n, uint32_t hop) {
-  return n >= 2u && fft_detail::IsPow2(n) && hop >= 1u && hop <= n;
+  return n >= 2u && fft_detail::IsPow2(n) && n <= fft_detail::kMaxPoints && hop >= 1u && hop <= n;
 }
 
 }  // namespace stft_detail
@@ -242,7 +244,9 @@ class StftExt {
   /* Transform, window, input ring, frame scratch, then frames of
    * 2 * (n/2 + 1): the callback's, and `queue` more for the queue. */
   static constexpr uint32_t Samples(uint32_t n, uint32_t queue = 0) {
-    return RealFft::Samples(n) + 3u * n + 2u * (n / 2u + 1u) * (queue + 1u);
+    /* in 64 bits and saturated, so a huge queue cannot wrap past the length check */
+    return stft_detail::Saturate(static_cast<uint64_t>(RealFft::Samples(n)) + 3u * static_cast<uint64_t>(n) +
+                    2u * static_cast<uint64_t>(n / 2u + 1u) * (static_cast<uint64_t>(queue) + 1u));
   }
 
   /* window, when given, is n samples, copied; nullptr is Hann. False for a

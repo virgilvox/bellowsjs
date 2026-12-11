@@ -97,6 +97,9 @@
 #include "bellows/fx/reverb.h"
 #include "bellows/fx/saturator.h"
 #include "bellows/fx/spectral.h"
+#include "bellows/fx/timestretch.h"
+#include "bellows/dsp/stft.h"
+#include "bellows/dsp/wavetable_build.h"
 #include "bellows/io/midi_parse.h"
 #include "bellows/kernel.h"
 #include "bellows/platform/teensy.h"
@@ -847,6 +850,33 @@ void CheckRateAndClampPrimitives() {
   Check(bellows::Clamp(-0.0f, 0.0f, 1.0f) == 0.0f, "Clamp leaves -0.0 alone",
         bellows::Clamp(-0.0f, 0.0f, 1.0f), 0.0f);
   printf("  ok %-14s SafeRate and Clamp reject what they should\n", "config.h");
+}
+
+/*
+ * Storage counts that would wrap a uint32_t: each saturates, or the transform
+ * refuses the size, so a short buffer cannot pass the length check. Before
+ * 2026-12-10 TimeStretchScratch(0xF0000000, 4) wrapped to a small count.
+ */
+void CheckStorageCountsSaturate() {
+  constexpr uint32_t kMax = 0xffffffffu;
+  CheckU32(bellows::TimeStretchLength(0xF0000000u, 4) == kMax, "TimeStretchLength saturates",
+           bellows::TimeStretchLength(0xF0000000u, 4), kMax);
+  CheckU32(bellows::TimeStretchScratch(0xF0000000u, 4) == kMax, "TimeStretchScratch saturates",
+           bellows::TimeStretchScratch(0xF0000000u, 4), kMax);
+  CheckU32(bellows::PitchShiftOfflineScratch(0xF0000000u, -24) == kMax, "PitchShiftOfflineScratch saturates",
+           bellows::PitchShiftOfflineScratch(0xF0000000u, -24), kMax);
+  CheckU32(bellows::StftExt::Samples(2048, kMax) == kMax, "StftExt::Samples saturates",
+           bellows::StftExt::Samples(2048, kMax), kMax);
+  CheckU32(bellows::WavetableSetExt::Samples(0x7fffffff, 2048) == kMax, "WavetableSetExt::Samples saturates",
+           bellows::WavetableSetExt::Samples(0x7fffffff, 2048), kMax);
+  static float small[64];
+  float out[4];
+  Check(!bellows::TimeStretch(small, 0xF0000000u, 48000, 4, out, kMax, small, kMax), "TimeStretch refuses a wrapping length",
+        1, 0);
+  bellows::Fft fft;
+  Check(!fft.Init(1u << 31, small, kMax), "Fft refuses 2^31 points", 1, 0);
+  bellows::RealFft rfft;
+  Check(!rfft.Init(1u << 30, small, kMax), "RealFft refuses 2^30 points", 1, 0);
 }
 
 void CheckDelayClamps() {
@@ -1699,6 +1729,7 @@ int main() {
   printf("delay line clamps\n");
   CheckRateAndClampPrimitives();
   CheckDelayClamps();
+  CheckStorageCountsSaturate();
   for (int i = 0; i < kNumRates; ++i) {
     RunRate(kRates[i]);
     RunWasmPorts(kRates[i]);
