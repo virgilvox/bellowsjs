@@ -1852,9 +1852,9 @@ Transcription of src/analysis/formants.ts.
 
 functions:
   uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14)
-  int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, Formant* out, uint32_t cap, real* scratch, uint32_t scratch_len, real win_sec = 0.04_r, int decim = 4, int order = 14)
+  int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, FormantEstimate* out, uint32_t cap, real* scratch, uint32_t scratch_len, real win_sec = 0.04_r, int decim = 4, int order = 14)
 
-class Formant
+class FormantEstimate
 
 ### bellows/analysis/loudness.h
 Transcription of src/analysis/loudness.ts.
@@ -2328,32 +2328,32 @@ class Scale
 Transcription of src/theory/tuning.ts. Tuning and DegreeFreq.
 
 functions:
-  float DegreeFreq(const TuningT& tuning, int root_index, const IntervalT* intervals, int count, int degree, int octave = 0)
+  real DegreeFreq(const TuningT& tuning, int root_index, const IntervalT* intervals, int count, int degree, int octave = 0)
 
 template <int kMaxDegrees = 12>
 class Tuning
   public:
     public: static_assert(kMaxDegrees >= 1, "Tuning needs room for at least one degree")
-    void InitEdo(int n, float ref_freq = 440.0f, int ref_index = 69)
-    void InitJi(const float* ratios, int count, float base_freq = 440.0f, int base_index = 69, float period = 2.0f)
-    void InitCents(const float* cents, int count, float period = 1200.0f, float ref_freq = 440.0f, int ref_index = 69)
-    Tuning Edo(int n, float ref_freq = 440.0f, int ref_index = 69)
-    Tuning Ji(const float* ratios, int count, float base_freq = 440.0f, int base_index = 69, float period = 2.0f)
-    Tuning FromCents(const float* cents, int count, float period = 1200.0f, float ref_freq = 440.0f, int ref_index = 69)
+    void InitEdo(int n, real ref_freq = 440.0_r, int ref_index = 69)
+    void InitJi(const real* ratios, int count, real base_freq = 440.0_r, int base_index = 69, real period = 2.0_r)
+    void InitCents(const real* cents, int count, real period = 1200.0_r, real ref_freq = 440.0_r, int ref_index = 69)
+    Tuning Edo(int n, real ref_freq = 440.0_r, int ref_index = 69)
+    Tuning Ji(const real* ratios, int count, real base_freq = 440.0_r, int base_index = 69, real period = 2.0_r)
+    Tuning FromCents(const real* cents, int count, real period = 1200.0_r, real ref_freq = 440.0_r, int ref_index = 69)
     int Size() const
-    float PeriodCents() const
-    float RefFreq() const
+    real PeriodCents() const
+    real RefFreq() const
     int RefIndex() const
-    float DegreeCents(int d) const
-    float CentsOf(int index) const
-    float CentsOf(float index) const
-    float FreqOf(int index) const
-    float FreqOf(float index) const
-    float MidiToFreq(int midi) const
-    float MidiToFreq(float midi) const
+    real DegreeCents(int d) const
+    real CentsOf(int index) const
+    real CentsOf(real index) const
+    real FreqOf(int index) const
+    real FreqOf(real index) const
+    real MidiToFreq(int midi) const
+    real MidiToFreq(real midi) const
     bool IsMapped(int index) const
-    void TransposeCents(float cents)
-    void TransposeRatio(float ratio)
+    void TransposeCents(real cents)
+    void TransposeRatio(real ratio)
     void TransposeSteps(int steps)
 
 ### bellows/theory/voicelead.h

@@ -79,7 +79,7 @@ edo12.InitEdo(12);                 // ref 440 Hz at index 69
 bellows::Tuning<19> edo19;
 edo19.InitEdo(19);
 
-const float ratios[] = {1.f, 9.f/8, 5.f/4, 4.f/3, 3.f/2, 5.f/3, 15.f/8};
+const bellows::real ratios[] = {1, 9.0/8, 5.0/4, 4.0/3, 3.0/2, 5.0/3, 15.0/8};  // float on a board, double in bellows-wasm
 bellows::Tuning<7> just;
 just.InitJi(ratios, 7);
 
