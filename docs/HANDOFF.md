@@ -110,6 +110,12 @@ pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
 
 **Still waiting on the owner.**
 
+- `pio pkg publish` of embedded 0.2.1 from `packages/bellows-embedded`, after `pio account login`
+  (this machine is logged out). The site was deployed first on the owner's call (2026-12-11), so
+  its embedded guide pins `virgilvox/Bellows@0.2.1` before PlatformIO has it; Arduino Library
+  Manager takes it from the mirror tag on its own. After publishing, install 0.2.1 from PlatformIO
+  into an empty project and build an example.
+
 - Testing the default boot (`dsp: 'auto'`) in Firefox and Safari: 1.0 has run only in headless
   Chrome and Node. The fallback covers a browser that refuses the module, but that is unverified
   there.
