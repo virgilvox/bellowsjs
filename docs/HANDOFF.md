@@ -23,9 +23,14 @@ The release order below is the one followed; this section describes what went ou
   `>=0.5.0 <2.0.0`. Every published bellows-voice and bellows-wasm declares `bellowsjs <0.6.0`, so
   bellowsjs 1.0.0 alone makes `npm install` fail with ERESOLVE for anyone using them, the site
   included. The two have to follow it out.
-- **Bellows (embedded) 0.2.0**, the first embedded release since 0.1.2 (2026-08-20): 83 headers
+- **Bellows (embedded) 0.2.1**, the first embedded release since 0.1.2 (2026-08-20): 83 headers
   against 0.1.2's 51, `BELLOWS_REAL`, `BELLOWS_BOUNDED_HIGH_FREQ`, the S3 paths and the parity
   fixes. 0.2.0 rather than 1.0: its C++ API changed shape in this stretch and one board has run it.
+  0.2.0 went to the mirror and was then found, compiling every example from it in an empty
+  sketchbook, to leave `21_Presets` 2 KB over RAM1 on a Teensy 4 under the Arduino IDE's default
+  build (its code crossed 128 KB, where code RAM is handed out in another 32 KB block; PlatformIO's
+  probe builds never showed it). 0.2.1 runs the sketch's preset loading from flash, 10 KB clear of
+  the line. 0.2.0 stays tagged on the mirror; PlatformIO never got it.
 
 **What the 1.0 audit (2026-12-11) changed and checked.**
 
@@ -97,9 +102,9 @@ pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
 5. Push bellows-voice `main` with its tag. Its `cpp` CI job builds against bellowsjs `main` from
    GitHub, which has `BELLOWS_REAL` only after step 4.
 6. The embedded release: the ritual at the end of this file (mirror, tag `0.2.0`, `pio pkg
-   publish` from `packages/bellows-embedded`), then install the published 0.2.0 into an empty
+   publish` from `packages/bellows-embedded`), then install the published 0.2.1 into an empty
    sketchbook and compile every example, as its README says was last done at 0.1.2. It goes
-   before the deploy because the site's embedded guide pins `virgilvox/Bellows@0.2.0` and
+   before the deploy because the site's embedded guide pins `virgilvox/Bellows@0.2.1` and
    documents headers 0.1.2 does not have.
 7. Deploy the site: `doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`.
 

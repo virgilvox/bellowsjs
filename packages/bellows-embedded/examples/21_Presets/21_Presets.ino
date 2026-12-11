@@ -48,6 +48,13 @@
 #include "bellows/platform/teensy.h"
 #include "presets.h"
 
+/* setup() and loop() load and announce presets, off the audio path, so they
+ * run from flash on a Teensy 4 (FLASHMEM is Teensyduino's), as Tour::Init
+ * and Select do (presets.h says why it matters). */
+#ifndef FLASHMEM
+#define FLASHMEM
+#endif
+
 static presets::Tour tour;
 
 static bellows::BellowsAudioStream<presets::Tour> node(tour);
@@ -56,7 +63,7 @@ static AudioControlSGTL5000 codec;
 static AudioConnection patchL(node, 0, out, 0);
 static AudioConnection patchR(node, 1, out, 1);
 
-void setup() {
+FLASHMEM void setup() {
   Serial.begin(115200);
   codec.enable();
   codec.volume(0.6f);
@@ -72,7 +79,7 @@ void setup() {
   AudioMemory(20);
 }
 
-void loop() {
+FLASHMEM void loop() {
   for (int i = 0; i < bellows::kInstrumentPresetCount; ++i) {
     tour.Select(i);
     const bellows::InstrumentPreset& pre = tour.Current();

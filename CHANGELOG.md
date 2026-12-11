@@ -81,6 +81,11 @@ here. bellows-wasm goes to 1.0.0 with it, with the peer `bellowsjs ^1.0.0`, and 
 
 ### Embedded and WebAssembly
 
+The embedded library releases as 0.2.1 (Arduino Library Manager and PlatformIO, `virgilvox/Bellows`).
+
+- **`21_Presets` fits a Teensy 4 under the Arduino IDE's default build.** Its code had grown just
+  past 128 KB, where the Teensy 4 takes another 32 KB block of RAM1 for code, and RAM1 overflowed by
+  2 KB (0.2.0, on the mirror only). The sketch's preset loading runs from flash now, 10 KB clear.
 - **The module refuses one from another build.**
   - **What it checks.** The module exports `bw_manifest_hash` and `bw_abi_version`, and the glue
     that drives it refuses a module whose values differ. A stale or mismatched `bellows.wasm`

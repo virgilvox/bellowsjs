@@ -101,6 +101,19 @@
 #include "bellows/theory/tuning.h"
 #include "bellows/voicepool.h"
 
+/* Init and Select are off the audio path, so on a Teensy 4 they run from
+ * flash rather than fast RAM: without that the sketch's code sat 536 bytes
+ * past 128 KB under the Arduino IDE's default "Faster" build, which hands
+ * out RAM1 for code in 32 KB blocks, and RAM1 overflowed by 2 KB. A section
+ * of their own rather than Teensyduino's FLASHMEM, because inline members
+ * and the sketch's plain functions cannot share one; the Teensy 4 linker
+ * scripts take every .flashmem* into flash. Elsewhere it means nothing. */
+#if defined(__IMXRT1062__)
+#define PRESETS_FLASHMEM __attribute__((section(".flashmem.presets")))
+#else
+#define PRESETS_FLASHMEM
+#endif
+
 namespace presets {
 
 /* ------------------------------------------------------------------ */
@@ -338,7 +351,7 @@ using PlateInsert = bellows::Plate<BELLOWS_SAMPLE_RATE, 30>;
 
 class Tour {
  public:
-  void Init(float sample_rate, unsigned bpm = 96) {
+  PRESETS_FLASHMEM void Init(float sample_rate, unsigned bpm = 96) {
     sr_ = sample_rate;
     rng_.Init("presets");
     note_rng_.Init("presets::note");
@@ -378,7 +391,7 @@ class Tour {
 
   /* Load preset `i` from the table. Out of range wraps, so a caller can
    * hand this a free running counter. */
-  void Select(int i) {
+  PRESETS_FLASHMEM void Select(int i) {
     if (bellows::kInstrumentPresetCount <= 0) return;
     i %= bellows::kInstrumentPresetCount;
     if (i < 0) i += bellows::kInstrumentPresetCount;

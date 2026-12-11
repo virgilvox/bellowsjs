@@ -7,7 +7,7 @@
  *   digital to analogue converter at all: the DAC was dropped when the
  *   part changed from Kinetis to i.MX RT. There is no pin to move the wire
  *   to and no library setting that brings it back. On a 4.x board use
- *   13_MqsOut, which is the nearest equivalent, or an I2S breakout.
+ *   13_BareOutput (MQS), which is the nearest equivalent, or an I2S breakout.
  *
  *   The #error below is deliberate. AudioOutputAnalog does not exist in
  *   the 4.x audio library, so without it you get a template error deep in
@@ -41,7 +41,7 @@
 #include <Audio.h>
 
 #if defined(__IMXRT1062__)
-#error "Teensy 4.x has no DAC. Use 13_MqsOut, or an I2S breakout (11_I2SAmp)."
+#error "Teensy 4.x has no DAC. Use 13_BareOutput (MQS), or an I2S breakout (11_I2SAmp)."
 #endif
 
 #include <Bellows.h>

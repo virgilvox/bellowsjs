@@ -213,7 +213,7 @@ arduino-cli lib install Bellows
 lib_deps = virgilvox/Bellows
 ```
 
-Pin a version with `virgilvox/Bellows@0.2.0` if you want one. To build against a working copy
+Pin a version with `virgilvox/Bellows@0.2.1` if you want one. To build against a working copy
 instead, point `lib_extra_dirs` at `packages/bellows-embedded` in a clone of the monorepo, or
 take `main` directly with `lib_deps = https://github.com/virgilvox/bellowsjs.git#main`.
 

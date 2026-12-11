@@ -67,7 +67,7 @@ build_flags = -std=gnu++17
 build_unflags = -std=gnu++14 -std=gnu++11
 \`\`\`
 
-Pin a version with \`virgilvox/Bellows@0.2.0\` if you want one, or point at the repository with \`lib_deps = https://github.com/virgilvox/bellowsjs.git\` to take \`main\`.
+Pin a version with \`virgilvox/Bellows@0.2.1\` if you want one, or point at the repository with \`lib_deps = https://github.com/virgilvox/bellowsjs.git\` to take \`main\`.
 
 The \`build_unflags\` line is not optional. The PlatformIO Teensy platform still defaults to \`gnu++14\` on some releases, and this library needs C++17 for inline \`constexpr\` variables. Setting \`build_flags\` alone leaves both standards on the command line and the last one wins.
 
