@@ -282,6 +282,8 @@ export class Bellows {
     // renders or the page asked for the TypeScript
     const dsp = opts.dsp ?? 'auto';
     let wasm: WebAssembly.Module | undefined;
+    // why 'auto' fell back to the TypeScript at boot, said once the instance exists
+    let whyNot: string | undefined;
     if (!kernelName && dsp !== 'js') {
       try {
         wasm = await compileWasm(opts.wasm);
@@ -290,6 +292,10 @@ export class Bellows {
           if (ownsContext) void ctx.close().catch(() => {});
           throw new Error('bellows: boot({ dsp: "wasm" }) could not load the WebAssembly module: ' + String(err));
         }
+        whyNot =
+          'the WebAssembly module did not load (' +
+          String(err instanceof Error ? err.message : err) +
+          "), so the TypeScript kernel plays. boot({ wasm }) takes its URL; boot({ dsp: 'js' }) skips it";
       }
     }
     const processorOptions = {
@@ -312,6 +318,14 @@ export class Bellows {
     b.plugins = plugins;
     b.kernelName = kernelName;
     b.wasmModule = kernel.wasm ? wasm : undefined;
+    if (wasm && !kernel.wasm) {
+      whyNot = 'this browser cannot hand a compiled WebAssembly module to an AudioWorklet, so the TypeScript kernel plays';
+    }
+    if (whyNot) {
+      // the same sound in TypeScript: a note, as the processor's own fallback is
+      b.kernelErrors.push('bellows: ' + whyNot);
+      console.warn('bellows:', whyNot);
+    }
     // the module's kernel routes direct inputs and outputs as KernelEngine does
     b.kernelDirectIO = plugins.find((p) => p.kernel)?.directIO === true;
     b.directOutputs = outputs;

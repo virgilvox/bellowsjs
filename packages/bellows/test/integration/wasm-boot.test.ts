@@ -10,7 +10,7 @@
  * BELLOWS_REQUIRE_WASM so they cannot.
  */
 
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Bellows } from '../../src/bellows';
@@ -148,6 +148,7 @@ beforeEach(() => {
   RecordingNode.refuseModule = false;
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   globalThis.fetch = savedFetch;
   for (const b of live.splice(0)) await b.dispose();
 });
@@ -159,17 +160,25 @@ describe('Bellows.boot() chooses what computes the sound', () => {
       fetched++;
       throw new Error('no network here');
     }) as typeof fetch;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const b = await boot({ dsp: 'js' });
     expect(b.dsp).toBe('js');
     expect(fetched).toBe(0);
+    // asked for, so nothing to explain
+    expect(warn).not.toHaveBeenCalled();
+    expect(b.kernelErrors).toEqual([]);
     expect(RecordingNode.last?.processorOptions?.wasm).toBeUndefined();
   });
 
-  it('by default falls back to the TypeScript when the module does not load', async () => {
+  it('by default falls back to the TypeScript when the module does not load, and says why', async () => {
     globalThis.fetch = (async () => new Response('not here', { status: 404 })) as typeof fetch;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const b = await boot();
     expect(b.dsp).toBe('js');
     expect(RecordingNode.last?.processorOptions?.wasm).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0].join(' '))).toMatch(/did not load \(.*404.*\), so the TypeScript kernel plays/);
+    expect(b.kernelErrors.join('\n')).toMatch(/did not load/);
   });
 
   it("dsp 'wasm' rejects when the module does not load", async () => {
@@ -204,8 +213,10 @@ describe.skipIf(!BYTES)('the module, where dist/bellows.wasm is built', () => {
 
   it('a browser that cannot clone the module into the worklet gets the TypeScript', async () => {
     RecordingNode.refuseModule = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const b = await boot({ wasm: BYTES! });
     expect(b.dsp).toBe('js');
+    expect(String(warn.mock.calls[0]?.join(' '))).toMatch(/cannot hand a compiled WebAssembly module/);
     expect(RecordingNode.last?.processorOptions?.wasm).toBeUndefined();
     await expect(boot({ dsp: 'wasm', wasm: BYTES! })).rejects.toThrow(/cannot hand a compiled WebAssembly module/);
   });
