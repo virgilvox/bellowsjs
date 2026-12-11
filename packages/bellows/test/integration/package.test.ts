@@ -16,7 +16,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createContext, runInContext } from 'node:vm';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
@@ -222,7 +224,7 @@ describe('the published package', () => {
      * runtime name is re-exported somewhere in the emitted tree rather than
      * that they all appear in one file. */
     const dts = readFileSync(join(DIST, 'index.d.ts'), 'utf8');
-    const from = [...dts.matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]);
+    const from = [...dts.matchAll(/from '\.\/([^']+)\.js'/g)].map((m) => m[1]);
     expect(from.length).toBeGreaterThan(10);
     let declared = '';
     for (const rel of from) {
@@ -233,6 +235,60 @@ describe('the published package', () => {
     const missing = Object.keys(pkgExports).filter((n) => !new RegExp(`\\b${n}\\b`).test(all));
     expect(missing).toEqual([]);
   });
+
+  /*
+   * A TypeScript project that imports the package. Under node16 and nodenext resolution, which a
+   * Node ESM project uses, a declaration file's extensionless relative import does not resolve:
+   * without skipLibCheck that was a page of errors, and with it, which most projects set, every
+   * type the package exports silently became any. postbuild now gives every relative import in
+   * dist its file. The @ts-expect-error lines fail the check if the types ever go to any again.
+   */
+  it('type-checks in a consumer under node16, nodenext, bundler and node10 resolution', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bellows-types-'));
+    try {
+      mkdirSync(join(dir, 'node_modules'));
+      symlinkSync(PKG, join(dir, 'node_modules', 'bellowsjs'), 'dir');
+      writeFileSync(join(dir, 'package.json'), '{ "type": "module" }');
+      writeFileSync(
+        join(dir, 'use.ts'),
+        [
+          "import { Bellows, renderOffline, type BootOptions } from 'bellowsjs';",
+          "const opts: BootOptions = { dsp: 'auto' };",
+          'export async function go(): Promise<number> {',
+          '  const b = await Bellows.boot(opts);',
+          '  // @ts-expect-error b.dsp is a string union, not a number',
+          '  const wrong: number = b.dsp;',
+          '  const r = renderOffline([], { seconds: 0.1, sampleRate: 48000 });',
+          '  // @ts-expect-error left is a Float32Array',
+          '  const wrong2: string = r.left;',
+          '  return wrong + wrong2.length + r.left.length;',
+          '}',
+          '',
+        ].join('\n'),
+      );
+      const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+      for (const [resolution, module] of [
+        ['node16', 'node16'],
+        ['nodenext', 'nodenext'],
+        ['bundler', 'esnext'],
+        ['node10', 'esnext'],
+      ]) {
+        for (const skip of [[], ['--skipLibCheck']]) {
+          const args = [tsc, '--noEmit', '--strict', '--target', 'es2022', '--lib', 'es2022,dom'];
+          args.push('--moduleResolution', resolution, '--module', module, ...skip, join(dir, 'use.ts'));
+          let out = '';
+          try {
+            execFileSync(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+          } catch (err) {
+            out = String((err as { stdout?: string }).stdout ?? err);
+          }
+          expect(out, `${resolution}${skip.length ? ' with skipLibCheck' : ''}`).toBe('');
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it('agrees with the source barrel binding for binding, not just by name', () => {
     /*
