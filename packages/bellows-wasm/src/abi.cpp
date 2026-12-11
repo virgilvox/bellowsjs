@@ -34,6 +34,11 @@ BW_EXPORT(bw_init) void bw_init() { __wasm_call_ctors(); }
 BW_EXPORT(bw_io) float* bw_io() { return bwasm::g_io; }
 BW_EXPORT(bw_io_frames) int bw_io_frames() { return bwasm::kIoFrames; }
 BW_EXPORT(bw_unit_count) int bw_unit_count() { return bwasm::kUnitCount; }
+/* What the JavaScript half checks before it drives a module it did not ship with (bellowsjs's
+ * built-in module path): the hash of src/manifest.gen.json, which numbers the units and their
+ * params, and the version of these calls, raised whenever an export's arguments or meaning change. */
+BW_EXPORT(bw_manifest_hash) unsigned bw_manifest_hash() { return bwasm::kManifestHash; }
+BW_EXPORT(bw_abi_version) int bw_abi_version() { return 1; }
 /* The highest rate the module serves (RateServed): above it every constructor returns null. */
 BW_EXPORT(bw_max_rate) double bw_max_rate() { return bwasm::kMaxRate; }
 

@@ -13,7 +13,8 @@
       "import": "./dist/bellows.js",
       "default": "./dist/bellows.js"
     },
-    "./worklet.js": "./dist/worklet.js"
+    "./worklet.js": "./dist/worklet.js",
+    "./bellows.wasm": "./dist/bellows.wasm"
   },
   "files": [
     "dist",
@@ -45,7 +46,9 @@
     "typecheck": "tsc --noEmit",
     "gen:worklet": "node scripts/gen-worklet.mjs",
     "gen:catalog": "node scripts/gen-catalog.mjs",
-    "gen:catalog:check": "node scripts/gen-catalog.mjs --check"
+    "gen:catalog:check": "node scripts/gen-catalog.mjs --check",
+    "prepack": "BELLOWS_REQUIRE_WASM=1 npm run build && node scripts/check-wasm.mjs",
+    "check:wasm": "node scripts/check-wasm.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.1.0",

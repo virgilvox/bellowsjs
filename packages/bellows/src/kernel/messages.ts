@@ -68,5 +68,9 @@ export interface MeterFrame {
 
 export type KernelReply =
   | MeterFrame
-  /** kernelFallback: the processor could not build the kernel it was asked for and runs KernelEngine */
-  | { type: 'error'; message: string; kernelFallback?: boolean };
+  /**
+   * kernelFallback: the processor could not build the kernel it was asked for and runs KernelEngine.
+   * wasm: that kernel was the WebAssembly module's (processorOptions.wasm), whose fallback plays the
+   * same units in TypeScript, so a render goes on rather than failing.
+   */
+  | { type: 'error'; message: string; kernelFallback?: boolean; wasm?: boolean };

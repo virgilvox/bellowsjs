@@ -23,6 +23,7 @@ import { Tuning } from './theory/tuning';
 import { euclid } from './seq/euclid';
 import { internParam } from './kernel/engine';
 import { createKernelNode, type KernelNode } from './kernel/node';
+import { compileWasm, type WasmSource } from './kernel/wasm';
 import type { FxSpec, KernelMessage, MeterFrame, SamplerZoneData } from './kernel/messages';
 import type { RenderedAudio } from './render/offline';
 import { canRenderInWorklet, renderInWorklet, renderWorkletInProcess } from './kernel/offline-context';
@@ -63,6 +64,23 @@ export interface BootOptions {
    * inputChannel(k) makes, so any Web Audio source can go through bellows effects.
    */
   inputs?: number;
+  /**
+   * What computes the sound (b.dsp reports which did).
+   * - 'auto', the default: the WebAssembly module (the C++ engines, effects and kernel, playing the
+   *   TypeScript's samples), or the TypeScript where the module cannot load: no WebAssembly, a
+   *   Content-Security-Policy without 'wasm-unsafe-eval', bellows.wasm not served, a sample rate
+   *   above 192 kHz.
+   * - 'wasm': the module, and boot() rejects when it cannot load.
+   * - 'js': the TypeScript, as before 0.6; the module is never fetched.
+   * A plugin that brings its own kernel (BellowsPlugin.kernel) takes precedence over either.
+   */
+  dsp?: 'auto' | 'wasm' | 'js';
+  /**
+   * Where the module comes from: a URL, a compiled WebAssembly.Module, or its bytes. Default: the
+   * bellows.wasm published beside the bundle (bellowsjs/bellows.wasm), resolved against the
+   * bundle's own URL. A page whose bundler does not copy that file passes its URL here.
+   */
+  wasm?: WasmSource;
 }
 
 /** Most direct inputs or outputs a boot may ask for. */
@@ -172,6 +190,8 @@ export class Bellows {
   private kernelName: string | undefined;
   /** The plugin kernel routes direct inputs and outputs (BellowsPlugin.directIO). */
   private kernelDirectIO = false;
+  /** The WebAssembly module this instance renders with, live and in render(); undefined for the TypeScript. */
+  private wasmModule: WebAssembly.Module | undefined;
   private localDefs: Array<{ kind: 'engine' | 'effect'; code: string }> = [];
   private lastMeter: MeterFrame | null = null;
   private gone = false;
@@ -214,10 +234,15 @@ export class Bellows {
       if (reply.type === 'meter') this.lastMeter = reply;
       else if (reply.type === 'error') {
         // the live processor runs KernelEngine after all, so renders must not ask for the other
-        if (reply.kernelFallback) this.kernelName = undefined;
+        if (reply.kernelFallback) {
+          this.kernelName = undefined;
+          this.wasmModule = undefined;
+        }
         this.kernelErrors.push(reply.message);
         if (this.kernelErrors.length > 20) this.kernelErrors.shift();
         if (this.onError) this.onError(reply.message);
+        // the module declining leaves the same sound in TypeScript: worth a note, not an error
+        else if (reply.kernelFallback && reply.wasm) console.warn('bellows kernel:', reply.message);
         else console.error('bellows kernel:', reply.message);
       }
     });
@@ -253,19 +278,41 @@ export class Bellows {
     const kernelName = plugins.find((p) => p.kernel)?.kernel;
     const outputs = directCount(opts.outputs);
     const inputs = directCount(opts.inputs);
+    // the module, compiled here so the browser can stream and cache it, unless a plugin's kernel
+    // renders or the page asked for the TypeScript
+    const dsp = opts.dsp ?? 'auto';
+    let wasm: WebAssembly.Module | undefined;
+    if (!kernelName && dsp !== 'js') {
+      try {
+        wasm = await compileWasm(opts.wasm);
+      } catch (err) {
+        if (dsp === 'wasm') {
+          if (ownsContext) void ctx.close().catch(() => {});
+          throw new Error('bellows: boot({ dsp: "wasm" }) could not load the WebAssembly module: ' + String(err));
+        }
+      }
+    }
     const processorOptions = {
       ...(kernelName ? { kernel: kernelName } : {}),
       ...(outputs ? { outputs } : {}),
       ...(inputs ? { inputs } : {}),
+      ...(wasm ? { wasm } : {}),
     };
     const kernel = await createKernelNode(ctx, {
       workletUrl: opts.workletUrl,
       plugins,
-      ...(kernelName || outputs || inputs ? { processorOptions } : {}),
+      ...(kernelName || outputs || inputs || wasm ? { processorOptions } : {}),
     });
+    if (dsp === 'wasm' && wasm && !kernel.wasm) {
+      kernel.dispose();
+      if (ownsContext) void ctx.close().catch(() => {});
+      throw new Error('bellows: boot({ dsp: "wasm" }): this browser cannot hand a compiled WebAssembly module to an AudioWorklet');
+    }
     const b = new Bellows(ctx, kernel, opts, ownsContext);
     b.plugins = plugins;
     b.kernelName = kernelName;
+    b.wasmModule = kernel.wasm ? wasm : undefined;
+    // the module's kernel routes direct inputs and outputs as KernelEngine does
     b.kernelDirectIO = plugins.find((p) => p.kernel)?.directIO === true;
     b.directOutputs = outputs;
     b.directInputs = inputs;
@@ -522,6 +569,17 @@ export class Bellows {
   /* ------------------------------------------------------------ */
   /* instruments                                                   */
   /* ------------------------------------------------------------ */
+
+  /**
+   * What renders this instance's sound: 'wasm' for the WebAssembly module (boot's default where it
+   * loads), 'js' for the TypeScript kernel, 'plugin' for a kernel a boot plugin brought. A module
+   * that declines after boot (its processor could not build its kernel) turns this to 'js', and the
+   * reason arrives through onError, or console.warn without one.
+   */
+  get dsp(): 'wasm' | 'js' | 'plugin' {
+    if (this.kernelName) return 'plugin';
+    return this.wasmModule ? 'wasm' : 'js';
+  }
 
   /**
    * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders that
@@ -934,6 +992,7 @@ export class Bellows {
         workletUrl: this.workletUrl,
         plugins: this.plugins,
         kernel: this.kernelName,
+        wasm: this.wasmModule,
       });
     } else {
       rendered = renderWorkletInProcess(messages, {
@@ -941,6 +1000,7 @@ export class Bellows {
         sampleRate,
         plugins: this.plugins,
         kernel: this.kernelName,
+        wasm: this.wasmModule,
       });
     }
     return {

@@ -16,6 +16,12 @@ export const KERNEL_PROCESSOR_NAME = 'bellows-kernel';
 export interface KernelProcessorOptions {
   /** A kernel registered in the worklet by a plugin (kernel/kernels.ts), in place of KernelEngine. */
   kernel?: string;
+  /**
+   * The WebAssembly module (kernel/wasm.ts), compiled, or its bytes: the processor renders with the
+   * module's kernel (kernel/wasm-kernel.gen.ts) in place of KernelEngine. Ignored when `kernel` names
+   * a plugin's. A module the processor cannot use falls back to KernelEngine and says so.
+   */
+  wasm?: WebAssembly.Module | ArrayBuffer | Uint8Array;
   /** Messages applied in the processor's constructor, before its first block (an offline render's whole score). */
   setup?: KernelMessage[];
   /** false: post no meter replies (an offline render has nobody to read them). */
@@ -37,6 +43,8 @@ function kernelUrl(): string {
 
 export interface KernelNode {
   node: AudioWorkletNode;
+  /** The processor was handed the WebAssembly module (it may still fall back; see KernelReply). */
+  wasm: boolean;
   post(msg: KernelMessage, transfer?: Transferable[]): void;
   onReply(cb: (reply: KernelReply) => void): void;
   dispose(): void;
@@ -73,18 +81,32 @@ export async function createKernelNode(
   for (const plugin of opts?.plugins ?? []) await addPluginModule(ctx, plugin);
   const outs = opts?.processorOptions?.outputs ?? 0;
   const ins = opts?.processorOptions?.inputs ?? 0;
-  const node = new AudioWorkletNode(ctx, KERNEL_PROCESSOR_NAME, {
-    numberOfInputs: Math.max(1, ins),
-    numberOfOutputs: 1 + outs,
-    outputChannelCount: new Array(1 + outs).fill(2),
-    ...(opts?.processorOptions ? { processorOptions: opts.processorOptions } : {}),
-  });
+  const make = (processorOptions: KernelProcessorOptions | undefined): AudioWorkletNode =>
+    new AudioWorkletNode(ctx, KERNEL_PROCESSOR_NAME, {
+      numberOfInputs: Math.max(1, ins),
+      numberOfOutputs: 1 + outs,
+      outputChannelCount: new Array(1 + outs).fill(2),
+      ...(processorOptions ? { processorOptions } : {}),
+    });
+  let node: AudioWorkletNode;
+  let wasm = !!opts?.processorOptions?.wasm;
+  try {
+    node = make(opts?.processorOptions);
+  } catch (err) {
+    // a browser that cannot hand a compiled WebAssembly.Module to the worklet (a DataCloneError)
+    // gets the TypeScript kernel rather than no node at all
+    if (!wasm) throw err;
+    const { wasm: _dropped, ...rest } = opts!.processorOptions!;
+    node = make(rest);
+    wasm = false;
+  }
   const listeners = new Set<(reply: KernelReply) => void>();
   node.port.onmessage = (e: MessageEvent) => {
     for (const cb of listeners) cb(e.data as KernelReply);
   };
   return {
     node,
+    wasm,
     post(msg, transfer) {
       if (transfer && transfer.length) node.port.postMessage(msg, transfer);
       else node.port.postMessage(msg);

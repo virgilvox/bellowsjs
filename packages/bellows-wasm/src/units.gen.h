@@ -1247,4 +1247,6 @@ struct ParamsFilter {
   }
 };
 
+inline constexpr unsigned kManifestHash = 0xe24350b6u;
+
 }  // namespace bwasm

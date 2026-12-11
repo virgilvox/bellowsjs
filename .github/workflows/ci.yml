@@ -41,7 +41,7 @@ jobs:
         # whatever the committed state was.
         run: |
           node scripts/gen-worklet.mjs
-          git diff --exit-code -- src/kernel/worklet-code.gen.ts
+          git diff --exit-code -- src/kernel/worklet-code.gen.ts src/kernel/wasm-kernel.gen.ts
       - name: test
         run: npm test
         working-directory: packages/bellows
@@ -344,8 +344,19 @@ jobs:
           rustup target add wasm32-unknown-unknown
           echo "BELLOWS_WASM_CLANG=$(command -v clang)" >> "$GITHUB_ENV"
           clang --version | head -1
-      - name: build the TypeScript bundle the generator reads
+      - name: build the TypeScript bundle the generator reads, and the module beside it
+        # BELLOWS_REQUIRE_WASM: dist/bellows.wasm, which Bellows.boot() plays by default, must build
+        # here (scripts/postbuild.mjs), where the toolchain is, rather than be skipped with a warning.
         run: npm run build -w packages/bellows
+        env:
+          BELLOWS_REQUIRE_WASM: '1'
+      - name: the module bellowsjs ships is the build its worklet drives
+        run: npm run check:wasm -w packages/bellows
+      - name: Bellows.boot() plays the module, falls back without it, and b.render() through it plays the TypeScript's samples
+        working-directory: packages/bellows
+        run: npx vitest run test/integration/wasm-boot.test.ts
+        env:
+          BELLOWS_REQUIRE_WASM: '1'
       - name: generated unit tables are in sync with the TypeScript
         # A ParamSpec added or renamed in TypeScript without regenerating
         # leaves the module setting the wrong field by index.
@@ -376,6 +387,8 @@ jobs:
       - name: the plugin in headless Chrome, through the worklet
         # The path a page takes: addModule, the processor choosing the kernel,
         # the processor's own arrays for the direct outputs. Each render must
-        # hash the same as Node's.
+        # hash the same as Node's. Then Bellows.boot() with no options: the
+        # module fetched beside the bundle, compiled on the page's thread and
+        # cloned into the worklet, live and in b.render().
         working-directory: packages/bellows-wasm
         run: node tools/browser-test.mjs --chrome="$(command -v google-chrome)"

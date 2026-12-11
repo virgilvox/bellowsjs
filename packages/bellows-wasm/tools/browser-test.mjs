@@ -10,7 +10,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderOffline } from 'bellowsjs';
@@ -29,9 +29,16 @@ execFileSync(join(REPO, 'node_modules', '.bin', 'esbuild'), [
   `--outfile=${join(PKG, 'build', 'browser', 'bundle.js')}`,
 ], { stdio: 'inherit' });
 
+/* Bellows.boot()'s default fetches bellows.wasm beside the bundle: bellowsjs's own build of it */
+const BELLOWS_WASM = join(REPO, 'packages', 'bellows', 'dist', 'bellows.wasm');
+if (!existsSync(BELLOWS_WASM)) {
+  process.stderr.write('packages/bellows/dist/bellows.wasm is missing: run npm run build -w packages/bellows\n');
+  process.exit(1);
+}
 const files = {
   '/': [join(DIR, 'index.html'), 'text/html'],
   '/bundle.js': [join(PKG, 'build', 'browser', 'bundle.js'), 'text/javascript'],
+  '/bellows.wasm': [BELLOWS_WASM, 'application/wasm'],
 };
 const server = createServer((req, res) => {
   const f = files[req.url.split('?')[0]];
@@ -120,6 +127,23 @@ for (const r of res.ioRows) {
   if (!ok) bad++;
   process.stdout.write(`  ${r.name.padEnd(12)} rms ${r.rms.toExponential(1).padStart(8)}   ${r.same ? 'same samples' : 'DIFFERENT ' + r.rel.toExponential(1)}${ok ? '' : '  FAIL'}\n`);
 }
-const total = res.rows.length + res.kernelRows.length + res.ioRows.length;
+process.stdout.write('\nBellows.boot() with no options, the module fetched beside the bundle\n\n');
+{
+  const b = res.boot;
+  const checks = [
+    ['boot() chose the module', b.dsp === 'wasm', b.dsp],
+    ["boot({ dsp: 'js' }) chose the TypeScript", b.jsDsp === 'js', b.jsDsp],
+    ['a live note sounded through it', b.liveDsp === 'wasm' && b.liveVoices > 0 && b.livePeak > 1e-3, `${b.liveDsp}, context ${b.ctxState}, ${b.liveVoices} voices, peak ${b.livePeak.toFixed(3)}`],
+    ['b.render() kept the module', b.dspAfter === 'wasm' && b.errors.length === 0, b.errors.join('; ') || b.dspAfter],
+    /* V8's Math against the module's musl: last bits, measured identical on musl in Node (test/integration/wasm-boot.test.ts) */
+    ['b.render() plays the TypeScript render', b.rel <= 1e-6 && b.rms > 1e-3, `rel ${b.rel.toExponential(1)}, rms ${b.rms.toExponential(1)}, ${b.renderMs.toFixed(0)} ms`],
+  ];
+  for (const [name, ok, detail] of checks) {
+    if (!ok) bad++;
+    process.stdout.write(`  ${name.padEnd(44)} ${detail}${ok ? '' : '  FAIL'}\n`);
+  }
+  res.bootChecks = checks.length;
+}
+const total = res.rows.length + res.kernelRows.length + res.ioRows.length + res.bootChecks;
 process.stdout.write(`\n${bad ? 'FAILED' : 'ok'}: ${total - bad} of ${total} rows\n`);
 if (bad) process.exit(1);

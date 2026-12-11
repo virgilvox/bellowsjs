@@ -164,9 +164,6 @@ export async function generate() {
     h.push('};');
     h.push('');
   }
-  h.push('}  // namespace bwasm');
-  h.push('');
-
   const manifest = units.map((u) => ({
     id: u.id,
     kind: u.kind,
@@ -178,7 +175,22 @@ export async function generate() {
     ...(OPTIONS[u.id] && u.kind === 'engine' ? { options: OPTIONS[u.id] } : {}),
     params: u.def.params,
   }));
-  return { header: h.join('\n'), manifest: JSON.stringify(manifest, null, 1) + '\n' };
+  const manifestText = JSON.stringify(manifest, null, 1) + '\n';
+  /* The manifest's hash, which bw_manifest_hash returns: bellowsjs carries the module's JavaScript
+   * half and this manifest in its worklet (scripts/gen-wasm-kernel.mjs) and refuses a module whose
+   * hash is not its own, so a module and a manifest from different builds never meet. */
+  h.push(`inline constexpr unsigned kManifestHash = 0x${manifestHash(manifestText).toString(16).padStart(8, '0')}u;`);
+  h.push('');
+  h.push('}  // namespace bwasm');
+  h.push('');
+  return { header: h.join('\n'), manifest: manifestText };
+}
+
+/** FNV-1a, 32 bits, over the manifest's text (ASCII, so its UTF-16 units are its bytes). */
+export function manifestHash(text) {
+  let x = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return x;
 }
 
 async function main() {

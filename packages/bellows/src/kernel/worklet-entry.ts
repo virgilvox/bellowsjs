@@ -4,7 +4,8 @@
  * kernel can host (engines, effects, sampler factories) is bundled in.
  */
 
-import { createKernel, registerKernel, type KernelFactory, type KernelLike } from './kernels';
+import { createKernel, kernelEnv, registerKernel, type KernelFactory, type KernelLike } from './kernels';
+import { createWasmKernel } from './wasm-kernel.gen';
 import { builtinEffect, builtinEngine, registerBuiltins } from '../register';
 import { registerEngine, registerEffect } from '../core/registry';
 import { KERNEL_HOOK, type KernelHook } from './hook';
@@ -39,6 +40,16 @@ const hook: KernelHook = {
 
 const METER_EVERY_BLOCKS = 8;
 
+/*
+ * The module's kernel over a compiled module or its bytes (a worklet may compile synchronously). It
+ * throws above the rates the module serves, for a module from another build, and where
+ * WebAssembly is refused; the processor then renders with KernelEngine and says so.
+ */
+function wasmKernel(src: WebAssembly.Module | ArrayBuffer | Uint8Array): KernelLike {
+  const mod = src instanceof WebAssembly.Module ? src : new WebAssembly.Module(src as BufferSource);
+  return createWasmKernel(mod, sampleRate, { resolveBankEngine: bankEngineResolver }, kernelEnv) as unknown as KernelLike;
+}
+
 class BellowsKernelProcessor extends AudioWorkletProcessor {
   private engine: KernelLike;
   private blockCount = 0;
@@ -57,10 +68,18 @@ class BellowsKernelProcessor extends AudioWorkletProcessor {
      */
     let engine: KernelLike;
     try {
-      engine = createKernel(o?.kernel, sampleRate, { resolveBankEngine: bankEngineResolver });
+      engine =
+        o?.wasm && !o.kernel
+          ? wasmKernel(o.wasm)
+          : createKernel(o?.kernel, sampleRate, { resolveBankEngine: bankEngineResolver });
     } catch (err) {
       engine = createKernel(undefined, sampleRate, { resolveBankEngine: bankEngineResolver });
-      this.port.postMessage({ type: 'error', message: String(err) + '; rendering with the TypeScript kernel', kernelFallback: true });
+      this.port.postMessage({
+        type: 'error',
+        message: String(err) + '; rendering with the TypeScript kernel',
+        kernelFallback: true,
+        ...(o?.wasm && !o.kernel ? { wasm: true } : {}),
+      });
     }
     this.engine = engine;
     this.port.onmessage = (e: MessageEvent) => this.apply(e.data as KernelMessage);

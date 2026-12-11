@@ -35,17 +35,30 @@ export function canRenderInWorklet(): boolean {
  */
 export async function renderInWorklet(
   messages: KernelMessage[],
-  opts: { frames: number; sampleRate: number; workletUrl?: string; plugins?: readonly BellowsPlugin[]; kernel?: string },
+  opts: {
+    frames: number;
+    sampleRate: number;
+    workletUrl?: string;
+    plugins?: readonly BellowsPlugin[];
+    kernel?: string;
+    wasm?: WebAssembly.Module;
+  },
 ): Promise<{ left: Float32Array; right: Float32Array; sampleRate: number }> {
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: Math.max(1, opts.frames), sampleRate: opts.sampleRate });
   const kernel = await createKernelNode(ctx, {
     workletUrl: opts.workletUrl,
     plugins: opts.plugins,
-    processorOptions: { setup: messages, meters: false, ...(opts.kernel ? { kernel: opts.kernel } : {}) },
+    processorOptions: {
+      setup: messages,
+      meters: false,
+      ...(opts.kernel ? { kernel: opts.kernel } : {}),
+      ...(opts.wasm ? { wasm: opts.wasm } : {}),
+    },
   });
   const errors: string[] = [];
   kernel.onReply((reply: KernelReply) => {
-    if (reply.type === 'error') errors.push(reply.message);
+    // the module's kernel declining (a rate above the module's) leaves the TypeScript kernel rendering the same score
+    if (reply.type === 'error' && !(reply.kernelFallback && reply.wasm)) errors.push(reply.message);
   });
   kernel.node.connect(ctx.destination);
   try {
@@ -98,7 +111,7 @@ class ScopeProcessorBase {
  */
 export function renderWorkletInProcess(
   messages: KernelMessage[],
-  opts: { frames: number; sampleRate: number; plugins?: readonly BellowsPlugin[]; kernel?: string },
+  opts: { frames: number; sampleRate: number; plugins?: readonly BellowsPlugin[]; kernel?: string; wasm?: WebAssembly.Module },
 ): { left: Float32Array; right: Float32Array; sampleRate: number } {
   const g = globalThis as Record<string, unknown>;
   const saved = SCOPE_NAMES.map((n) => [n, Object.getOwnPropertyDescriptor(g, n)] as const);
@@ -126,10 +139,17 @@ export function renderWorkletInProcess(
       evaluatedPlugins.add(plugin.id);
     }
     replies = (msg) => {
-      const m = msg as { type?: string; message?: unknown };
-      if (m && m.type === 'error') errors.push(String(m.message));
+      const m = msg as { type?: string; message?: unknown; kernelFallback?: boolean; wasm?: boolean };
+      if (m && m.type === 'error' && !(m.kernelFallback && m.wasm)) errors.push(String(m.message));
     };
-    const proc = new processorCtor({ processorOptions: { setup: messages, meters: false, ...(opts.kernel ? { kernel: opts.kernel } : {}) } });
+    const proc = new processorCtor({
+      processorOptions: {
+        setup: messages,
+        meters: false,
+        ...(opts.kernel ? { kernel: opts.kernel } : {}),
+        ...(opts.wasm ? { wasm: opts.wasm } : {}),
+      },
+    });
     if (errors.length) throw new Error('bellows: offline render failed: ' + errors.join('; '));
     const blocks = Math.ceil(opts.frames / BLOCK);
     const left = new Float32Array(blocks * BLOCK);

@@ -6,7 +6,10 @@
  * Copied verbatim into the worklet script after src/install.js (tools/build.mjs), so it imports
  * nothing and uses nothing a worklet scope lacks, and it uses install.js's helpers.
  *
- *   createKernel(module, manifest, sampleRate, opts, env)
+ *   createKernel(module, manifest, sampleRate, opts, env, expect?)
+ *
+ * expect, when given, is { hash, abi }: the manifest hash and calls version the caller was built
+ * with (bw_manifest_hash, bw_abi_version in src/abi.cpp), checked before the module is driven.
  *
  * env is the realm's half of the contract (bellowsjs kernel/kernels.ts): the registry, the
  * builtin defs, rng, VoicePool and the interned param names. A channel or effect whose def is the
@@ -70,7 +73,7 @@ function copyOut(dst, src) {
 }
 
 class WasmKernel {
-  constructor(module, manifest, sampleRate, opts, env) {
+  constructor(module, manifest, sampleRate, opts, env, expect) {
     this.sampleRate = sampleRate;
     this.blockSize = (opts && opts.blockSize) ?? 128;
     this.opts = opts || {};
@@ -110,6 +113,20 @@ class WasmKernel {
       },
     };
     this.ex = new WebAssembly.Instance(module, imports).exports;
+    /* A host that carries this file apart from the module (bellowsjs's built-in module path) names
+     * the manifest and the calls it was built for, and a module from another build is refused here,
+     * before a param index could land on the wrong field. */
+    if (expect) {
+      const hash = this.ex.bw_manifest_hash ? this.ex.bw_manifest_hash() >>> 0 : -1;
+      const abi = this.ex.bw_abi_version ? this.ex.bw_abi_version() : -1;
+      if (hash !== expect.hash || abi !== expect.abi) {
+        const hex = (x) => (x < 0 ? 'none' : x.toString(16).padStart(8, '0'));
+        throw new Error(
+          `bellows: the WebAssembly module is from another build (manifest ${hex(hash)}, calls version ${abi}; ` +
+            `this bellowsjs carries manifest ${hex(expect.hash)}, calls version ${expect.abi})`,
+        );
+      }
+    }
     this.ex.bw_init();
     /* null above the rates the module serves, or with no memory; the processor then runs the
      * TypeScript kernel and says so (bellowsjs kernel/worklet-entry.ts) */
@@ -660,8 +677,8 @@ class WasmKernel {
   }
 }
 
-function createKernel(module, manifest, sampleRate, opts, env) {
-  return new WasmKernel(module, manifest, sampleRate, opts, env);
+function createKernel(module, manifest, sampleRate, opts, env, expect) {
+  return new WasmKernel(module, manifest, sampleRate, opts, env, expect);
 }
 
 export { createKernel, WasmKernel };
