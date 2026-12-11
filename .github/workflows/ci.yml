@@ -252,9 +252,14 @@ jobs:
           npm run --silent fastmath:xtensa
       - name: value parity for the modules that make no sound
         working-directory: packages/bellows-embedded
-        # Scales, chords, euclid, arp, CA, tempo map and MIDI parsing. A wrong
-        # table here plays a confident, plausible, wrong note and no audio
-        # test can hear it, so these compare exactly.
+        # Scales and their methods, chords, euclid, arp, CA, L-systems, Markov
+        # chains, the tempo map and MIDI parsing. A wrong table here plays a
+        # confident, plausible, wrong note and no audio test can hear it, so
+        # these compare exactly, but for the tempo map's beatToSeconds and
+        # secondsToBeat: they go through this platform's log and exp and are
+        # held to 64 ulp of V8's (the wasm job compares them bit for bit, on
+        # musl). Rows the script lists as KNOWN differences print and do not
+        # fail.
         run: |
           mkdir -p test/parity/build
           c++ -std=c++17 -O2 -Wall -Wextra -I src test/parity/tables.cpp -o test/parity/build/tables
@@ -362,12 +367,30 @@ jobs:
         # leaves the module setting the wrong field by index.
         run: npm run gen:check -w packages/bellows-wasm
       - name: every unit and the kernel against the TypeScript
-        # Builds the module, then five suites: each unit through the kernel at
-        # three rates against its gate, the module's kernel against
-        # KernelEngine bit for bit (direct inputs and outputs included), the
-        # sample banks, the FFT and STFT, and the analysis (pitch, onsets,
-        # chroma, loudness, descriptors, formants, the resonator) exact.
+        # Builds the module, then every harness in the package's test script:
+        # each unit through the kernel at three rates, the module's kernel
+        # against KernelEngine (direct inputs and outputs included), the
+        # sample banks, the DSP under the effects, and the analysis. Each row
+        # is identical with the TypeScript run on the module's musl libm. On
+        # V8's own Math it is identical too, but for the rows a harness names
+        # with the Math functions behind them and a stated bound. A unit or a
+        # kernel that fell back to the TypeScript fails its row.
         run: npm test -w packages/bellows-wasm
+      - name: the analysis in the float build
+        # The microcontroller profile of the same rows, each held to its
+        # FLOAT gate (how close float stays, not that it is exact).
+        working-directory: packages/bellows
+        run: npx vite-node ../bellows-wasm/test/analysis.mjs
+        env:
+          BELLOWS_WASM_REAL: float
+      - name: scales, chords, sequencers, the tempo map and MIDI parsing, exact
+        # The embedded job's value tables, the dumper built to WebAssembly
+        # against the module's musl and compared with the TypeScript on musl:
+        # every row identical, the tempo map's reals bit for bit.
+        run: npm run tables:wasm -w packages/bellows-embedded
+      - name: the instrument preset table, exact
+        # The embedded job's preset rows, the dumper built to WebAssembly.
+        run: npm run presets:wasm -w packages/bellows-embedded
       - name: progressions, voice leading, Scala, patterns, time and the transport, exact
         # The same rows as the embedded job's, built to WebAssembly against the module's musl and
         # compared with the TypeScript on musl: every row bit for bit.
