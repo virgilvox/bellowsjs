@@ -253,8 +253,13 @@ inline int DiatonicSevenths(const Scale& scale, Chord* out, int cap) {
  * That is only visible when two different roots both fit and neither is
  * the bass, where {E, G, A, C} comes back as C6 rather than Am7, but a
  * port that quietly disagreed with the browser about a chord name would
- * be a nasty thing to debug. Reproducing it costs one 24 byte table and
- * leaves the enum in the order a musician would expect to read it. */
+ * be a nasty thing to debug. Reproducing it costs one 25 byte table and
+ * leaves the enum in the order a musician would expect to read it.
+ *
+ * Every type has to be in it once. maj7#5 was added to the type table and
+ * not here, which left the last slot zero, that is kChordMaj tried a
+ * second time, and {C, E, G#, B} detected as nothing where the JS names it
+ * Cmaj7#5. The static_assert below holds the table to a permutation. */
 inline constexpr ChordType kChordDetectOrder[kChordCount] = {
     kChordMaj6,    kChordDom7,   kChordDom9,    kChordDom11,
     kChordDom13,   kChordMaj,    kChordMin,     kChordMaj7,
@@ -262,7 +267,25 @@ inline constexpr ChordType kChordDetectOrder[kChordCount] = {
     kChordSus4,    kChordDim7,   kChordMin7b5,  kChordMinMaj7,
     kChordMin6,    kChordAdd9,   kChordMaj9,    kChordMin9,
     kChordDom7b9,  kChordDom7s9, kChordDom7s11, kChordAug7,
+    kChordAugMaj7,
 };
+
+namespace chord_detail {
+/* True when kChordDetectOrder names every chord type exactly once. */
+inline constexpr bool DetectOrderIsPermutation() {
+  for (int t = 0; t < kChordCount; ++t) {
+    int seen = 0;
+    for (int i = 0; i < kChordCount; ++i) {
+      if (kChordDetectOrder[i] == t) ++seen;
+    }
+    if (seen != 1) return false;
+  }
+  return true;
+}
+}  // namespace chord_detail
+
+static_assert(chord_detail::DetectOrderIsPermutation(),
+              "kChordDetectOrder must name every chord type exactly once");
 
 /* Find the root and type spelled by a set of pitch classes, or return
  * false when no known type matches exactly. The first element is the bass
@@ -417,7 +440,63 @@ inline bool ParseChord(const char* symbol, Chord* out) {
   return true;
 }
 
-inline constexpr const char* const kRomanNumerals[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+/* Numerals are composed, tens then ones, as the JS's romanNumeral does,
+ * because scales go past seven degrees: the bebop scales and the two
+ * octatonics have eight and chromatic has twelve. A seven entry table
+ * gave those degrees no numeral at all. */
+inline constexpr const char* const kRomanTens[10] = {"", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"};
+inline constexpr const char* const kRomanOnes[10] = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"};
+
+/* The longest numeral below 100 is LXXXVIII. */
+inline constexpr int kRomanMaxLength = 8;
+
+/* Upper case numeral for a one-based degree number, 1 to 99. Writes it
+ * into out and returns its length, or returns 0 and writes nothing past
+ * an empty string for a number outside, where the JS throws. */
+inline int RomanNumeral(int n, char* out, int cap) {
+  if (out == nullptr || cap <= 0) return 0;
+  out[0] = '\0';
+  if (n < 1 || n > 99) return 0;
+  const int k = detail::AppendStr(out, cap, 0, kRomanTens[n / 10]);
+  return detail::AppendStr(out, cap, k, kRomanOnes[n % 10]);
+}
+
+namespace chord_detail {
+
+inline int RomanLetterValue(char c) {
+  switch (c) {
+    case 'I': case 'i': return 1;
+    case 'V': case 'v': return 5;
+    case 'X': case 'x': return 10;
+    case 'L': case 'l': return 50;
+    default: return 0;
+  }
+}
+
+/* One-based number of a numeral of n letters from the set IVXL in one
+ * case, or 0 when it is not the canonical spelling of a number from 1 to
+ * 99. The JS sums with the subtractive rule and then checks the round
+ * trip through romanNumeral, which is what rejects IIII, VV and IL; so
+ * does this. Anything longer than LXXXVIII cannot round trip. */
+inline int RomanValue(const char* s, int n) {
+  if (n < 1 || n > kRomanMaxLength) return 0;
+  int v = 0;
+  for (int i = 0; i < n; ++i) {
+    const int x = RomanLetterValue(s[i]);
+    const int next = i + 1 < n ? RomanLetterValue(s[i + 1]) : 0;
+    v += x < next ? -x : x;
+  }
+  char canon[kRomanMaxLength + 1];
+  const int len = RomanNumeral(v, canon, sizeof canon);
+  if (len != n) return 0;
+  for (int i = 0; i < n; ++i) {
+    const char c = s[i] >= 'a' && s[i] <= 'z' ? static_cast<char>(s[i] - 'a' + 'A') : s[i];
+    if (c != canon[i]) return 0;
+  }
+  return v;
+}
+
+}  // namespace chord_detail
 
 /* Roman numeral suffix for a type. Types with no entry fall back to their
  * chord symbol suffix, as the JS does with its ?? on ROMAN_SUFFIX. */
@@ -444,40 +523,50 @@ inline const char* RomanSuffix(ChordType t) {
 
 /* Roman numeral for a chord in a scale: lowercase for minor and
  * diminished qualities, 'o' for diminished, the half diminished sign for
- * m7b5, '+' for augmented. A chromatic root takes a 'b' or '#' prefix
- * relative to the nearest degree. Returns 0 when the root does not map to
- * any degree within a semitone, where the JS throws. Twelve bytes of
- * buffer is enough for anything the table can produce. */
+ * m7b5, '+' for augmented. Returns 0 when the root is neither a degree
+ * nor a semitone from one, where the JS throws. Twelve bytes of buffer is
+ * enough for anything a scale of up to twelve degrees can produce.
+ *
+ * A chromatic root takes 'b' or '#' as the line of fifths spells it, which
+ * is the JS's rule: count fifths from the tonic to the root and take the
+ * shorter side, sharp for up to six fifths (the F#/Gb tie goes sharp) or
+ * when no degree lies a semitone above. So F# in C major is #IV and Db is
+ * bII, the Neapolitan. Trying 'b' first, as this used to, spelled every
+ * raised degree flat in any scale without a gap wider than a tone. */
 inline int ChordToRoman(const Chord& ch, const Scale& scale, char* out, int cap) {
   if (out == nullptr || cap <= 0) return 0;
   out[0] = '\0';
   const int len = scale.Length();
-  const int roman_count = 7;
-  const char* accidental = "";
   int degree = -1;
-  for (int d = 0; d < len && degree < 0; ++d) {
-    if (Mod12(scale.DegreeToMidi(d)) == ch.root) degree = d;
+  /* The first degrees whose lowered and raised forms land on the root. */
+  int flat_of = -1;
+  int sharp_of = -1;
+  for (int d = 0; d < len; ++d) {
+    const int pc = Mod12(scale.DegreeToMidi(d));
+    if (pc == ch.root) {
+      degree = d;
+      break;
+    }
+    if (flat_of < 0 && Mod12(pc - 1) == ch.root) flat_of = d;
+    if (sharp_of < 0 && Mod12(pc + 1) == ch.root) sharp_of = d;
   }
+  const char* accidental = "";
   if (degree < 0) {
-    for (int d = 0; d < len && degree < 0; ++d) {
-      if (Mod12(scale.DegreeToMidi(d) - 1) == ch.root) {
-        degree = d;
-        accidental = "b";
-      }
+    /* Seven is its own inverse mod 12, so this is the sharpward fifth count. */
+    const int fifths_up = Mod12(7 * (ch.root - Mod12(scale.DegreeToMidi(0))));
+    if (sharp_of >= 0 && (fifths_up <= 6 || flat_of < 0)) {
+      degree = sharp_of;
+      accidental = "#";
+    } else if (flat_of >= 0) {
+      degree = flat_of;
+      accidental = "b";
     }
   }
-  if (degree < 0) {
-    for (int d = 0; d < len && degree < 0; ++d) {
-      if (Mod12(scale.DegreeToMidi(d) + 1) == ch.root) {
-        degree = d;
-        accidental = "#";
-      }
-    }
-  }
-  if (degree < 0 || degree >= roman_count) return 0;
+  if (degree < 0) return 0;
+  char numeral[kRomanMaxLength + 1];
+  if (RomanNumeral(degree + 1, numeral, sizeof numeral) == 0) return 0;
 
   int n = detail::AppendStr(out, cap, 0, accidental);
-  const char* numeral = kRomanNumerals[degree];
   const bool lower = ch.IsMinorish();
   for (int i = 0; numeral[i] != '\0' && n < cap - 1; ++i) {
     const char c = numeral[i];
@@ -520,7 +609,9 @@ inline bool RomanSuffixType(const char* suffix, bool lower, ChordType* out) {
 }
 
 /* Chord for a roman numeral in a scale: "V7", "ii", "viio7", "bVII",
- * "IVsus4". Returns false for a malformed numeral, a mixed case one, a
+ * "IVsus4", "VIII" in an eight note scale. The numeral is the letters
+ * I, V, X and L in one case, spelled as a number from 1 to 99 is. Returns
+ * false where the JS throws: a malformed numeral, a mixed case one, a
  * degree past the end of the scale, or an unknown suffix. */
 inline bool RomanToChord(const char* numeral, const Scale& scale, Chord* out) {
   if (numeral == nullptr || out == nullptr) return false;
@@ -533,28 +624,19 @@ inline bool RomanToChord(const char* numeral, const Scale& scale, Chord* out) {
     offset = 1;
     i = 1;
   }
-  char base[8];
-  int k = 0;
+  const int start = i;
   bool any_lower = false, any_upper = false;
-  while (numeral[i] == 'i' || numeral[i] == 'v' || numeral[i] == 'I' || numeral[i] == 'V') {
-    if (k >= 7) return false;
-    const char c = numeral[i];
-    if (c == 'i' || c == 'v') any_lower = true;
+  while (chord_detail::RomanLetterValue(numeral[i]) != 0) {
+    if (numeral[i] >= 'a' && numeral[i] <= 'z') any_lower = true;
     else any_upper = true;
-    base[k++] = (c == 'i') ? 'I' : (c == 'v') ? 'V' : c;
     ++i;
   }
-  if (k == 0 || (any_lower && any_upper)) return false;
-  base[k] = '\0';
+  if (i == start || (any_lower && any_upper)) return false;
 
-  int degree = -1;
-  for (int d = 0; d < 7; ++d) {
-    if (detail::StrEq(base, kRomanNumerals[d])) {
-      degree = d;
-      break;
-    }
-  }
-  if (degree < 0 || degree >= scale.Length()) return false;
+  const int number = chord_detail::RomanValue(numeral + start, i - start);
+  if (number == 0) return false;
+  const int degree = number - 1;
+  if (degree >= scale.Length()) return false;
 
   ChordType type = kChordMaj;
   if (!RomanSuffixType(numeral + i, any_lower, &type)) return false;

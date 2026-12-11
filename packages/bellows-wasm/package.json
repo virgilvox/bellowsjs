@@ -43,7 +43,7 @@
     "gen": "node tools/gen-units.mjs",
     "gen:check": "node tools/gen-units.mjs --check",
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs && cd ../bellows && npx vite-node ../bellows-wasm/test/parity.mjs && npx vite-node ../bellows-wasm/test/kernel-parity.mjs && npx vite-node ../bellows-wasm/test/banks.mjs && npx vite-node ../bellows-wasm/test/spectral-dsp.mjs && npx vite-node ../bellows-wasm/test/dynamics-dsp.mjs && npx vite-node ../bellows-wasm/test/fastmath.mjs && npx vite-node ../bellows-wasm/test/westcoast-dsp.mjs && npx vite-node ../bellows-wasm/test/filters-dsp.mjs && npx vite-node ../bellows-wasm/test/analysis.mjs && npx vite-node ../bellows-wasm/test/offline-dsp.mjs",
+    "test": "node tools/build.mjs && cd ../bellows && npx vite-node ../bellows-wasm/test/parity.mjs && npx vite-node ../bellows-wasm/test/edge-notes.mjs && npx vite-node ../bellows-wasm/test/kernel-parity.mjs && npx vite-node ../bellows-wasm/test/banks.mjs && npx vite-node ../bellows-wasm/test/spectral-dsp.mjs && npx vite-node ../bellows-wasm/test/dynamics-dsp.mjs && npx vite-node ../bellows-wasm/test/fastmath.mjs && npx vite-node ../bellows-wasm/test/westcoast-dsp.mjs && npx vite-node ../bellows-wasm/test/filters-dsp.mjs && npx vite-node ../bellows-wasm/test/analysis.mjs && npx vite-node ../bellows-wasm/test/offline-dsp.mjs",
     "test:float": "cd ../bellows && npx vite-node ../bellows-wasm/test/float-identity.mjs",
     "test:browser": "node tools/build.mjs && node tools/browser-test.mjs",
     "bench": "node test/bench.mjs",

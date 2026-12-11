@@ -39,11 +39,13 @@ class ElementaryCa {
     row_[kWidth >> 1] = 1;
   }
 
-  /* Random fill. The threshold matches the JS init() < 0.5. */
+  /* Random fill. The threshold matches the JS init() < 0.5, in the
+   * build's real: the double build draws as the JS does, and the float
+   * build rounds a draw just under one half up onto it (see core/prng.h). */
   void Init(uint8_t rule, Rng& rng) {
     rule_ = rule;
     generation_ = 0;
-    for (int i = 0; i < kWidth; ++i) row_[i] = rng.Next() < 0.5f ? 0 : 1;
+    for (int i = 0; i < kWidth; ++i) row_[i] = rng.Next() < 0.5_r ? 0 : 1;
   }
 
   /* Explicit initial row. `cells` must hold kWidth entries; any non-zero

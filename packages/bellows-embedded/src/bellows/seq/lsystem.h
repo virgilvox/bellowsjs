@@ -22,10 +22,17 @@
  * Rule text is not copied. A rule holds the caller's pointer, so string
  * literals stay in flash and never cost RAM. The strings and the weight
  * arrays must outlive the LSystem, which for literals means forever.
+ *
+ * Weights and the draw are `real` (config.h), so the double build picks
+ * the alternative the browser picks from the same stream. In float, a draw
+ * within float rounding of a boundary between two alternatives can pick
+ * its neighbour: rng('sep-8994128') between two equal weights picks the
+ * second in the TypeScript and the double build and the first in float.
  */
 #pragma once
 #include <stdint.h>
 
+#include "bellows/config.h"
 #include "bellows/core/prng.h"
 
 namespace bellows {
@@ -81,7 +88,7 @@ class LSystem {
 
   /* Stochastic rule: one of `count` alternatives, chosen by weight.
    * Both arrays are borrowed, not copied. */
-  bool AddRule(char sym, const char* const* outs, const float* weights, int count) {
+  bool AddRule(char sym, const char* const* outs, const real* weights, int count) {
     if (count < 1) return false;
     Rule* r = Slot(sym);
     if (r == nullptr) return false;
@@ -111,7 +118,7 @@ class LSystem {
     char sym = '\0';
     const char* plain = nullptr;
     const char* const* outs = nullptr;
-    const float* weights = nullptr;
+    const real* weights = nullptr;
     int count = 0;
   };
 
@@ -133,14 +140,14 @@ class LSystem {
 
   /* Same walk as the JS rng.weighted: subtract until the running total
    * goes non-positive, fall back to the last option. */
-  static int Weighted(const float* w, int n, Rng* rng) {
+  static int Weighted(const real* w, int n, Rng* rng) {
     if (rng == nullptr) return 0;
-    float total = 0.0f;
+    real total = 0.0_r;
     for (int i = 0; i < n; ++i) total += w[i];
-    float r = rng->Next() * total;
+    real r = rng->Next() * total;
     for (int i = 0; i < n; ++i) {
       r -= w[i];
-      if (r <= 0.0f) return i;
+      if (r <= 0.0_r) return i;
     }
     return n - 1;
   }

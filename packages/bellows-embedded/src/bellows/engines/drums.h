@@ -307,10 +307,13 @@ class Clap {
   /* Decay of the first two bursts, seconds. */
   static constexpr real kBurstTime = 0.006_r;
 
+  /* Math.min(f, lim), which passes a NaN on: Svf::Set then ignores the
+   * call, as the JS's set does, and the bandpass keeps its last tuning. The
+   * ternary this replaced turned a NaN note into a bandpass at lim. */
   void Apply() {
     real f = p_.tone * (base_ / 220.0_r);
     real lim = sr_ * 0.45_r;
-    bp_.Set(f < lim ? f : lim, 2.0_r);
+    bp_.Set(f < lim || f != f ? f : lim, 2.0_r);
   }
 
   /* Math.max(1, Math.round(spread * sampleRate)). The low test is negated

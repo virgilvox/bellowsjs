@@ -281,7 +281,7 @@ int an_loudness(double sr, int channels, const float* left, const float* right, 
 AN_EXPORT(an_formants)
 int an_formants(const float* x, int len, double sr, int center, double win_sec, int decim, int order, double* out,
                 int cap) {
-  const uint32_t slen = bellows::FormantScratch(sr, win_sec, decim, order);
+  const uint32_t slen = bellows::FormantScratch(sr, win_sec, decim, order, static_cast<uint32_t>(len));
   real* s = Alloc<real>(slen);
   bellows::FormantEstimate* f = Alloc<bellows::FormantEstimate>(cap);
   const int32_t count = bellows::EstimateFormants(x, len, sr, center, f, cap, s, slen, win_sec, decim, order);

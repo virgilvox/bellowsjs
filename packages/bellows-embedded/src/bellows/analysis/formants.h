@@ -10,7 +10,8 @@
  * 48 kHz: 14 poles over 0 to about 5.5 kHz.
  *
  * The JS allocates per call; here the caller passes real scratch of
- * FormantScratch(sr, win_sec, decim, order) and an array for the result.
+ * FormantScratch(sr, win_sec, decim, order, len) and an array for the
+ * result.
  * Departures, none of which changes a value: the low-pass taps are divided
  * by their sum once and kept, where the JS divides inside the loop (the same
  * quotient); the pre-emphasis and window run in place over the decimated
@@ -24,7 +25,9 @@
  * the double build gives the TypeScript's formants exactly when the
  * TypeScript runs on the module's libm. On V8's own Math, the last bits of
  * Math.sin, Math.cos, Math.atan2 and Math.log, carried through Durand-Kerner,
- * move the results by up to 6.8e-11 relative. The float build stops at the
+ * move the results by up to 6.8e-11 relative over windows of tens of
+ * milliseconds, and 6.4e-10 over a window of a whole 0.3 s signal (both
+ * measured by test/analysis.mjs in bellows-wasm). The float build stops at the
  * same 1e-12 step, which float never reaches, so it always runs the 500
  * iterations, and divides its steps by Smith's method (Quotient below).
  */
@@ -115,22 +118,58 @@ inline void Quotient(real pr, real pi, real dr, real di, real* qr, real* qi) {
   }
 }
 
-/* Half the analysis window in samples; 0 for a NaN or absurd window, which in the JS ends in an
- * empty result too. */
-inline int64_t HalfWindow(real sr, real win_sec) {
-  const real half = JsRound((win_sec * sr) / 2.0_r);
-  return (half > -1.0e9_r && half < 1.0e9_r) ? static_cast<int64_t>(half) : 0;
+/* Half the analysis window in samples, Math.round(winSec * sr / 2): NaN for a NaN window, and an
+ * infinity or a huge value kept as the JS keeps it. */
+inline real HalfWindow(real sr, real win_sec) { return JsRound((win_sec * sr) / 2.0_r); }
+
+/* Samples past which a centre or a half window is held, 2^61: far past anything a uint32 length
+ * indexes, and small enough that the sum of two cannot overflow an int64. */
+inline constexpr int64_t kWindowLimit = int64_t{1} << 61;
+
+/* A half window that is not NaN, as an int64 held to [-kWindowLimit, kWindowLimit]. */
+inline int64_t HoldHalf(real half) {
+  const real lim = static_cast<real>(kWindowLimit);
+  if (half >= lim) return kWindowLimit;
+  if (half <= -lim) return -kWindowLimit;
+  return static_cast<int64_t>(half);
+}
+
+/*
+ * The window [a0, b0) as the JS bounds it: Math.max(0, center - half) and
+ * Math.min(len, center + half). Returns false, where the JS's span is NaN
+ * and its result empty, for a NaN half. The bounds are exact whenever the
+ * centre is within 2^60 samples of the signal; an infinite or huge half
+ * window reaches both ends, so a window of Infinity seconds is the whole
+ * signal, as in the JS. This used to treat any half window of 1e9 samples
+ * or more as 0, which found nothing where the JS finds the formants of the
+ * whole signal.
+ */
+inline bool WindowBounds(real half, int64_t center, uint32_t len, int64_t* a0, int64_t* b0) {
+  if (half != half) return false;
+  const int64_t h = HoldHalf(half);
+  const int64_t c = center > kWindowLimit ? kWindowLimit : (center < -kWindowLimit ? -kWindowLimit : center);
+  const int64_t lo = c - h;
+  const int64_t hi = c + h;
+  *a0 = lo > 0 ? lo : 0;
+  *b0 = static_cast<int64_t>(len) < hi ? static_cast<int64_t>(len) : hi;
+  return true;
 }
 
 }  // namespace formants_detail
 
-/* Reals of scratch EstimateFormants needs for these settings, or 0 for a decimation under 1 or a
- * negative order. */
-inline uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14) {
+/* Reals of scratch EstimateFormants needs for these settings on a signal of len samples, or 0 for
+ * a decimation under 1 or a negative order. The window holds at most min(2 * half, len) samples,
+ * so a len bounds what an infinite or huge window needs; without one the figure is for a window
+ * of any length, and past 2^32 - 1 it is held there, which no scratch can be. */
+inline uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14,
+                               uint32_t len = 0xffffffffu) {
   if (decim < 1 || order < 0) return 0;
-  const int64_t half = formants_detail::HalfWindow(sr, win_sec);
-  const int64_t n_max = half > 0 ? (2 * half) / decim : 0;
-  return static_cast<uint32_t>((16 * decim + 1) + n_max + 4 * (order + 1) + 2 * order);
+  const real half = formants_detail::HalfWindow(sr, win_sec);
+  int64_t span = half > 0.0_r ? 2 * formants_detail::HoldHalf(half) : 0;
+  if (span > static_cast<int64_t>(len)) span = static_cast<int64_t>(len);
+  const int64_t need = (16 * static_cast<int64_t>(decim) + 1) + span / decim + 4 * (static_cast<int64_t>(order) + 1) +
+                       2 * static_cast<int64_t>(order);
+  return need > 0xffffffffll ? 0xffffffffu : static_cast<uint32_t>(need);
 }
 
 /*
@@ -145,11 +184,11 @@ inline int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t c
                                 int order = 14) {
   using namespace formants_detail;
   if (decim < 1 || order < 0) return -1;
-  if (scratch == nullptr || scratch_len < FormantScratch(sr, win_sec, decim, order)) return -1;
+  if (scratch == nullptr || scratch_len < FormantScratch(sr, win_sec, decim, order, len)) return -1;
 
-  const int64_t half = HalfWindow(sr, win_sec);
-  const int64_t a0 = center - half > 0 ? center - half : 0;
-  const int64_t b0 = static_cast<int64_t>(len) < center + half ? static_cast<int64_t>(len) : center + half;
+  int64_t a0 = 0;
+  int64_t b0 = 0;
+  if (!WindowBounds(HalfWindow(sr, win_sec), center, len, &a0, &b0)) return 0;
   const int taps = 16 * decim + 1;
   const int64_t mid = (taps - 1) / 2;
   const real fc = 0.45_r / static_cast<real>(decim);

@@ -19,10 +19,16 @@
  * expanded pool: the sort applied by every mode except 'order' is not
  * undoable, so switching to 'order' after the notes were sorted keeps
  * the sorted order until the next SetNotes.
+ *
+ * Notes are `real` (config.h): a MIDI note may be fractional, 60.1 for a
+ * detuned C, and the double build keeps it and its octave copies as the
+ * JS does. They used to be float in both builds, which gave the double
+ * build the float nearest 60.1 rather than 60.1.
  */
 #pragma once
 #include <stdint.h>
 
+#include "bellows/config.h"
 #include "bellows/core/prng.h"
 
 namespace bellows {
@@ -74,10 +80,14 @@ class Arp {
   /* Replace the held notes. The playback position is kept modulo the new
    * cycle length, so a chord change mid-pattern does not restart it.
    *
-   * Returns false when notes had to be dropped: the expanded pool
-   * (count * octaves) is capped at kMaxNotes, and the notes that fit are
-   * taken from the front of the input. */
-  bool SetNotes(const float* midis, int count) {
+   * Returns false, changing nothing, when a note is not finite, where the
+   * JS throws. Returns false when notes had to be dropped: the expanded
+   * pool (count * octaves) is capped at kMaxNotes, and the notes that fit
+   * are taken from the front of the input. */
+  bool SetNotes(const real* midis, int count) {
+    for (int i = 0; i < count; ++i) {
+      if (!(midis[i] - midis[i] == 0.0_r)) return false;
+    }
     bool ok = true;
     const int limit = kMaxNotes / p_.octaves;
     if (count > limit) {
@@ -92,7 +102,7 @@ class Arp {
      * this runs at note-entry rate, never on the audio path. */
     if (p_.mode != ArpMode::kOrder) {
       for (int i = 1; i < base_; ++i) {
-        const float v = pool_[i];
+        const real v = pool_[i];
         int j = i - 1;
         while (j >= 0 && pool_[j] > v) {
           pool_[j + 1] = pool_[j];
@@ -109,9 +119,9 @@ class Arp {
   /* Next note of the cycle. Returns 0 when no notes are set, so check
    * Count() first if 0 is a note you can play. In kRandom mode without
    * an Rng this walks the pool in order rather than failing. */
-  float Next() {
-    if (cycle_len_ == 0) return 0.0f;
-    const float v = pool_[cycle_[index_]];
+  real Next() {
+    if (cycle_len_ == 0) return 0.0_r;
+    const real v = pool_[cycle_[index_]];
     ++index_;
     if (index_ >= cycle_len_) index_ = 0;
     return v;
@@ -119,11 +129,11 @@ class Arp {
 
   /* kRandom draws uniformly from the whole pool and does not touch the
    * cursor, matching the JS. Every other mode ignores the rng. */
-  float Next(Rng& rng) {
+  real Next(Rng& rng) {
     if (p_.mode != ArpMode::kRandom) return Next();
-    if (count_ == 0) return 0.0f;
+    if (count_ == 0) return 0.0_r;
     /* Same truncation as the JS rng.int(n): (next() * n) | 0. */
-    int i = static_cast<int>(rng.Next() * static_cast<float>(count_));
+    int i = static_cast<int>(rng.Next() * static_cast<real>(count_));
     if (i < 0) i = 0;
     if (i >= count_) i = count_ - 1;
     return pool_[i];
@@ -149,7 +159,7 @@ class Arp {
     }
     int w = n;
     for (int k = 1; k < p_.octaves; ++k) {
-      for (int i = 0; i < n; ++i) pool_[w++] = pool_[i] + 12.0f * static_cast<float>(k);
+      for (int i = 0; i < n; ++i) pool_[w++] = pool_[i] + 12.0_r * static_cast<real>(k);
     }
     count_ = w;
   }
@@ -196,7 +206,7 @@ class Arp {
   }
 
   Params p_;
-  float pool_[kMaxNotes] = {};
+  real pool_[kMaxNotes] = {};
   uint8_t cycle_[2 * kMaxNotes] = {};
   int base_ = 0;
   int count_ = 0;

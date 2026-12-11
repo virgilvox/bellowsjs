@@ -36,6 +36,24 @@ for (let k = 1; k <= 32; k++) {
   ADDITIVE['target' + k] = 0.02 + ((k * 0.61) % 0.95);
   ADDITIVE['detune' + k] = ((k * 17) % 41) - 20.5;
 }
+/* Notes started on a NaN, infinite, zero or negative pitch or velocity, one after another, then an
+ * ordinary note. Each engine clamps or ignores them as its TypeScript does. A case whose
+ * TypeScript render is not finite is left out (an engine that scales by an unclamped velocity, or
+ * advances its phase by an unclamped pitch): the figure of such a render is NaN however exactly
+ * the two agree, so test/edge-notes.mjs gates every case bit for bit instead. */
+export const EDGE_HZ = [NaN, Infinity, -Infinity, 0, -220];
+export const EDGE_VEL = [NaN, Infinity, -Infinity, 0, -1];
+const VEL_UNCLAMPED = new Set(['va', 'fm', 'additive', 'wavetable', 'kick', 'snare', 'hat', 'clap', 'tom', 'noise']);
+const HZ_UNCLAMPED = { kick: [NaN, Infinity, -Infinity], tom: [NaN, Infinity, -Infinity], additive: [NaN, -Infinity], granular: [NaN] };
+function edgeNotes(engine) {
+  const cases = [
+    ...EDGE_HZ.filter((hz) => !(HZ_UNCLAMPED[engine] ?? []).some((x) => Object.is(x, hz))).map((hz) => ({ hz, vel: 0.8 })),
+    ...EDGE_VEL.filter((vel) => Number.isFinite(vel) || !VEL_UNCLAMPED.has(engine)).map((vel) => ({ hz: 220, vel })),
+    { hz: 330, vel: 0.8 },
+  ];
+  return cases.map((c, i) => ({ t: 0.06 * i, ...c, off: 0.06 * i + 0.04 }));
+}
+const edge = (engine, params = {}) => ({ engine, params, notes: edgeNotes(engine) });
 
 /* Per engine: creation params off their defaults, one live change. */
 export const ENGINES = {
@@ -147,6 +165,25 @@ export const ENGINES = {
   'noise/color3': { engine: 'noise', params: { color: 3, filterMode: 2, fSustain: 0.8 }, change: ['cutoff', 400] },
   'noise/color4': { engine: 'noise', params: { color: 4, filterMode: 0 }, change: ['filterMode', 2] },
   'granular/pitch': { engine: 'granular', params: { pitch: 2, grainSize: 40, density: 30, reverse: 1 }, change: ['pitch', 0.5] },
+  /* edge notes on every engine (see edgeNotes) */
+  'va/edge': edge('va'),
+  'fm/edge': edge('fm'),
+  'additive/edge': edge('additive'),
+  'wavetable/edge': edge('wavetable'),
+  'kick/edge': edge('kick'),
+  'snare/edge': edge('snare'),
+  'hat/edge': edge('hat'),
+  'pluck/edge': edge('pluck'),
+  'string/edge': edge('string'),
+  'tube/edge': edge('tube'),
+  'modal/edge': edge('modal'),
+  'westcoast/edge': edge('westcoast'),
+  'formant/edge': edge('formant'),
+  'harmonic/edge': edge('harmonic'),
+  'clap/edge': edge('clap'),
+  'tom/edge': edge('tom'),
+  'noise/edge': edge('noise'),
+  'granular/edge': edge('granular'),
 };
 
 /* Per effect, the same, on a VA chord from the TypeScript. */

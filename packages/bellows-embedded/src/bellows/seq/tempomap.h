@@ -57,6 +57,14 @@
  * array is rebuilt eagerly on insert rather than lazily behind a dirty
  * flag: inserts are rare control-rate calls over a handful of points,
  * and doing it eagerly makes every query const.
+ *
+ * Where the JS throws, these return false and change nothing, the way
+ * transport.h reports the transport's throws: a beat that is not finite,
+ * or a bpm that is not positive and finite, on an insert or at Init. A
+ * NaN beat used to be inserted, at the front, since every comparison
+ * with it is false, and an infinite bpm with it: at 120 bpm, after
+ * SetBpm(NaN, 90) and RampTo(4, Infinity), BeatToSeconds(2) came back 0
+ * where the JS, having thrown twice, gives 1.
  */
 #pragma once
 #include <math.h>
@@ -77,6 +85,8 @@ inline double TempoLog(double x) { return log(x); }
 inline float TempoLog(float x) { return fm::Log(x); }
 inline double TempoExp(double x) { return exp(x); }
 inline float TempoExp(float x) { return fm::Exp(x); }
+/* Number.isFinite: v - v is 0 for every finite v and NaN otherwise. */
+inline bool TempoFinite(TempoScalar v) { return v - v == static_cast<TempoScalar>(0); }
 }  // namespace detail
 
 template <int kMaxPoints = 8>
@@ -87,16 +97,19 @@ class TempoMap {
 
   void Init() { Init(static_cast<TempoScalar>(120)); }
 
-  /* Resets to a single constant-tempo point at beat 0. A non-positive
-   * bpm falls back to 120 rather than leaving the map unusable. */
-  void Init(TempoScalar bpm) {
-    if (!(bpm > 0)) bpm = static_cast<TempoScalar>(120);
+  /* Resets to a single constant-tempo point at beat 0. A bpm that is not
+   * positive and finite returns false, where the JS constructor throws,
+   * and falls back to 120 rather than leaving the map unusable. */
+  bool Init(TempoScalar bpm) {
+    const bool ok = ValidBpm(bpm);
+    if (!ok) bpm = static_cast<TempoScalar>(120);
     n_ = 1;
     pts_[0].beat = 0;
     pts_[0].bpm = bpm;
     pts_[0].ramp = false;
     cum_[0] = 0;
     zero_time_ = 0;
+    return ok;
   }
 
   /* Instantaneous tempo change at `beat`. Tempo before it is unaffected. */
@@ -125,6 +138,12 @@ class TempoMap {
   TempoScalar SecondsToBeat(TempoScalar sec) const {
     const TempoScalar raw = sec + zero_time_;
     const int last = n_ - 1;
+    /* A NaN fails both range tests below and reaches the search, which
+     * reads the point after the first. With two points or more the JS
+     * answers NaN from there, and so does this; with one the JS reads past
+     * its array and throws a TypeError, and this would read past
+     * pts_ when kMaxPoints is 1, so it stops here instead. */
+    if (raw != raw) return raw;
 
     if (raw <= cum_[0]) {
       return pts_[0].beat + ((raw - cum_[0]) * pts_[0].bpm) / kSecPerMin;
@@ -170,8 +189,10 @@ class TempoMap {
 
   static TempoScalar Abs(TempoScalar x) { return x < 0 ? -x : x; }
 
+  static bool ValidBpm(TempoScalar bpm) { return bpm > 0 && detail::TempoFinite(bpm); }
+
   bool Insert(TempoScalar beat, TempoScalar bpm, bool ramp) {
-    if (!(bpm > 0)) return false;
+    if (!detail::TempoFinite(beat) || !ValidBpm(bpm)) return false;
     int i = 0;
     while (i < n_ && pts_[i].beat < beat) ++i;
     if (i < n_ && pts_[i].beat == beat) {

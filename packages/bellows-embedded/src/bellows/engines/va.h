@@ -151,10 +151,11 @@ class Va {
     osc2_.SetFreq(freq_ * CentsRatio(half + dc2));
     sub_.SetFreq(freq_ * 0.5_r);
     real oct = p_.env_amount * filt_env_.Level() + p_.vel_filter * vel_;
-    real cut = p_.cutoff * fm::Pow(2.0_r, oct);
-    real lim = sr_ * 0.45_r;
-    if (cut < 20.0_r) cut = 20.0_r;
-    if (cut > lim) cut = lim;
+    /* clamp(cutoff * 2^oct, 20, 0.45 sr) as the JS's. An infinite velocity
+     * makes oct NaN through velFilter * vel = 0 * Infinity; clamp() puts the
+     * cutoff at 20 Hz, and the two ifs this replaced handed the NaN to the
+     * filter, which ignores it and stays where it was. */
+    real cut = Clamp(p_.cutoff * fm::Pow(2.0_r, oct), 20.0_r, sr_ * 0.45_r);
     if (p_.filter_type < 0.5_r) ladder_.Set(cut, p_.resonance);
     else svf_.Set(cut, 0.5_r + p_.resonance * 9.5_r);
   }

@@ -139,15 +139,16 @@ class Pluck {
      * carried the same guard since it was written; the fill loop should not
      * be the one place the bound is only argued rather than enforced. */
     if (len > static_cast<int>(kExciteLen)) len = kExciteLen;
-    real type = p_.excite_type < 0.0_r ? 0.0_r : (p_.excite_type > 1.0_r ? 1.0_r : p_.excite_type);
-    real v = vel < 0.0_r ? 0.0_r : (vel > 1.0_r ? 1.0_r : vel);
-    real amp = 0.6_r * v;
+    /* clamp() as the JS's: a NaN velocity is silence there, where the
+     * ternaries this replaced passed it into every sample of the burst. */
+    real type = Clamp(p_.excite_type, 0.0_r, 1.0_r);
+    real amp = 0.6_r * Clamp(vel, 0.0_r, 1.0_r);
     for (int i = 0; i < len; ++i) {
       real noise = rng_->Bipolar();
       real imp = i == 0 ? 1.0_r : (i == 1 ? 0.4_r : 0.0_r);
       excite_[i] = ((1.0_r - type) * noise + type * imp * 1.6_r) * amp;
     }
-    real pp = p_.pick_pos < 0.0_r ? 0.0_r : (p_.pick_pos > 0.95_r ? 0.95_r : p_.pick_pos);
+    real pp = Clamp(p_.pick_pos, 0.0_r, 0.95_r);
     int comb_d = static_cast<int>(pp * n + 0.5_r);
     int total = len;
     if (comb_d >= 1) {

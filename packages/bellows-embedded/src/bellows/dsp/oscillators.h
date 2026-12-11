@@ -48,9 +48,11 @@ class BlepOsc {
 #else
   void SetShape(BlepShape s) { shape_ = s; }
 #endif
+  /* clamp(hz / sampleRate, 0, 0.49) as the JS writes it: a NaN lands on 0
+   * and the oscillator holds still, where the two ternaries this replaced
+   * let it through to the phase and every sample after it was NaN. */
   void SetFreq(real hz) {
-    real d = hz / sr_;
-    dt_ = d < 0.0_r ? 0.0_r : (d > 0.49_r ? 0.49_r : d);
+    dt_ = Clamp(hz / sr_, 0.0_r, 0.49_r);
     /* The residual sum needs (x - m) / dt once per EDGE, and dt does not
      * change inside that loop, so the reciprocal is taken here instead.
      * Without -ffast-math the compiler will not do this for you: it is not
@@ -303,10 +305,8 @@ class BlepOsc {
 class SineOsc {
  public:
   void Init(real sample_rate) { sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE)); }
-  void SetFreq(real hz) {
-    real d = hz / sr_;
-    dt_ = d < 0.0_r ? 0.0_r : (d > 0.5_r ? 0.5_r : d);
-  }
+  /* clamp(hz / sampleRate, 0, 0.5): a NaN frequency holds the phase. */
+  void SetFreq(real hz) { dt_ = Clamp(hz / sr_, 0.0_r, 0.5_r); }
   void Reset(real phase = 0.0_r) { phase_ = phase - fm::Floor(phase); }
   inline real Process() {
     real y = fm::Sin(kTwoPi * phase_);
