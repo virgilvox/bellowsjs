@@ -8,8 +8,9 @@ Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts,
 
 ## 2026-11-22 to 2026-12-11: WebAssembly, direct I/O, one DSP codebase, and 1.0.0 (bellowsjs 0.5.1 to 1.0.0, bellows-wasm 0.1 to 1.0)
 
-**Where things stand.** npm serves `bellowsjs@0.5.2`, `bellows-wasm@0.2.0` and `bellows-voice@0.8.0`.
-Prepared on `main` and NOT published or pushed, waiting for the owner's explicit yes:
+**Where things stand.** Released 2026-12-11 on the owner's go-ahead: npm serves `bellowsjs@1.0.0`,
+`bellows-wasm@1.0.0` and `bellows-voice@0.9.0`, and the site takes voice 0.9 and bellows-wasm 1.0.
+The release order below is the one followed; this section describes what went out:
 
 - **bellowsjs 1.0.0.** The kernel plays in WebAssembly by default with the TypeScript as the
   fallback, and everything prepared as 0.5.3 (never published) is in it; the CHANGELOG's 1.0.0
@@ -104,7 +105,9 @@ pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
 
 **Still waiting on the owner.**
 
-- The yes for the steps above, and the npm one-time codes.
+- Testing the default boot (`dsp: 'auto'`) in Firefox and Safari: 1.0 has run only in headless
+  Chrome and Node. The fallback covers a browser that refuses the module, but that is unverified
+  there.
 - The voice's `MOD_RING` growing to 1024 above 127.5 kHz (bellows-voice HANDOFF).
 - Pinning bellows-voice's CI checkout of bellowsjs to a ref once bellowsjs is pushed.
 - Removing the agents' worktrees under `.claude/worktrees` (untracked; their branches are merged).

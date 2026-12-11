@@ -27,7 +27,7 @@ mapped name:
   </script>
   <script type="module">
     import { Bellows } from 'bellowsjs';
-    import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.7/dist/index.js';
+    import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.9/dist/index.js';
     // from a click: const b = await Bellows.boot({ plugins: [voice] });
     //               singer(b, { body: 1 }).speak('Hello.');
   </script>
@@ -894,6 +894,7 @@ default polyphony: 8
   tuning: 0 to 1, default 0
   nextIn: 0 to 1 s, default 0
   nextPhoneme: 0 to 81, default 0
+  probe: 0 to 8, default 0
 
 
 Sample-backed engines: register zone data with the kernel, then use the id
@@ -912,7 +913,7 @@ Sampler engines expose SAMPLER_PARAMS:
 
 Granular over your own buffer: b.granular(float32Data, sampleRate, params?).
 
-## Singing and lyrics (bellows-voice 0.7.3)
+## Singing and lyrics (bellows-voice 0.9.0)
 
 npm install bellows-voice. It peer-depends on bellowsjs.
 
