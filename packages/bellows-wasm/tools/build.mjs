@@ -139,7 +139,7 @@ function kernelPlugin() {
   return {
     id: 'bellows-wasm:kernel',
     kernel: KERNEL_NAME,
-    /* the module's kernel routes direct inputs and outputs (bellowsjs 0.5.3 reads this) */
+    /* the module's kernel routes direct inputs and outputs, so boot({ outputs, inputs }) keeps them */
     directIO: true,
     worklet,
     register() {
@@ -165,7 +165,7 @@ export interface BellowsWasmOptions {
    * Run the whole kernel in the module: every builtin unit the module carries plays from it under
    * its own id, and the rest play in JavaScript inside the same render. Pass the plugin to
    * Bellows.boot({ plugins }); on the calling thread, register() it and give renderOffline
-   * { kernelName: KERNEL_NAME }. Needs bellowsjs 0.5.1 or later.
+   * { kernelName: KERNEL_NAME }.
    */
   kernel?: boolean;
   /** Register under the TypeScript ids ('va', 'plate'), replacing the TypeScript units. */

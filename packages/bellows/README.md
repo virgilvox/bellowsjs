@@ -39,11 +39,11 @@ With the singing voice, map the name `bellowsjs` with an import map: [bellows-vo
 
 ```html
 <script type="importmap">
-  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@0.5/dist/bellows.js" } }
+  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@1/dist/bellows.js" } }
 </script>
 <script type="module">
   import { Bellows } from 'bellowsjs';
-  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.4/dist/index.js';
+  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.9/dist/index.js';
   document.querySelector('#go').onclick = async () => {
     const b = await Bellows.boot({ plugins: [voice] });
     singer(b, { body: 1 }).speak('Hello from a single file.');
@@ -160,7 +160,11 @@ b.ctx.createMediaStreamSource(mic).connect(b.inputNode(1));
 b.inputChannel(1).fx(['filter', { type: 9, cutoff: 800, resonance: 0.6 }], 'plate');
 ```
 
-`route(0)` puts a channel back in the master. An offline render has neither: every channel renders in the master and input channels are silent. A plugin kernel has them when its plugin declares `directIO`, as the WebAssembly kernel in bellows-wasm 0.3 does (bellowsjs 0.5.3 or later); with any other plugin kernel every channel stays in the master.
+`route(0)` puts a channel back in the master. An offline render has neither: every channel renders in the master and input channels are silent. The WebAssembly kernel bellowsjs plays by default has them too. A plugin kernel has them when its plugin declares `directIO`, as bellows-wasm's does; with any other plugin kernel every channel stays in the master.
+
+## Upgrading to 1.0.0
+
+A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" above). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
 
 ## Upgrading to 0.5.0
 
@@ -202,8 +206,7 @@ AudioWorklet is required (Chrome 66+, Firefox 76+, Safari 14.1+). Web MIDI is Ch
 
 ## In WebAssembly
 
-bellowsjs plays its kernel in WebAssembly where it can (from the release after 0.5.3; see the
-changelog). The package carries `bellows.wasm`, every engine and effect and the kernel that plays
+bellowsjs plays its kernel in WebAssembly where it can (from 1.0.0). The package carries `bellows.wasm`, every engine and effect and the kernel that plays
 them, compiled from the C++ port below in double so that it plays the TypeScript's samples.
 `Bellows.boot()` compiles it on the main thread and hands it to the worklet. If anything stops
 that, the TypeScript kernel plays instead and the console says why:

@@ -197,11 +197,11 @@ THE RULES THAT MATTER HERE, learned by being burned:
 VERIFY, and none of these is optional:
 
 ```
-npm test -w packages/bellows                        1497 tests in 101 files, all green
+npm test -w packages/bellows                        1498 tests in 101 files, all green
 npx tsc --noEmit -p packages/bellows                clean, and it covers the TESTS,
                                                     which the build's tsconfig does not
 npx vue-tsc --noEmit -p apps/workbench              clean
-npm run check:examples -w apps/workbench            49 javascript examples
+npm run check:examples -w apps/workbench            60 javascript examples
 npm run check:embedded -w apps/workbench            36 C++ snippets compile
 npm run check:catalogue -w apps/workbench           25 entries, 24 voice builders
 npm run check:presets -w apps/workbench             50 presets sound, at pitch
@@ -245,10 +245,18 @@ cd packages/bellows-embedded && npm run check:esp32c3     the ESP32-C3 adapter's
 # The WebAssembly module, built double. Needs clang with a wasm32 target and
 # runs from the repo root.
 npm run gen:check -w packages/bellows-wasm          its two generated tables match the ParamSpecs
-npm test -w packages/bellows-wasm                   83 unit rows, 32 kernel cases, 23 analysis rows
+npm test -w packages/bellows-wasm                   151 unit rows, 43 kernel cases, 29 analysis rows
 npm run theory2:wasm -w packages/bellows-embedded   every row identical to the TypeScript
 npm run io:wasm -w packages/bellows-embedded        every line identical to the TypeScript
 npm run test:float -w packages/bellows-wasm         the float build still hashes as it did
+npm run tables:wasm -w packages/bellows-embedded    6349 value rows, identical in the module
+npm run presets:wasm -w packages/bellows-embedded   1059 preset values, identical in the module
+cd packages/bellows && BELLOWS_WASM_REAL=float npx vite-node ../bellows-wasm/test/analysis.mjs
+                                                    the analysis rows in the float build
+npm run check:wasm -w packages/bellows              dist/bellows.wasm matches the glue
+cd packages/bellows-wasm && node tools/browser-test.mjs
+                                                    headless Chrome: the plugin, the kernel, boot()
+npm run build -w apps/workbench                     the site builds
 ```
 
 Those six embedded lines from `params:check` down to `memsafety:fastmath` were in `ci.yml`
@@ -379,7 +387,7 @@ TRAPS THAT WILL BITE YOU, in the order they are likely to
    DSP. This has already happened once. CI would catch it if CI ran.
 2. Every documented number rots. A change moves a sketch and the tables quoting it are left
    behind; that happened four times in one session, and a second audit then found sixteen more.
-   node tools/check-docs.mjs --check is the control, and it now covers 639 figures across
+   node tools/check-docs.mjs --check is the control, and it now covers 640 figures across
    docs/HARDWARE.md, the embedded README, examples/README.md, docs/HANDOFF.md, docs/ENGINEERING.md,
    this file, both top-level READMEs and ten of the site's TypeScript files, against the size report, the sketch symbol tables, parity, tables, fastmath and
    vitest list.
@@ -541,7 +549,7 @@ VERIFY. This short list belongs to the objective above and is NOT the full block
 current one is under "VERIFY, and none of these is optional" near the top of this file, and
 it is roughly twice as long. This one carried "34 audio rows" until 2026-08-21, a figure two
 sessions stale, which is what a second copy of a verify list is for.
-  npm test -w packages/bellows                          1497 tests in 101 files
+  npm test -w packages/bellows                          1498 tests in 101 files
   npm run typecheck -w apps/workbench                   vue-tsc
   npm run check:examples -w apps/workbench              the 49 site examples still resolve
   npm run gen:sim -w apps/workbench && git diff --exit-code -- apps/workbench/src/lib/sim/sources.gen.ts

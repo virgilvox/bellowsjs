@@ -1,53 +1,89 @@
 # HANDOFF
 
-State of the project as of 2026-12-10 for the WebAssembly module, the C++ port and the plan to make the C++ the one DSP codebase (the first section below), 2026-11-17 for the singing voice (now its own repository, bellows-voice) and the site's voice lab, 2026-09-04 for everything else. Read this first when picking the work back up.
+State of the project as of 2026-12-11 for the WebAssembly module and the 1.0.0 release, the C++ port and the plan to make the C++ the one DSP codebase (the first section below), 2026-11-17 for the singing voice (now its own repository, bellows-voice) and the site's voice lab, 2026-09-04 for everything else. Read this first when picking the work back up.
 
 **Read this before anything else: as of 2026-09-13 this file is on `main`, and the branch warning it used to open with is gone.** Both outstanding branches were merged that day: the nine commits of `audit-backlog-2026-08-23`, which was pull request #2, and `esp32c3-platform`, a new ESP32-C3 adapter for the embedded library. Both went in as merge commits after the full VERIFY block in `docs/KICKOFF.md` was run against the merged tree, which is how the one defect neither branch could see on its own was found: the embedded LLM reference had gone out of sync, because one branch added a header and the other added the gate that catches exactly that. **Merging is not shipping, and the two have been confused here before.** npm still serves `bellowsjs@0.1.9` from 2026-08-21, both embedded registries still serve `Bellows@0.1.2`, and bellows.live is now BEHIND `main` rather than level with it, because the audit work touched `apps/workbench` and there is no deploy on push. The embedded source tree then carried one header more than the published 0.1.2; it now carries thirty more, and the top section below says what the next embedded release is.
 
 Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts, DSP formulas, packaging research), `docs/AUDIT.md` and `docs/AUDIT-2.md` and `docs/AUDIT-3.md` (findings with evidence), `docs/HARDWARE.md` (the embedded port, with the flash and RAM measurements behind it), `docs/LANDSCAPE.md` (what else exists and where this leads), `CLAUDE.md` (house rules), `docs/KICKOFF.md` (a prompt for starting a fresh session), `docs/prototype-0.html` (the original design probe).
 
-## 2026-11-22 to 2026-12-10: WebAssembly, direct I/O, and one DSP codebase (bellowsjs 0.5.1 to 0.5.3, bellows-wasm 0.1 to 0.3)
+## 2026-11-22 to 2026-12-11: WebAssembly, direct I/O, one DSP codebase, and 1.0.0 (bellowsjs 0.5.1 to 1.0.0, bellows-wasm 0.1 to 1.0)
 
 **Where things stand.** npm serves `bellowsjs@0.5.2`, `bellows-wasm@0.2.0` and `bellows-voice@0.8.0`.
-`main` here is ahead of `origin` by every commit from `3f4ace2` on (nothing pushed since `9417182`,
-2026-12-04), and bellows-voice's `main` is ahead of its `origin` by `2522352` (the S3 study),
-`2c66fed` (the C++ voice) and `6f2213d` (the voice as a WebAssembly plugin).
+Prepared on `main` and NOT published or pushed, waiting for the owner's explicit yes:
 
-**Waiting on the owner, at the end of 2026-12-10.** None of these is decided:
+- **bellowsjs 1.0.0.** The kernel plays in WebAssembly by default with the TypeScript as the
+  fallback, and everything prepared as 0.5.3 (never published) is in it; the CHANGELOG's 1.0.0
+  entry has the list. From 1.0.0 the exported names (`PUBLIC_API` in
+  `packages/bellows/test/integration/package.test.ts`) follow semver, so phase 5 in its "remove"
+  reading would be a 2.0: 1.0 freezes the TypeScript DSP as the fallback and the public
+  primitives.
+- **bellows-wasm 1.0.0**, peer `bellowsjs ^1.0.0` (for bellowsjs 0.5 the answer is bellows-wasm 0.2).
+- **bellows-voice 0.9.0** (in its own repository): `voiceWasm` and the peer range
+  `>=0.5.0 <2.0.0`. Every published bellows-voice and bellows-wasm declares `bellowsjs <0.6.0`, so
+  bellowsjs 1.0.0 alone makes `npm install` fail with ERESOLVE for anyone using them, the site
+  included. The two have to follow it out.
+- **Bellows (embedded) 0.2.0**, the first embedded release since 0.1.2 (2026-08-20): 83 headers
+  against 0.1.2's 51, `BELLOWS_REAL`, `BELLOWS_BOUNDED_HIGH_FREQ`, the S3 paths and the parity
+  fixes. 0.2.0 rather than 1.0: its C++ API changed shape in this stretch and one board has run it.
 
-- pushing both repositories (bellowsjs first, see the release order below);
-- the version for phase 4: 0.6.0 fits, and then bellows-wasm 0.3.0 and bellows-voice 0.8.x widen
-  their `bellowsjs <0.6.0` peer ranges before they publish;
-- phase 5, freeze or remove the TypeScript DSP (docs/CONSOLIDATION.md, phase 5; freeze is
-  recommended, since removing it breaks the public dsp primitives, engine defs, synchronous
-  analysis, `renderOffline` and the fallback);
-- the voice's `MOD_RING` growing to 1024 above 127.5 kHz (bellows-voice HANDOFF);
-- pinning bellows-voice's CI checkout of bellowsjs to a ref once bellowsjs is pushed;
-- removing the agents' worktrees under `.claude/worktrees` (untracked; their branches are merged).
+**What the 1.0 audit (2026-12-11) changed and checked.**
 
-Prepared on `main` and NOT published, waiting for the owner's explicit yes:
+- **Types under node16 and nodenext.** The shipped `.d.ts` imported each other without file
+  extensions; a Node ESM project got errors, and with `skipLibCheck` every bellowsjs type was
+  silently `any` (true of every published version). `postbuild.mjs` now writes each relative
+  import's file, and `package.test.ts` type-checks a consumer under node16, nodenext, bundler and
+  node10, failing if the types ever go to `any`.
+- **Ten internals out of the export list** (AUDIT-2's open export finding, closed): the Ogg and Opus
+  container helpers, the MIDI VLQ codecs, `kWeightingCoeffs` and `sfzNoteValue`. No repository
+  used them.
+- **A boot fallback says why**, with `console.warn` and in `b.kernelErrors`, as the README already
+  claimed. The Vite dev server's fallback used to be silent.
+- **The packed tarball, as a user gets it**, in headless Chrome:
+  - raw ESM, with and without the `application/wasm` type;
+  - the standalone script tag;
+  - a Vite production build with no options (it copies the module);
+  - Vite build and dev with `?url`.
+  All of those play the module and render identically to the TypeScript. The Vite dev server with
+  no options falls back and now says so. A direct output routes out of the master under both
+  kernels. Plain Node imports it and renders. The scratch harness was
+  `scratchpad/consumer/driver.mjs`; the gates that matter from it are now tests.
+- **The voice on 1.0.0**: typecheck clean and 662 tests against the tarball. A spoken line renders
+  identically through KernelEngine and the module's kernel. In Chrome it speaks under the default
+  kernel, `dsp: 'js'`, and with `voiceWasm`.
+- **Stale generated file**: `apps/workbench/src/lib/sim/sources.gen.ts` had not been regenerated
+  after the ports merge changed the presets example (`f7e828c`), so CI's `gen:sim` gate would have
+  failed on push.
+- **Speed re-measured.** Three runs on a busy machine put the whole mix at 1.4 to 1.6 times the
+  TypeScript; the docs claimed 1.8 to 6.6 times on the effects, and the measured range is about
+  even to 5.8. The claims now quote what was measured.
+- The full VERIFY block (docs/KICKOFF.md, now matching CI step for step) passes on the release tree.
 
-- **bellowsjs 0.5.3**: `BellowsPlugin.directIO` (a plugin kernel that routes direct inputs and outputs
-  keeps `boot({ outputs, inputs })`), `KernelHook.builtinEngine` and `builtinEffect` (a plugin falls
-  back to the TypeScript unit), a channel created with a non-finite param taking that param's
-  default, the filter's 24 dB slope starting clean and its ladder no longer keeping the bandpass's
-  1/Q scale, and the 2026-12-06 audit fixes (CHANGELOG).
-- **bellows-wasm 0.3.0**: the `filter` effect, direct I/O in the module's kernel, and the module built
-  in double precision so it plays the TypeScript's samples bit for bit (below).
-- **Bellows (embedded), not released since 0.1.2 (2026-08-20)**: 81 headers against 0.1.2's 51 (the
-  engines and effects ported on 11-23, analysis, the file readers, patterns, time, the transport,
-  progressions, voice leading, Scala), the compute type `BELLOWS_REAL`, `BELLOWS_BOUNDED_HIGH_FREQ`,
-  the S3 floor and reciprocal paths, and the parity fixes. That is a minor release, and 0.2.0 is
-  suggested rather than 0.1.3; the version is the owner's call. At release, bump
-  `library.properties` and `library.json`, regenerate `llm-embedded.txt` (its title reads the
-  version from `library.properties`), and follow the embedded ritual at the end of this file.
-- **Release order**: push bellowsjs first, then bellows-voice (its `cpp` CI job builds against
-  bellowsjs `main` from GitHub, which lacks `BELLOWS_REAL` until this push); publish bellowsjs
-  0.5.3; publish bellows-wasm 0.3.0 (it
-  peers on bellowsjs `<0.6`); bump `apps/workbench`'s `bellows-wasm-npm` alias to `^0.3.0` and its
-  `bellows-voice` to `^0.8.0` (published 2026-11-23; the site still asks for `^0.7.3`, which does not
-  take it, and the lab is already ready for its `probe` param) and install; deploy (`doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`). The workbench takes the
-  module from npm under that alias because the DigitalOcean build has no clang or rust-lld.
+**Release order, and why it is this order.** Each step needs the one before it on npm; nothing is
+pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
+
+1. `cd packages/bellows && npm publish --otp=<code>`. `prepack` builds with the module required and
+   runs `check-wasm`.
+2. `cd packages/bellows-wasm && npm publish --otp=<code>`.
+3. bellows-voice: move its `bellowsjs` devDependency to `^1.0.0`, `npm install`, `npm run build`
+   (it rewrites `src/worklet-code.gen.ts`; commit it), `npm test`, commit, tag `v0.9.0`, then
+   `npm publish`. Wait until its tarball URL answers 200 (its HANDOFF has the URL).
+4. Here: `apps/workbench/package.json` takes `bellows-voice` `^0.9.0` and `bellows-wasm-npm`
+   `npm:bellows-wasm@^1.0.0`; `npm install` (the lockfile regenerates without peer conflicts now),
+   `npm run gen:llm -w apps/workbench`, the site checks, commit. Tag `v1.0.0`, push `main` with tags.
+5. Push bellows-voice `main` with its tag. Its `cpp` CI job builds against bellowsjs `main` from
+   GitHub, which has `BELLOWS_REAL` only after step 4.
+6. Deploy the site: `doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`.
+7. The embedded release, independent of the rest: the ritual at the end of this file (mirror,
+   tag `0.2.0`, `pio pkg publish` from `packages/bellows-embedded`), then install the published
+   0.2.0 into an empty sketchbook and compile every example, as its README says was last done at
+   0.1.2.
+
+**Still waiting on the owner.**
+
+- The yes for the steps above, and the npm one-time codes.
+- The voice's `MOD_RING` growing to 1024 above 127.5 kHz (bellows-voice HANDOFF).
+- Pinning bellows-voice's CI checkout of bellowsjs to a ref once bellowsjs is pushed.
+- Removing the agents' worktrees under `.claude/worktrees` (untracked; their branches are merged).
 
 **What happened, in order.**
 
@@ -1317,7 +1353,7 @@ the same as anyone being able to use it.
     `arduino-cli` prints on failure too, and called two broken examples fine. The 0.1.1 run on
     2026-08-20 also diffed the zip against the mirror clone that had been compiled by hand,
     `diff -rq` reporting only `.git` and `.gitignore`.
-- Library test suite: 101 files, 1497 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
+- Library test suite: 101 files, 1498 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
 - `tsc --noEmit` clean. Build: `npm run build -w packages/bellows` runs worklet generation, vite (ESM + standalone IIFE), declaration emit, and writes `dist/worklet.js`.
 - The Vue workbench builds clean (`vite build`) and type-checks clean (`npm run typecheck -w apps/workbench`, which CI runs as its own step; deliberately not inside the build script, because `.do/app.yaml` deploys the site by running that script and the site's deploy should not hang on a type check). Verified live in Chrome: bench plays and evolves seeded pieces, engine hot-swap works mid-phrase, 8-bar WAV export rendered in about 1.4 s while playing, code mode runs its examples. Its 60 examples are checked against the built library by `npm run check:examples -w apps/workbench`, in CI.
 - Embedded: 61 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 35 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.
@@ -1616,7 +1652,7 @@ before the list was renumbered and a dangling one after.
 | `npm run size` | flash and RAM per sketch, `cortex-m7` or `cortex-m4` | the whole no-registry design argument |
 | `./tools/check-header.sh <h>` | one header compiles standalone, `-Wall -Wextra` | header hygiene; note it instantiates nothing |
 | `node tools/gen-tables.mjs --check` | generated headers match the TypeScript ParamSpecs | new `Eq6` class the moment it appeared |
-| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and ten files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 639 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
+| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and ten files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 640 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
 | `npx vitest run test/integration/engine-tuning.test.ts` | every pitched engine plays the note it was given, to 2 cents | proves the fractional-delay tuning is real: an integer-rounded loop is 28 cents flat at E7 |
 | `npm run check:catalogue` (workbench) | the four simulator lists agree: `FIRMWARES`, the `case` labels in `buildVoice`, `VOICE_CAVEATS`, `GROUP_ORDER` | nothing yet; built the day three entries were added, because both failures are silent |
 | `npm run check:presets` (workbench) | all 50 presets render offline: audible, finite, at pitch, naming only registered parameters | nothing yet; the mutation that renames a preset parameter leaves it audible at the right pitch and nothing else catches it |

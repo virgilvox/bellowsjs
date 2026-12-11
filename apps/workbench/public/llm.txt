@@ -1,4 +1,4 @@
-# bellowsjs 0.5.3 LLM reference
+# bellowsjs 1.0.0 LLM reference
 
 bellowsjs is a browser-native audio engine for synthesis, samples, sequencing,
 analysis, and I/O. One AudioWorklet kernel hosts every voice and effect; musical
@@ -8,7 +8,7 @@ in Node. Every stochastic decision flows from named, seeded PRNG streams.
 License MIT. Site: https://bellows.live  Repo: https://github.com/virgilvox/bellowsjs
 
 This file is generated from the library source and its type declarations.
-Everything in it is exact for version 0.5.3.
+Everything in it is exact for version 1.0.0.
 
 ## Install and import
 
@@ -23,7 +23,7 @@ singer() cannot see the plugin and throws. Import bellowsjs only through the
 mapped name:
 
   <script type="importmap">
-    { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@0.5/dist/bellows.js" } }
+    { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@1.0/dist/bellows.js" } }
   </script>
   <script type="module">
     import { Bellows } from 'bellowsjs';
@@ -104,18 +104,18 @@ Notes on the model:
 
 Facade declaration (exact, from dist/bellows.d.ts):
 
-import type { EngineDef, EffectDef, NamedRng, TimeValue, KernelEvent } from './types';
-import { mtof } from './types';
-import { type TickCallback } from './core/scheduler';
-import { Transport } from './seq/transport';
-import { type Meter } from './seq/time';
-import { Scale } from './theory/scales';
-import { Tuning } from './theory/tuning';
-import { type WasmSource } from './kernel/wasm';
-import type { FxSpec, KernelMessage, MeterFrame, SamplerZoneData } from './kernel/messages';
-import type { RenderedAudio } from './render/offline';
-import { SoundFont } from './io/sf2';
-import { type BellowsPlugin } from './kernel/plugin';
+import type { EngineDef, EffectDef, NamedRng, TimeValue, KernelEvent } from './types.js';
+import { mtof } from './types.js';
+import { type TickCallback } from './core/scheduler.js';
+import { Transport } from './seq/transport.js';
+import { type Meter } from './seq/time.js';
+import { Scale } from './theory/scales.js';
+import { Tuning } from './theory/tuning.js';
+import { type WasmSource } from './kernel/wasm.js';
+import type { FxSpec, KernelMessage, MeterFrame, SamplerZoneData } from './kernel/messages.js';
+import type { RenderedAudio } from './render/offline.js';
+import { SoundFont } from './io/sf2.js';
+import { type BellowsPlugin } from './kernel/plugin.js';
 export interface BootOptions {
     seed?: string;
     context?: AudioContext;

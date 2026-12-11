@@ -13,7 +13,7 @@ By the end of this page you can render any score in WebAssembly without changing
 
 ## Built into bellowsjs
 
-From the release after 0.5.3, bellowsjs carries the module itself (\`dist/bellows.wasm\`, exported as \`bellowsjs/bellows.wasm\`) and plays its kernel by default, with no plugin. \`Bellows.boot()\` compiles the module on the main thread and hands it to the worklet. Anything that stops it falls back to the TypeScript kernel with a warning in the console:
+From 1.0.0, bellowsjs carries the module itself (\`dist/bellows.wasm\`, exported as \`bellowsjs/bellows.wasm\`) and plays its kernel by default, with no plugin. \`Bellows.boot()\` compiles the module on the main thread and hands it to the worklet. Anything that stops it falls back to the TypeScript kernel with a warning in the console:
 
 - no WebAssembly;
 - a Content Security Policy without \`'wasm-unsafe-eval'\`;
@@ -44,8 +44,9 @@ The standalone script build looks for \`bellows.wasm\` beside itself. \`b.render
 The bellows-wasm plugin below covers the rest:
 
 - the module's units beside the TypeScript ones;
-- its kernel on the calling thread for \`renderOffline\`;
-- the module with bellowsjs 0.5.x.
+- its kernel on the calling thread for \`renderOffline\`.
+
+bellows-wasm 1.x goes with bellowsjs 1.x; for bellowsjs 0.5, use bellows-wasm 0.2.
 
 A plugin kernel takes precedence over the built-in module. This site boots with \`dsp: 'js'\`, so its switch is the plugin's kernel.
 
@@ -73,7 +74,7 @@ With \`{ kernel: true }\` the whole render runs in the module: the event queue a
 
 Anything the module does not carry still plays: the singing voice from bellows-voice, a def of your own from [Custom DSP](/docs/custom-dsp), another plugin's engine, or a builtin you replaced with \`registerEngine\`. The kernel calls it in JavaScript at the point the TypeScript kernel would, inside the same render, so it sounds exactly as it does there. The module's buffers are sized for 192 kHz; at a higher rate the TypeScript's own units and kernel play, bit for bit as without the plugin.
 
-The kernel is chosen when the worklet starts, so the plugin goes to \`Bellows.boot\`; \`b.use()\` refuses it once the instance is running. \`b.render()\` renders with the same kernel as live playback. It needs bellowsjs 0.5.1 or later.
+The kernel is chosen when the worklet starts, so the plugin goes to \`Bellows.boot\`; \`b.use()\` refuses it once the instance is running. \`b.render()\` renders with the same kernel as live playback.
 
 Direct outputs and inputs work here too. Boot with \`outputs\` and \`inputs\` beside the plugin, and \`route(k)\`, \`outputNode(k)\` and \`inputChannel(k)\` behave as they do with the TypeScript kernel, the routing done in the module:
 
@@ -83,8 +84,6 @@ b.voice('va').route(1);                   // out of the master, into output 1
 b.inputChannel(1).fx('filter', 'plate');  // any Web Audio source through the module's effects
 \`\`\`
 
-That needs bellowsjs 0.5.3 or later and bellows-wasm 0.3. Under the module's kernel with 0.5.2, \`b.outputs\` and \`b.inputs\` read 0 and \`route(k)\`, \`outputNode(k)\` and \`inputChannel(k)\` throw; 0.5.1 has none of them.
-
 ## Beside the TypeScript units
 
 \`\`\`js
@@ -93,7 +92,7 @@ const ts = b.voice('va');
 const wasm = b.voice('wasm-va');   // the same params, the same seed
 \`\`\`
 
-Without the option, each unit registers as \`wasm-\` plus its id (\`wasm-va\`, \`wasm-plate\`) and plays inside the TypeScript kernel, for listening to the two side by side. \`bellowsWasm({ replace: true })\` registers them under the TypeScript ids instead. This mode can be added after boot with \`await b.use(bellowsWasm())\`. The sampler is the exception: it plays registered banks, so it runs in the module only in kernel mode. Above 192 kHz a unit asked for in this mode is the TypeScript's with bellowsjs 0.5.3 or later; with 0.5.2, creating it throws.
+Without the option, each unit registers as \`wasm-\` plus its id (\`wasm-va\`, \`wasm-plate\`) and plays inside the TypeScript kernel, for listening to the two side by side. \`bellowsWasm({ replace: true })\` registers them under the TypeScript ids instead. This mode can be added after boot with \`await b.use(bellowsWasm())\`. The sampler is the exception: it plays registered banks, so it runs in the module only in kernel mode. Above 192 kHz a unit asked for in this mode is the TypeScript's.
 
 ## On the calling thread
 
@@ -117,7 +116,7 @@ The kernel is exact too. On scores whose units all run in JavaScript, so that on
 
 ## Speed
 
-Measured on one Apple machine under Node 22 at 48 kHz, with the WebAssembly kernel: engines ran 1.0 to 2.4 times as fast as the TypeScript at eight voices, effects 1.8 to 6.6 times (the plate most), and a mix of 18 channels with an effect each, two buses and a master chain 1.4 times as fast. Matching the TypeScript exactly costs some speed: the float build ran that mix 1.8 times as fast. Run the package's \`test/bench.mjs\` on your own hardware rather than quoting these.
+Measured on one Apple machine under Node 22 at 48 kHz, with the WebAssembly kernel, three runs on 2026-12-11 while the machine was busy with other work: a mix of 18 channels with an effect each, two buses and a master chain ran 1.4 to 1.6 times as fast as the TypeScript (an earlier run measured 1.14). Single engines at eight voices ran from even (the VA and the harmonic engine, where libm's double tanh and pow dominate) to 2.2 times (west coast). Effects measured alone ran from about even (the compressor and the saturator, which cost little beside the source they are measured over) to 5.8 times (the plate). Matching the TypeScript exactly costs some speed: the float build ran that mix 1.8 times as fast. Run the package's \`test/bench.mjs\` on your own hardware rather than quoting these.
 
 ## Limits
 

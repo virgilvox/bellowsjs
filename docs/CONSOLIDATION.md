@@ -171,15 +171,16 @@ uses the TypeScript.
 
 **Left for phase 4:**
 - The analysis entry phase 3 names.
-- A version for the release. This changes the default path, so 0.6.0 fits. bellows-wasm 0.3.0
-  and bellows-voice 0.8.0 declare `bellowsjs <0.6.0` as a peer.
+- A version for the release: decided on 2026-12-11 as bellowsjs 1.0.0, with bellows-wasm 1.0.0
+  (peer `^1.0.0`) and bellows-voice 0.9.0 (peer `>=0.5.0 <2.0.0`). Every earlier release of the
+  two declared `bellowsjs <0.6.0`, so they publish right after it (docs/HANDOFF.md has the order).
 
 ### 5. The TypeScript DSP retires
 
 When phases 2 to 4 have shipped: the TypeScript engines, effects and DSP become a test fixture
 rather than library code, the parity tests become golden tests on WebAssembly renders (bit-exact
 across browsers, which TypeScript goldens never were), and `bellowsjs` ships the facade, the
-kernel glue and the module. The 1,497 TypeScript tests split: the facade, scheduler, theory and
+kernel glue and the module. The 1,498 TypeScript tests split: the facade, scheduler, theory and
 I/O tests stay; the unit tests run against the module.
 
 **What it takes, measured against the code on 2026-12-10.** Four things stand between phase 4

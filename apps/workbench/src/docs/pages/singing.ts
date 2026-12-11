@@ -27,11 +27,11 @@ In a single HTML file with no bundler, load both from a CDN and map the name \`b
 
 \`\`\`html
 <script type="importmap">
-  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@0.5/dist/bellows.js" } }
+  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@1/dist/bellows.js" } }
 </script>
 <script type="module">
   import { Bellows } from 'bellowsjs';
-  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.7/dist/index.js';
+  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.9/dist/index.js';
   document.querySelector('#go').onclick = async () => {
     const b = await Bellows.boot({ plugins: [voice] });
     singer(b, { body: 1 }).speak('Hello from a single file.');

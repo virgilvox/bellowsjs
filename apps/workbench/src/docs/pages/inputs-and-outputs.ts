@@ -61,7 +61,7 @@ The two halves combine. An input channel can be routed to a direct output, which
 
 ## Under a plugin kernel
 
-A plugin can bring its own kernel ([WebAssembly](/docs/webassembly) is one). Such a kernel routes direct inputs and outputs only if its plugin declares \`directIO\`; bellows-wasm 0.3 does, with bellowsjs 0.5.3 or later. Under any other plugin kernel \`b.outputs\` and \`b.inputs\` read 0, \`route()\`, \`outputNode()\` and \`inputChannel()\` throw, and every channel stays in the master.
+The WebAssembly kernel bellowsjs plays by default routes them as the TypeScript one does. A plugin can bring its own kernel ([WebAssembly](/docs/webassembly) has one). Such a kernel routes direct inputs and outputs only if its plugin declares \`directIO\`, as bellows-wasm does. Under any other plugin kernel \`b.outputs\` and \`b.inputs\` read 0, \`route()\`, \`outputNode()\` and \`inputChannel()\` throw, and every channel stays in the master.
 
 Notes come in over [MIDI](/docs/midi) and sound comes in and goes out here. To go further and extend the engine itself, write your own units: [Custom DSP](/docs/custom-dsp).
 `,

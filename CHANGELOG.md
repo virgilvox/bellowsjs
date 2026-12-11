@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
-bellowsjs plays its kernel in WebAssembly by default. The module that bellows-wasm carries as a
-plugin now ships inside bellowsjs, and `Bellows.boot()` plays on it, with the TypeScript kernel as
-the fallback. A score needs no changes. How closely the module matches the TypeScript, and the
-few last-bit differences of libm, are on the WebAssembly page of the docs.
+The first stable release. bellowsjs plays its kernel in WebAssembly by default: the module that
+bellows-wasm carried as a plugin now ships inside bellowsjs, and `Bellows.boot()` plays on it,
+with the TypeScript kernel as the fallback. A score needs no changes. How closely the module
+matches the TypeScript, and the few last-bit differences of libm, are on the WebAssembly page of
+the docs. From this release the exported names and their documented behaviour follow semantic
+versioning; the list is `PUBLIC_API` in `packages/bellows/test/integration/package.test.ts`.
+
+0.5.3 was prepared and never published. Its changes are part of this release and are listed
+here. bellows-wasm goes to 1.0.0 with it, with the peer `bellowsjs ^1.0.0`, and bellows-voice to
+0.9.0, whose peer range `>=0.5.0 <2.0.0` takes 0.5 or 1.x.
 
 ### Added
 
@@ -30,6 +36,48 @@ few last-bit differences of libm, are on the WebAssembly page of the docs.
   - `wasm` takes a URL, a Response, bytes or a compiled `WebAssembly.Module`, for hosts that serve
     the file elsewhere. Under Vite, `import wasm from 'bellowsjs/bellows.wasm?url'`.
 - **`b.dsp`** reads `'wasm'`, `'js'` or `'plugin'`.
+- **`BellowsPlugin.directIO`.** A kernel plugin that routes direct inputs and outputs as
+  KernelEngine does says so with `directIO: true`, and an instance booted with it keeps
+  `Bellows.boot({ outputs, inputs })`: `b.outputs`, `b.inputs`, `route()`, `outputNode()` and
+  `inputChannel()` work as they do without a plugin kernel. bellows-wasm declares it, so its
+  WebAssembly kernel routes them. A kernel plugin without the field has none, as in 0.5.2.
+- **`KernelHook.builtinEngine` and `builtinEffect`.** The worklet's plugin hook hands a plugin the
+  TypeScript def for a builtin id, so a plugin unit that cannot serve a request (bellows-wasm at a
+  rate above its 192 kHz) gives the TypeScript's voice or effect instead.
+
+### Changed
+
+- **A fallback says why.** When `Bellows.boot()` falls back to the TypeScript (the module did not
+  load, or the browser cannot hand it to an AudioWorklet), it says so once with `console.warn`
+  and in `b.kernelErrors`. It used to fall back silently, which hid a misconfigured host such as
+  Vite's dev server; `boot({ dsp: 'js' })` asks for the TypeScript and says nothing.
+
+### Removed
+
+- **Ten internals of other functions are no longer exported.** `oggCrc`, `buildOggPage`,
+  `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` are the container behind
+  `encodeAudio`; `encodeVlq` and `decodeVlq` are the MIDI file format's; `kWeightingCoeffs` is
+  `LoudnessMeter`'s and `sfzNoteValue` is `parseSfz`'s. None was documented. The functions they
+  serve are unchanged.
+
+### Fixed
+
+- **Types under node16 and nodenext resolution.** The declaration files imported each other
+  without file extensions, which TypeScript's node16 and nodenext resolution refuse: a Node ESM
+  project saw errors, and with `skipLibCheck` every type from the package was silently `any`. The
+  build now gives each import its file, and a test type-checks a consumer under node16, nodenext,
+  bundler and node10 resolution.
+- **A non-finite param at creation is the default.** `createChannel` (`b.channel(engine, params)`)
+  passed a NaN or an infinity straight to the engine's constructor, where setParam's guard never
+  sees it; a NaN cutoff or decay played NaN from the first sample. The voice pool now drops it, as
+  setParam does, and the engine takes its default: every engine renders exactly what it renders
+  without that param.
+- **`filter`: 24 dB after 12.** Turning `slope` back on ran the second stage from the state it
+  held when it was switched off, so a filter that had rung at 24 dB, played at 12 and returned
+  to 24 burst on silence (a peak of 14.7 in the test). The second stage now starts clean.
+- **`filter`: the ladder after a bandpass.** Switching `type` from bandpass (2) to the ladder (9)
+  kept the bandpass's 1/Q output scale on the ladder, so at resonance 0.9 a live switch left it
+  23 dB quiet. A filter created as a ladder, and every other switch, were unaffected.
 
 ### Embedded and WebAssembly
 
@@ -84,41 +132,6 @@ few last-bit differences of libm, are on the WebAssembly page of the docs.
   - rows set every param off its default, reset() units mid-stream, and send internParam;
   - the MIDI byte parser gate is 4,113 rows;
   - `tables.mjs` covers the Scale methods.
-
-## 0.5.3
-
-A plugin kernel can route direct inputs and outputs, two fixes to the filter effect (the ladder
-plays at its own level after a switch from bandpass, and 24 dB starts clean after 12), and a
-channel created with a non-finite param takes that param's default. Nothing else in bellowsjs
-changes.
-
-### Added
-
-- **`BellowsPlugin.directIO`.** A kernel plugin that routes direct inputs and outputs as
-  KernelEngine does says so with `directIO: true`, and an instance booted with it keeps
-  `Bellows.boot({ outputs, inputs })`: `b.outputs`, `b.inputs`, `route()`, `outputNode()` and
-  `inputChannel()` work as they do without a plugin kernel. bellows-wasm 0.3 declares it, so its
-  WebAssembly kernel routes them. A kernel plugin without the field has none, as in 0.5.2.
-- **`KernelHook.builtinEngine` and `builtinEffect`.** The worklet's plugin hook hands a plugin the
-  TypeScript def for a builtin id, so a plugin unit that cannot serve a request (bellows-wasm at a
-  rate above its 192 kHz) gives the TypeScript's voice or effect instead.
-
-### Fixed
-
-- **A non-finite param at creation is the default.** `createChannel` (`b.channel(engine, params)`)
-  passed a NaN or an infinity straight to the engine's constructor, where setParam's guard never
-  sees it; a NaN cutoff or decay played NaN from the first sample. The voice pool now drops it, as
-  setParam does, and the engine takes its default: every engine renders exactly what it renders
-  without that param.
-- **`filter`: 24 dB after 12.** Turning `slope` back on ran the second stage from the state it
-  held when it was switched off, so a filter that had rung at 24 dB, played at 12 and returned
-  to 24 burst on silence (a peak of 14.7 in the test). The second stage now starts clean.
-- **`filter`: the ladder after a bandpass.** Switching `type` from bandpass (2) to the ladder (9)
-  kept the bandpass's 1/Q output scale on the ladder, so at resonance 0.9 a live switch left it
-  23 dB quiet. A filter created as a ladder, and every other switch, were unaffected.
-
-### Embedded and WebAssembly (bellows-embedded, bellows-wasm 0.3)
-
 - **bellows-wasm plays the TypeScript's samples.** bellows-embedded gains a compute type,
   `BELLOWS_REAL` (float by default): built double, every unit computes in double where the
   TypeScript does and rounds to float exactly where the TypeScript writes a Float32Array, with the
@@ -130,8 +143,9 @@ changes.
   most 1e-12 on a unit row and 3.5e-9 on the whole mix (the harmonic engine's Math.pow through a
   feedback delay network), and every one of them is identical with the TypeScript computing
   through musl. Its parity gates are exact. Modal went from 1.6e-2 to identical, west coast from
-  1.1e-2, the VA from 2.5e-3. The module is 607 KiB, stripped of names at link time; through the
-  kernel it is 1.0 to 6.6 times as fast as the TypeScript, where the float build was 1.4 to 6.7.
+  1.1e-2, the VA from 2.5e-3. The module is about 610 KiB, stripped of names at link time. Through the
+  kernel a whole mix ran 1.4 to 1.6 times as fast as the TypeScript on one Apple machine (the
+  bellows-wasm README has the figures).
 - **Every pow is musl's pow.** clang at -O2 turned `pow(2, x)` into `exp2(x)`, which differs from
   pow in the last bit on about one argument in ten, so the double build's PowTwo, CentsRatio and
   SemisRatio did not compute what Math.pow computes. The wasm build passes `-fno-builtin-pow`.

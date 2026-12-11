@@ -3,12 +3,13 @@
 Every bellowsjs engine and effect, and the kernel that plays them, compiled to WebAssembly from
 the bellows-embedded C++ and loaded as a bellowsjs plugin. It runs two ways.
 
-bellowsjs itself ships this module from the release after 0.5.3 and plays its kernel by default,
-with no plugin (see the bellowsjs README, "In WebAssembly"). This plugin remains the way to:
+bellowsjs itself ships this module from 1.0.0 and plays its kernel by default, with no plugin
+(see the bellowsjs README, "In WebAssembly"). This plugin remains the way to:
 
 - play the module's units beside the TypeScript ones;
-- run the module's kernel on the calling thread, for `renderOffline` in Node;
-- get the module with bellowsjs 0.5.x.
+- run the module's kernel on the calling thread, for `renderOffline` in Node.
+
+bellows-wasm 1.x goes with bellowsjs 1.x. For bellowsjs 0.5, use bellows-wasm 0.2.
 
 A plugin kernel takes precedence over the built-in module.
 
@@ -28,13 +29,11 @@ A unit the module does not carry (the singing voice from bellows-voice, a tier 3
 engine, or a builtin someone replaced with `registerEngine`) still plays: the kernel calls it in
 JavaScript at the point the TypeScript kernel would, so it sounds as it does there. The kernel is
 chosen when the worklet processor is built, so the plugin goes to `Bellows.boot`, not `b.use()`,
-and `b.render()` uses the same kernel. Needs bellowsjs 0.5.1 or later.
+and `b.render()` uses the same kernel.
 
 Direct outputs and inputs work in the module's kernel as in the TypeScript one: boot with
 `outputs` and `inputs` beside the plugin, and `route(k)`, `outputNode(k)` and `inputChannel(k)`
-do what the bellowsjs README says. That needs bellowsjs 0.5.3 or later, the first to let a plugin
-kernel keep them. Under the module's kernel with 0.5.2, `b.outputs` and `b.inputs` read 0 and
-`route(k)`, `outputNode(k)` and `inputChannel(k)` throw; 0.5.1 has none of them.
+do what the bellowsjs README says.
 
 ```js
 const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })], outputs: 1, inputs: 1 });
@@ -68,7 +67,7 @@ modal, westcoast, formant, granular, harmonic, and the sampler, which plays the 
 registers (`sampler:<id>`, and `granular:<id>` for grain banks). 25 effects: delay, tapeDelay,
 multitap, fdn, plate, compressor, limiter, gate, transient, chorus, flanger, phaser, tremolo,
 autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, robot, whisper,
-denoise. That is every unit bellowsjs 0.5.3 registers. The singing voice lives in bellows-voice
+denoise. That is every unit bellowsjs 1.0 registers. The singing voice lives in bellows-voice
 and plays in JavaScript.
 
 The module is 610 KiB, 52 percent of it the wavetable morph table (320 KiB) at the 2048 points
@@ -126,9 +125,8 @@ registered for an id the module carries, and "foreign" otherwise.
 
 Templates sized by a sample rate are built at 192 kHz, so one module serves every rate a
 browser runs at, and each unit takes its timing from the rate it is created with. Above 192 kHz
-(`bw_max_rate`) the module declines. With bellowsjs 0.5.3 or later a voice or effect asked for
-there is the TypeScript's, through the hook's `builtinEngine` and `builtinEffect`; with 0.5.2 or
-earlier, in the per-unit mode, creating it throws. The module's kernel declines in every version:
+(`bw_max_rate`) the module declines. A voice or effect asked for there is the TypeScript's,
+through the hook's `builtinEngine` and `builtinEffect`. The module's kernel declines too:
 the worklet processor runs KernelEngine in its place, and on the calling thread the plugin's
 factory returns a KernelEngine. A param that is not finite at creation is dropped, as the
 TypeScript's voice pool drops it, and the unit takes its default. A sample bank
@@ -192,11 +190,13 @@ outputs score, oscillators feeding two inputs, renders each output through the r
 with both kernels, and they give the same samples.
 
 Through the kernel on one Apple arm64 machine under Node 22, eight voices or one effect at
-48 kHz, the double module ran 1.0 to 2.4 times as fast as the TypeScript on the engines (the VA
-level, where libm's double tanh and pow dominate) and 1.8 to 6.6 times on the effects (the plate
-most), and a whole mix of 18 channels with an effect each, two buses and a master chain 1.4 times
-as fast. The float build ran that mix 1.8 times as fast; exactness costs that much. Run
-`test/bench.mjs` rather than quote these.
+48 kHz, three runs on 2026-12-11 while the machine was busy with other work: a whole mix of 18
+channels with an effect each, two buses and a master chain ran 1.4 to 1.6 times as fast as the
+TypeScript (an earlier run measured 1.14). Single engines ran from even (the VA and the harmonic
+engine, where libm's double tanh and pow dominate) to 2.2 times (west coast), and effects alone
+from about even (the compressor and the saturator, which cost little beside the source they are
+measured over) to 5.8 times (the plate). The float build ran the mix 1.8 times as fast on
+2026-12-10; exactness costs that much. Run `test/bench.mjs` rather than quote these.
 
 ## Building
 

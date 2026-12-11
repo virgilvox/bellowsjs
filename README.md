@@ -41,11 +41,11 @@ With the singing voice, map the name `bellowsjs` with an import map: [bellows-vo
 
 ```html
 <script type="importmap">
-  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@0.5/dist/bellows.js" } }
+  { "imports": { "bellowsjs": "https://cdn.jsdelivr.net/npm/bellowsjs@1/dist/bellows.js" } }
 </script>
 <script type="module">
   import { Bellows } from 'bellowsjs';
-  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.4/dist/index.js';
+  import { voice, singer } from 'https://cdn.jsdelivr.net/npm/bellows-voice@0.9/dist/index.js';
   document.querySelector('#go').onclick = async () => {
     const b = await Bellows.boot({ plugins: [voice] });
     singer(b, { body: 1 }).speak('Hello from a single file.');
@@ -147,6 +147,27 @@ const audio = await b.render({ bars: 16 });
 const wav = audio.wav(24); // ArrayBuffer, ready to download
 ```
 
+## Into and out of a Web Audio graph
+
+By default everything bellows plays meets in one master and leaves through `b.analyser`. Ask for direct outputs and inputs at boot and channels can leave or enter the kernel on their own:
+
+```js
+const b = await Bellows.boot({ outputs: 2, inputs: 1 });
+
+const lead = b.voice('va').route(1);           // out of the master, into output 1
+b.outputNode(1).connect(myConvolver);          // your own Web Audio graph from here
+
+const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+b.ctx.createMediaStreamSource(mic).connect(b.inputNode(1));
+b.inputChannel(1).fx(['filter', { type: 9, cutoff: 800, resonance: 0.6 }], 'plate');
+```
+
+`route(0)` puts a channel back in the master. An offline render has neither: every channel renders in the master and input channels are silent. The WebAssembly kernel bellowsjs plays by default has them too. A plugin kernel has them when its plugin declares `directIO`, as bellows-wasm's does; with any other plugin kernel every channel stays in the master.
+
+## Upgrading to 1.0.0
+
+A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" above). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
+
 ## Upgrading to 0.5.0
 
 The singing voice moved to its own package, [bellows-voice](https://github.com/virgilvox/bellows-voice), with its history, and sounds exactly as it did. `npm install bellows-voice`, boot with `Bellows.boot({ plugins: [voice] })`, and replace `b.voice('vocal', params)` with `singer(b, params)`; `sing()` and `speak()` are the singer's, and so are `dictionary` and `accent` (they were `b.dictionary` and `b.accent`). The lyric layer, `VOCAL_PHONEMES`, `vocalEngine`, `GlottalSource` and the `CritDamp` units are exported from bellows-voice now. A page that does not sing is about half the size it was: the standalone bundle went from 211957 to 116924 gzipped bytes.
@@ -187,8 +208,7 @@ AudioWorklet is required (Chrome 66+, Firefox 76+, Safari 14.1+). Web MIDI is Ch
 
 ## In WebAssembly
 
-bellowsjs plays its kernel in WebAssembly where it can (from the release after 0.5.3; see the
-changelog). The package carries `bellows.wasm`, every engine and effect and the kernel that plays
+bellowsjs plays its kernel in WebAssembly where it can (from 1.0.0). The package carries `bellows.wasm`, every engine and effect and the kernel that plays
 them, compiled from the C++ port below in double so that it plays the TypeScript's samples.
 `Bellows.boot()` compiles it on the main thread and hands it to the worklet. If anything stops
 that, the TypeScript kernel plays instead and the console says why:

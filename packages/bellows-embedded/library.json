@@ -1,6 +1,6 @@
 {
   "name": "Bellows",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Header-only audio synthesis, analysis, music theory, sequencing and audio and MIDI file reading for 32-bit microcontrollers. The DSP core of bellowsjs, with no allocation and no global registry: include one header and you link one engine.",
   "keywords": [
     "audio",
