@@ -109,7 +109,10 @@ struct KernelEvent {
   real c;
 };
 
-static_assert(sizeof(KernelEvent) == 16, "KernelEvent must stay 16 bytes on the wire");
+/* b and c are the compute type, so the double build's event is 24 bytes; the float build's is the
+ * 16 the wire carries. */
+static_assert(sizeof(KernelEvent) == 8 + 2 * sizeof(real),
+              "KernelEvent must stay 16 bytes on the wire (24 in the double build)");
 static_assert(__is_trivially_copyable(KernelEvent), "KernelEvent must be memcpy-able");
 
 /* A kernel with this accept id takes every event whatever its target. */

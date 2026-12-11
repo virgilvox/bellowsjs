@@ -6,7 +6,8 @@
  *                       with BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
  *   build/include/      the wavetable morph table at 2048 points, the length the TypeScript
  *                       engine builds (tools/module.mjs). The embedded header ships 512 to fit a
- *                       small part's flash; the 2048-point table is 327,680 bytes of the module.
+ *                       small part's flash; the 2048-point table is 327,680 bytes, 53 percent of
+ *                       the stripped module (621,255 bytes on 2026-12-10).
  *   dist/index.js       the plugin: the module as base64, the manifest, src/install.js once as
  *                       code for the calling thread and once as the text of the worklet script
  *   dist/index.d.ts     its types
@@ -37,6 +38,10 @@ const stripExports = (src) => src.replace(/^export \{[^}]*\};?\s*$/m, '');
 const installSrc = stripExports(readFileSync(join(PKG, 'src', 'install.js'), 'utf8'));
 const kernelSrc = stripExports(readFileSync(join(PKG, 'src', 'kernel.js'), 'utf8'));
 const version = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')).version;
+/* the highest rate the module serves, read from the module itself (bw_max_rate) */
+const probe = new WebAssembly.Module(bytes);
+const stubs = { env: Object.fromEntries(WebAssembly.Module.imports(probe).map((i) => [i.name, () => {}])) };
+const maxRate = new WebAssembly.Instance(probe, stubs).exports.bw_max_rate();
 
 const js = `/*! bellows-wasm ${version} | MIT | the bellows-embedded C++ engines and effects as WebAssembly */
 import * as bellows from 'bellowsjs';
@@ -45,6 +50,8 @@ const WASM = ${JSON.stringify(bytes.toString('base64'))};
 const MANIFEST = ${JSON.stringify(manifest)};
 const INSTALL = ${JSON.stringify(installSrc)};
 const KERNEL = ${JSON.stringify(kernelSrc)};
+/* Above this rate the module makes no voice, effect or kernel: its storage is sized for it. */
+const MAX_RATE = ${maxRate};
 ${installSrc}
 ${kernelSrc}
 /** The name the module's kernel registers under (BellowsPlugin.kernel). */
@@ -98,7 +105,19 @@ export function bellowsWasm(opts = {}) {
     register() {
       if (registered.has(id)) return;
       registered.add(id);
-      install({ registerEngine: bellows.registerEngine, registerEffect: bellows.registerEffect }, compile(), MANIFEST, cfg);
+      /* with the builtin defs, a voice or effect the module cannot make (a rate above MAX_RATE) is the TypeScript's */
+      const env = bellows.kernelEnv;
+      install(
+        {
+          registerEngine: bellows.registerEngine,
+          registerEffect: bellows.registerEffect,
+          builtinEngine: env ? env.builtinEngine : undefined,
+          builtinEffect: env ? env.builtinEffect : undefined,
+        },
+        compile(),
+        MANIFEST,
+        cfg,
+      );
     },
   };
 }
@@ -127,7 +146,11 @@ function kernelPlugin() {
       if (registered.has('kernel')) return;
       if (typeof bellows.registerKernel !== 'function') throw new Error('bellows-wasm: the kernel needs bellowsjs with registerKernel (0.5.1 or later)');
       registered.add('kernel');
-      bellows.registerKernel(KERNEL_NAME, (sr, o, env) => createKernel(compile(), MANIFEST, sr, o, env));
+      /* Above MAX_RATE the module declines and KernelEngine renders, as the worklet processor
+       * falls back when the module's kernel cannot be built. */
+      bellows.registerKernel(KERNEL_NAME, (sr, o, env) =>
+        sr > MAX_RATE && bellows.KernelEngine ? new bellows.KernelEngine(sr, o) : createKernel(compile(), MANIFEST, sr, o, env),
+      );
     },
   };
 }

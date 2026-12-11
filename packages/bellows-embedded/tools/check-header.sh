@@ -6,6 +6,12 @@
 #
 #   ./tools/check-header.sh bellows/engines/fm.h
 #   ./tools/check-header.sh bellows/fx/plate.h bellows/fx/saturator.h
+#   BELLOWS_REAL=double ./tools/check-header.sh bellows/engines/fm.h
+#
+# BELLOWS_REAL picks the compute type (bellows/config.h): float, the default
+# and what a board runs, or double, what bellows-wasm builds. Both have to
+# compile, so CI runs every header through each. BELLOWS_BOUNDED_HIGH_FREQ=1
+# compiles the oscillators' bounded path in, as bellows-wasm does.
 #
 # Exit code is the compiler's, so it doubles as a syntax check.
 set -u
@@ -20,6 +26,10 @@ find_tool() {
 CXX="$(find_tool arm-none-eabi-g++)"
 SIZE="$(find_tool arm-none-eabi-size)"
 [ -z "$CXX" ] && { echo "arm-none-eabi-g++ not found" >&2; exit 1; }
+
+REAL_FLAG=()
+[ -n "${BELLOWS_REAL:-}" ] && REAL_FLAG+=("-DBELLOWS_REAL=$BELLOWS_REAL")
+[ -n "${BELLOWS_BOUNDED_HIGH_FREQ:-}" ] && REAL_FLAG+=("-DBELLOWS_BOUNDED_HIGH_FREQ=$BELLOWS_BOUNDED_HIGH_FREQ")
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -50,9 +60,9 @@ EOF
   -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti \
   -fno-threadsafe-statics -fno-unwind-tables -fno-asynchronous-unwind-tables \
   -fsingle-precision-constant \
-  -I"$HERE/src" -nostdlib -nostartfiles \
+  ${REAL_FLAG[@]+"${REAL_FLAG[@]}"} -I"$HERE/src" -nostdlib -nostartfiles \
   -Wl,--gc-sections -Wl,-T,"$HERE/test/m7.ld" \
   "$TMP/tu.cpp" -o "$TMP/tu.elf" -lm -lc -lgcc || exit 1
 
 read -r text data bss _ <<<"$("$SIZE" "$TMP/tu.elf" | tail -1)"
-echo "OK  $*  flash=${text}B  ram=$((data + bss))B (unused code is stripped, so this is the floor)"
+echo "OK  ${BELLOWS_REAL:+[$BELLOWS_REAL] }${BELLOWS_BOUNDED_HIGH_FREQ:+[bounded $BELLOWS_BOUNDED_HIGH_FREQ] }$*  flash=${text}B  ram=$((data + bss))B (unused code is stripped, so this is the floor)"

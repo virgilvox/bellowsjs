@@ -27,6 +27,13 @@ class Va {
     real pan = 0.0_r;
     real vel_level = 0.5_r;
     real vel_filter = 0.0_r;
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    /* boundedHighFreq: not a param but a choice the JS reads from the params
+     * record once, at construction (dsp/oscillators.ts). Nonzero turns on the
+     * oscillators' bounded high frequency path; read at Init only. Only with
+     * BELLOWS_BOUNDED_HIGH_FREQ (bellows/config.h). */
+    real bounded_high_freq = 0.0_r;
+#endif
   };
 
   void Init(real sample_rate, Rng* rng) {
@@ -41,6 +48,12 @@ class Va {
     osc1_.Init(sample_rate);
     osc2_.Init(sample_rate);
     sub_.Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    const BlepHighFreq hf = BlepHighFreqFrom(p.bounded_high_freq);
+    osc1_.SetHighFreq(hf);
+    osc2_.SetHighFreq(hf);
+    sub_.SetHighFreq(hf);
+#endif
     sub_.SetShape(BlepShape::kSquare);
     ladder_.Init(sample_rate);
     svf_.Init(sample_rate);

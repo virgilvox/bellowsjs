@@ -25,14 +25,16 @@
  * entirely, leaving a plain memoryless shaper: cheapest, aliases, and
  * perfectly usable on bass or on material that is already band limited.
  *
- * The JS builds a 2048-point Chebyshev table into RAM per instance. Here
- * the polynomial is evaluated directly by its recurrence, five multiply-
- * adds instead of 8 KB of flash that every sketch including this header
- * would pay for whether or not it ever selects that curve. Direct
+ * The JS builds a 2048-point Chebyshev table into RAM per instance. The
+ * float build evaluates the polynomial directly by its recurrence, five
+ * multiply-adds instead of 8 KB of flash that every sketch including this
+ * header would pay for whether or not it ever selects that curve. Direct
  * evaluation is also more accurate than the interpolated table. The input
  * is clamped to [-1, 1] first, which is what the table's out-of-range
  * clamping did implicitly and which the Chebyshev recurrence needs, since
- * T5 runs away fast outside that interval.
+ * T5 runs away fast outside that interval. The double build reads the
+ * TypeScript's table (detail::SatChebyShaper), one copy shared by every
+ * instance, because it plays the TypeScript's samples.
  *
  * At factors 2 and 4 the round trip delays the wet path (16 or 24
  * samples), so the dry path for mix runs through delay lines of the same
@@ -90,6 +92,34 @@ struct SatOsState<false, kFactor, kBlock, kLat> {
   void Init() {}
   void Reset() {}
 };
+
+/* The TypeScript's cheby curve, chebyshevTable(CHEBY_COEFFS, 2048) read by a TableShaper, for
+ * the double build, which plays the TypeScript's samples: the table rounds each point to float
+ * and interpolates between them, so it is not the polynomial. Built once, on first use; the float
+ * build never references it, so it costs a microcontroller nothing. */
+inline constexpr int kSatChebyTableSize = 2048;
+inline const TableShaper& SatChebyShaper() {
+  static float table[kSatChebyTableSize];
+  static const TableShaper shaper = [] {
+    for (int i = 0; i < kSatChebyTableSize; ++i) {
+      const real x = -1.0_r + (2.0_r * static_cast<real>(i)) / static_cast<real>(kSatChebyTableSize - 1);
+      real t_prev = 1.0_r;
+      real t_cur = x;
+      real y = 0.0_r;
+      for (int k = 0; k < 5; ++k) {
+        y += kSatChebyCoeffs[k] * t_cur;
+        const real t_next = 2.0_r * x * t_cur - t_prev;
+        t_prev = t_cur;
+        t_cur = t_next;
+      }
+      table[i] = static_cast<float>(y);
+    }
+    TableShaper s;
+    s.Init(table, kSatChebyTableSize);
+    return s;
+  }();
+  return shaper;
+}
 
 }  // namespace detail
 
@@ -186,7 +216,11 @@ class Saturator {
         return Foldback(x, p_.drive);
       case SatCurve::kCheby:
       default:
-        return Cheby(Clamp(x * p_.drive, -1.0_r, 1.0_r));
+        if constexpr (kRealIsDouble) {
+          return detail::SatChebyShaper().Process(x * p_.drive);
+        } else {
+          return Cheby(Clamp(x * p_.drive, -1.0_r, 1.0_r));
+        }
     }
   }
 

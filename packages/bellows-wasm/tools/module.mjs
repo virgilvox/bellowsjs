@@ -26,7 +26,9 @@ export async function buildModule(out, { real = 'double' } = {}) {
   return buildWasm(['abi.cpp', 'voices.cpp', 'effects.cpp', 'kernel.cpp', 'banks.cpp'].map((f) => join(PKG, 'src', f)), out, {
     include: [join(PKG, 'build', 'include'), join(EMB, 'src'), join(PKG, 'src')],
     runtime: join(PKG, 'src', 'rt.c'),
-    defines: ['BELLOWS_REAL=' + real],
+    /* the bounded high frequency path (boundedHighFreq) is compiled into the module in both
+     * builds; a board leaves it out unless it asks (bellows-embedded's config.h) */
+    defines: ['BELLOWS_REAL=' + real, 'BELLOWS_BOUNDED_HIGH_FREQ=1'],
     strip: true,
   });
 }

@@ -20,15 +20,34 @@
 
 namespace bellows {
 
-/* Detector floor. Everything quieter than this reads as -96 dB. */
+/* Detector floor. Everything quieter than this reads as -96 dB. In double, the value of the
+ * TypeScript's Math.pow(10, -96 / 20) to the last bit; in float, the float it always was. */
 inline constexpr real kDynFloorDb = -96.0_r;
-inline constexpr real kDynFloorLin = 1.58489319e-5_r; /* 10^(-96/20) */
+inline constexpr real kDynFloorLin = kRealIsDouble ? 1.5848931924611141e-5_r : 1.58489319e-5_r;
 /* 20 log10 x = 6.0206 log2 x, and log2 is the cheap one in fm::. */
 inline constexpr real kDynLog2ToDb = 6.020599913279624_r;
+/* The TypeScript's DB_TO_LN, Math.LN10 / 20: its gains are exp(db * DB_TO_LN). */
+inline constexpr real kDynDbToLn = 2.302585092994046_r / 20.0_r;
 
-/* Rectified sample to dB with a -96 dB floor. */
+/* Rectified sample to dB with a -96 dB floor. The double build computes the TypeScript's
+ * 20 * Math.log10(x); the float build keeps the cheaper log2 form. */
 inline real LevelDb(real x) {
-  return x > kDynFloorLin ? kDynLog2ToDb * fm::Log2(x) : kDynFloorDb;
+  if (!(x > kDynFloorLin)) return kDynFloorDb;
+  if constexpr (kRealIsDouble) {
+    return 20.0_r * log10(x);
+  } else {
+    return kDynLog2ToDb * fm::Log2(x);
+  }
+}
+
+/* A gain in dB to linear, as the detectors apply it: Math.exp(db * DB_TO_LN) in double, as the
+ * TypeScript writes it, and the float build's DbToGain. */
+inline real DynGain(real db) {
+  if constexpr (kRealIsDouble) {
+    return fm::Exp(db * kDynDbToLn);
+  } else {
+    return fm::DbToGain(db);
+  }
 }
 
 /* One-pole coefficient reaching 63 percent of a step in time_sec. */
@@ -169,7 +188,7 @@ class Compressor {
         env_ += r_coef * (s_db - env_);
       }
 
-      const real gain = fm::DbToGain(StaticGainDb(env_) + auto_makeup_db_);
+      const real gain = DynGain(StaticGainDb(env_) + auto_makeup_db_);
 
       dl_l_.Write(xl);
       dl_r_.Write(xr);
@@ -405,18 +424,21 @@ class Limiter {
       ++avg_pos_;
       if (avg_pos_ == win_) {
         avg_pos_ = 0;
-        /* The incremental add-and-subtract is exact in the JS double but
-         * drifts in float32 over minutes of audio. Rebuilding the sum
-         * once per window costs one extra add per sample amortized and
-         * pins the error at zero. */
-        real s = 0.0_r;
-        for (int32_t k = 0; k < win_; ++k) s += avg_ring_[k];
-        avg_sum_ = s;
+        /* The incremental add-and-subtract drifts in float32 over minutes
+         * of audio, so the float build rebuilds the sum once per window:
+         * one extra add per sample amortized, and the error pinned at
+         * zero. The double build keeps the TypeScript's running sum, which
+         * rounds differently from a fresh one. */
+        if constexpr (!kRealIsDouble) {
+          real s = 0.0_r;
+          for (int32_t k = 0; k < win_; ++k) s += avg_ring_[k];
+          avg_sum_ = s;
+        }
       }
       real red = avg_sum_ / static_cast<real>(win_);
       if (red < 0.0_r) red = 0.0_r;
 
-      const real g = fm::DbToGain(-red);
+      const real g = DynGain(-red);
       l[i] = dl_l_.ReadInt(lat_) * g;
       r[i] = dl_r_.ReadInt(lat_) * g;
       ++n_;
@@ -609,7 +631,7 @@ class Transient {
       const real s = al > ar ? al : ar;
       const real d = LevelDb(fast_.Process(s)) - LevelDb(slow_.Process(s));
       const real g_db = Clamp(d > 0.0_r ? atk * d : -sus * d, -kTransientMaxDb, kTransientMaxDb);
-      const real g = fm::DbToGain(g_db);
+      const real g = DynGain(g_db);
       l[i] *= g;
       r[i] *= g;
     }

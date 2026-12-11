@@ -4,6 +4,9 @@
   "kind": "engine",
   "label": "Virtual Analog",
   "polyphony": 8,
+  "options": [
+   "boundedHighFreq"
+  ],
   "params": [
    {
     "name": "shape",
@@ -1139,6 +1142,9 @@
   "kind": "engine",
   "label": "Snare",
   "polyphony": 4,
+  "options": [
+   "boundedHighFreq"
+  ],
   "params": [
    {
     "name": "tone",
@@ -1169,6 +1175,9 @@
   "kind": "engine",
   "label": "Hat",
   "polyphony": 4,
+  "options": [
+   "boundedHighFreq"
+  ],
   "params": [
    {
     "name": "decay",
@@ -1443,6 +1452,9 @@
   "kind": "engine",
   "label": "West Coast",
   "polyphony": 8,
+  "options": [
+   "boundedHighFreq"
+  ],
   "params": [
    {
     "name": "foldAmount",
@@ -1489,6 +1501,9 @@
   "kind": "engine",
   "label": "Formant",
   "polyphony": 8,
+  "options": [
+   "boundedHighFreq"
+  ],
   "params": [
    {
     "name": "vowel",

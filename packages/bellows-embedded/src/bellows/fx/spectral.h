@@ -323,7 +323,7 @@ class PitchShiftExt {
     float* acc = acc_[ch];
     for (int k = 0; k < nb; ++k) {
       mag[k] = fm::Sqrt(static_cast<real>(re[k]) * re[k] + static_cast<real>(im[k]) * im[k]);
-      pha[k] = fm::Atan2(im[k], re[k]);
+      pha[k] = fm::Atan2(static_cast<real>(im[k]), static_cast<real>(re[k]));
     }
     int p = spectral_detail::NextPeak(mag, nb, 2);
     if (p >= 0) {
@@ -478,7 +478,7 @@ class FreezeExt {
     float* pha = pha_;
     float* prev = prev_[ch];
     float* delta = delta_[ch];
-    for (int k = 0; k < nb; ++k) pha[k] = fm::Atan2(im[k], re[k]);
+    for (int k = 0; k < nb; ++k) pha[k] = fm::Atan2(static_cast<real>(im[k]), static_cast<real>(re[k]));
     if (!on_) {
       /* Track the per-hop phase advance so a freeze can start any time. */
       captured_[ch] = false;

@@ -32,6 +32,16 @@
  *   computes in double too, so the browser runs the TypeScript's arithmetic.
  *   Literals are written 0.5_r: float in one build, double in the other,
  *   folded at compile time in both. BELLOWS_FAST_MATH is float only.
+ *
+ * BELLOWS_BOUNDED_HIGH_FREQ
+ *   0 (default) leaves BlepOsc as it always was. 1 compiles in the JS's
+ *   bounded high frequency path (highFreq: 'additive'): BlepOsc gains
+ *   SetHighFreq, and the VA, snare, hat, west coast and formant engines read
+ *   bounded_high_freq from their Params. Off at run time even then, but it
+ *   costs every oscillator 36 bytes of RAM and a sketch 1 to 5 KB of flash
+ *   (the response table, and sinf and cosf where nothing else links them;
+ *   measured on Cortex-M4 at -Os), so a board that does not ask for it does
+ *   not carry it. bellows-wasm builds 1, in float and double.
  */
 #pragma once
 
@@ -52,6 +62,10 @@
 
 #ifndef BELLOWS_REAL
 #define BELLOWS_REAL float
+#endif
+
+#ifndef BELLOWS_BOUNDED_HIGH_FREQ
+#define BELLOWS_BOUNDED_HIGH_FREQ 0
 #endif
 
 namespace bellows {

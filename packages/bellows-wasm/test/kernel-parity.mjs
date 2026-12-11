@@ -14,7 +14,9 @@
  * channels replaced and removed) is compared bit for bit, apart from the units.
  *
  * Native rows play the units the module carries, under their TypeScript ids, and are gated
- * like test/parity.mjs: the RMS of the difference over the RMS of the TypeScript render.
+ * like test/parity.mjs: the RMS of the difference over the RMS of the TypeScript render. A row
+ * whose units call a transcendental per sample is gated twice, as there: with V8's Math at the
+ * figure measured, and on the module's libm (test/musl.mjs) at identity.
  *
  * The direct inputs and outputs (KernelIO) are an exact row of their own, driven block by block,
  * since renderOffline passes no io: every direct output array and the master, bit for bit, with
@@ -40,6 +42,7 @@ import {
 } from 'bellowsjs';
 import { renderWorkletInProcess } from '../../bellows/src/kernel/offline-context.ts';
 import { KERNEL_NAME, bellowsWasm, engineIds, effectIds } from '../dist/index.js';
+import { withMusl } from './musl.mjs';
 
 const REPORT = process.argv.includes('--report');
 const EXACT = process.argv.includes('--exact');
@@ -439,8 +442,9 @@ function nativeRows() {
   score.push({ type: 'events', events });
   rows.everything = {
     seconds: 1.2,
-    gate: 1e-7,
-    why: 'exact but for the freeze and pitch shift channels, whose phase carries libm last bits (test/parity.mjs)',
+    gate: 1e-8,
+    libm: true,
+    why: "harmonic's f0 is a Math.pow per sample, whose last bit V8 and musl differ on, and the fdn after it carries one",
     score,
     timed: [
       [0.4, { type: 'channelGain', id: 2, gain: 0.6 }],
@@ -509,6 +513,46 @@ function nativeRows() {
       { type: 'createBus', id: 0, chain: [{ effectId: 'fdn', params: { mix: 1 } }], returnLevel: 0.4 },
       { type: 'send', channelId: 2, busId: 0, level: 0.5 },
       { type: 'events', events: [N(0, 0, 1, 220), N(0.05, 1, 2, 330), N(0.1, 2, 3, 440), O(0.4, 0, 1), O(0.5, 1, 2)] },
+    ],
+  };
+
+  /* fx params that are not finite: the kernel hands every number to the effect, as KernelEngine
+   * does, and the effect clamps it as its setParam does (a NaN lands on the low end) */
+  rows.fxnonfinite = {
+    seconds: 0.8,
+    gate: 1e-12,
+    score: [
+      { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 2000 }, seed: 'f0' },
+      {
+        type: 'channelFx',
+        id: 0,
+        chain: [
+          { effectId: 'delay', params: { timeL: 0.05, timeR: 0.08, feedback: 0.5, mix: 0.4 } },
+          { effectId: 'eq', params: { b2gain: 6, b2q: 2 } },
+          { effectId: 'saturator', params: { drive: 2 } },
+        ],
+      },
+      { type: 'events', events: [N(0, 0, 1, 220), N(0.1, 0, 2, 330), O(0.6, 0, 1), O(0.7, 0, 2)] },
+    ],
+    timed: [
+      [0.2, { type: 'fxParam', channelId: 0, fxIndex: 0, name: 'timeR', value: NaN }],
+      [0.25, { type: 'fxParam', channelId: 0, fxIndex: 0, name: 'feedback', value: Infinity }],
+      [0.3, { type: 'fxParam', channelId: 0, fxIndex: 1, name: 'b2freq', value: -Infinity }],
+      [0.35, { type: 'fxParam', channelId: 0, fxIndex: 1, name: 'b2gain', value: NaN }],
+      [0.4, { type: 'fxParam', channelId: 0, fxIndex: 0, name: 'mix', value: NaN }],
+    ],
+  };
+
+  /* creation params that are not finite: dropped, so each engine takes its default, as the
+   * TypeScript pool does (core/voicepool.ts); a NaN polDetune is no second polarization */
+  rows.createnonfinite = {
+    seconds: 0.6,
+    gate: 1e-12,
+    score: [
+      { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: NaN, resonance: Infinity, detune: -Infinity }, seed: 'c0' },
+      { type: 'createChannel', id: 1, engineId: 'string', params: { polDetune: NaN, damp: NaN }, seed: 'c1' },
+      { type: 'createChannel', id: 2, engineId: 'fm', params: { ops: NaN }, seed: 'c2' },
+      { type: 'events', events: [N(0, 0, 1, 220), N(0, 1, 2, 196), N(0, 2, 3, 330), O(0.4, 0, 1), O(0.4, 1, 2), O(0.4, 2, 3)] },
     ],
   };
 
@@ -715,15 +759,18 @@ if (pick('io')) {
 }
 
 process.stdout.write('\nthe module kernel and its units against KernelEngine, rel RMS of the difference\n\n');
+const RATES = [44100, 48000, 96000];
 for (const [name, row] of Object.entries(nativeRows())) {
   if (EXACT || !pick(name)) continue;
-  const figs = [44100, 48000, 96000].map((sr) => compare(render(row, sr), render(row, sr, KERNEL_NAME)));
+  const figs = RATES.map((sr) => compare(render(row, sr), render(row, sr, KERNEL_NAME)));
   const worst = Math.max(...figs.map((f) => f.rel));
+  const musl = row.libm ? await withMusl(() => RATES.map((sr) => compare(render(row, sr), render(row, sr, KERNEL_NAME)).rel)) : null;
   count++;
-  const bad = worst > row.gate;
+  const bad = !(worst <= row.gate) || (musl && !(Math.max(...musl) <= 1e-12));
   if (bad) failed++;
   process.stdout.write(
-    `  ${name.padEnd(20)} ${figs.map((f) => e2(f.rel).padStart(8)).join('')}  gate ${e2(row.gate)}${bad ? '  FAIL' : ''}   rms ${e2(figs[0].rms)}${row.why ? '   ' + row.why : ''}\n`,
+    `  ${name.padEnd(20)} ${figs.map((f) => e2(f.rel).padStart(8)).join('')}  gate ${e2(row.gate)}${bad ? '  FAIL' : ''}   rms ${e2(figs[0].rms)}` +
+      `${musl ? '   on musl ' + musl.map(e2).join(' ') : ''}${row.why ? '   ' + row.why : ''}\n`,
   );
 }
 
@@ -737,6 +784,20 @@ if (!ONLY.length && !EXACT) {
   count++;
   if (!c.same) failed++;
   process.stdout.write(`  path @48000          ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}\n`);
+}
+
+/* Above the module's top rate (bw_max_rate) its kernel declines, so the render is KernelEngine's
+ * own: the native rows at twice 192 kHz, bit for bit. */
+if (!EXACT && pick('above')) {
+  process.stdout.write('\nabove the module\'s rate the kernel is KernelEngine, bit for bit\n\n');
+  const sr = 384000;
+  for (const name of ['everything', 'steal', 'mixed']) {
+    const row = nativeRows()[name];
+    const c = compare(render(row, sr), render(row, sr, KERNEL_NAME));
+    count++;
+    if (!c.same) failed++;
+    process.stdout.write(`  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}\n`);
+  }
 }
 
 process.stdout.write(`\n${failed ? 'FAILED' : 'ok'}: ${count - failed} of ${count}\n`);

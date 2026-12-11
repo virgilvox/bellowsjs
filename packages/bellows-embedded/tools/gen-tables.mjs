@@ -199,11 +199,44 @@ function buildTables() {
     acc2 += sInt - uInt;
     ramp[i] = acc2;
   }
-  return { step, ramp };
+  return { step, ramp, h };
+}
+
+/*
+ * The bounded high frequency path's constants and the kernel's magnitude
+ * response, transcribed from SWITCH_DT, MAX_HARMONICS, RESP_LEN and
+ * buildResponse() in src/dsp/oscillators.ts, under the same warning as
+ * buildTables() above. The JS builds the table lazily with V8's Math.cos;
+ * this builds it the same way, in Node, so the double build reads the bits
+ * the JS computes.
+ */
+const SWITCH_DT = 0.22;
+const MAX_HARMONICS = 2;
+const RESP_LEN = 257;
+const TWO_PI = Math.PI * 2;
+
+function buildResponse(h) {
+  const n = TABLE_LEN;
+  const centre = (n - 1) >> 1;
+  const resp = new Float64Array(RESP_LEN);
+  for (let k = 0; k < RESP_LEN; k++) {
+    const f = (0.5 * k) / (RESP_LEN - 1);
+    let acc = h[centre];
+    for (let i = centre + 1; i < n; i++) {
+      const d = i / TABLE_RES - KERNEL_HALF;
+      const w = i === n - 1 ? 0.5 : 1;
+      acc += 2 * w * h[i] * Math.cos(TWO_PI * f * d);
+    }
+    resp[k] = acc / TABLE_RES;
+  }
+  const dc = resp[0];
+  for (let k = 0; k < RESP_LEN; k++) resp[k] /= dc;
+  return resp;
 }
 
 function generateBlepHeader() {
-  const { step, ramp } = buildTables();
+  const { step, ramp, h } = buildTables();
+  const resp = buildResponse(h);
   return [
     '/* Generated from src/dsp/oscillators.ts. Do not edit. */',
     '#pragma once',
@@ -219,6 +252,16 @@ function generateBlepHeader() {
     '',
     'inline constexpr real kBlepRamp[kBlepTableLen] = {',
     formatRealRows(ramp),
+    '};',
+    '',
+    '/* The bounded high frequency path (BlepHighFreq::kAdditive): the dt at which the harmonic sum',
+    ' * replaces the residual sum, the most harmonics it can need, and the kernel\'s magnitude response',
+    ' * over [0, 0.5] cycles per sample, unity in the passband. Read only by that path. */',
+    `inline constexpr real kBlepSwitchDt = ${realLiteral(SWITCH_DT)};`,
+    `inline constexpr int kBlepMaxHarmonics = ${MAX_HARMONICS};`,
+    `inline constexpr int kBlepRespLen = ${RESP_LEN};`,
+    'inline constexpr real kBlepResp[kBlepRespLen] = {',
+    formatRealRows(resp),
     '};',
     '',
     '}  // namespace bellows',

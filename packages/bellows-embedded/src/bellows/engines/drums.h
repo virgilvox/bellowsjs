@@ -79,6 +79,13 @@ class Snare {
     real tone = 0.5_r;
     real decay = 0.18_r;
     real snap = 0.15_r;
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    /* boundedHighFreq: not a param but a choice the JS reads from the params
+     * record once, at construction (dsp/oscillators.ts). Nonzero turns on the
+     * oscillators' bounded high frequency path; read at Init only. Only with
+     * BELLOWS_BOUNDED_HIGH_FREQ (bellows/config.h). */
+    real bounded_high_freq = 0.0_r;
+#endif
   };
 
   void Init(real sample_rate, Rng* rng) { Params d; Init(sample_rate, rng, d); }
@@ -86,8 +93,14 @@ class Snare {
   void Init(real sample_rate, Rng* rng, const Params& p) {
     p_ = p;
     osc1_.Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    osc1_.SetHighFreq(BlepHighFreqFrom(p.bounded_high_freq));
+#endif
     osc1_.SetShape(BlepShape::kTriangle);
     osc2_.Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    osc2_.SetHighFreq(BlepHighFreqFrom(p.bounded_high_freq));
+#endif
     osc2_.SetShape(BlepShape::kTriangle);
     noise_.Init(sample_rate, NoiseColor::kWhite, rng);
     hp_.Init(sample_rate);
@@ -152,6 +165,13 @@ class Hat {
   struct Params {
     real decay = 0.08_r;
     real tone = 1.0_r;
+#if BELLOWS_BOUNDED_HIGH_FREQ
+    /* boundedHighFreq: not a param but a choice the JS reads from the params
+     * record once, at construction (dsp/oscillators.ts). Nonzero turns on the
+     * oscillators' bounded high frequency path; read at Init only. Only with
+     * BELLOWS_BOUNDED_HIGH_FREQ (bellows/config.h). */
+    real bounded_high_freq = 0.0_r;
+#endif
   };
 
   void Init(real sample_rate) { Params d; Init(sample_rate, d); }
@@ -161,6 +181,9 @@ class Hat {
     p_ = p;
     for (int i = 0; i < 6; ++i) {
       oscs_[i].Init(sample_rate);
+#if BELLOWS_BOUNDED_HIGH_FREQ
+      oscs_[i].SetHighFreq(BlepHighFreqFrom(p.bounded_high_freq));
+#endif
       oscs_[i].SetShape(BlepShape::kSquare);
     }
     hp_.Init(sample_rate);

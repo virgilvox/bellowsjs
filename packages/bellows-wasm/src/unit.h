@@ -33,6 +33,12 @@ using bellows::operator""_r;
 constexpr int kMaxRate = 192000;
 constexpr int kIoFrames = 128;
 
+/* A rate the module serves. Storage sized at kMaxRate (the limiter's window, the chorus and
+ * flanger lines, the compressor's lookahead, the string, pluck and tube loops at their lowest
+ * notes) is too short above it, so voices, effects and the kernel are refused there and the
+ * JavaScript plays the TypeScript instead. A NaN passes, as before: SafeRate handles it. */
+inline bool RateServed(double sr) { return !(sr > static_cast<double>(kMaxRate)); }
+
 /* Field conversions, each the one the TypeScript setParam applies. */
 inline void Put(real& f, real v) { f = v; }
 inline void Put(bool& f, real v) { f = v >= 0.5_r; }
@@ -113,8 +119,10 @@ VoiceOf<V, S>* Make(const real* vals) {
 }
 
 /* Creates a voice of an engine unit, or returns null for a unit that is not an engine. label is
- * the voice's PRNG label (the JS NamedRng label), vals every param in spec order, variant a
- * unit specific build choice (the string's second polarization). */
+ * the voice's PRNG label (the JS NamedRng label), vals every param in spec order, variant the
+ * choices a TypeScript voice reads from its params record at construction, one bit each: 1 the
+ * string's second polarization, 2 the oscillators' bounded high frequency path (voiceVariant in
+ * install.js). */
 Voice* NewVoice(int unit, real sr, const char* label, const real* vals, int variant);
 
 /* ---------------- effects ---------------- */
@@ -168,7 +176,8 @@ FxOf<F, S>* MakeFx(const real* vals) {
 
 /* Creates an effect unit, or returns null. aux: the unit's create-time capacity option, the
  * longest time in seconds for the delays (their maxSeconds) and the largest size for the fdn (its
- * maxSize), 0 when not given; unused by the rest. */
+ * maxSize), NaN when not given, clamped as the TypeScript clamps it otherwise; unused by the
+ * rest. */
 Fx* NewFx(int unit, real sr, const real* vals, real aux);
 
 /* ---------------- banks (banks.cpp) ---------------- */

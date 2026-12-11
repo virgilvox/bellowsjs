@@ -321,6 +321,15 @@ class Waveguide {
     delay_.Init();
     force_delay_.Init();
     pol_delay_.Init();
+    /* The JS sizes these lines from the rate it runs at, ceil(sr / 20) + 8 and
+     * ceil(0.9 * (sr / 20)) + 8, and its reads clamp there. A note near the
+     * bottom (a 20 Hz note's read position, vibrato or a glide past it) does
+     * reach that clamp, so the lines here, sized for kSampleRate, clamp at the
+     * same place. At kSampleRate the two agree and nothing changes. */
+    const real periods = sr_ / static_cast<real>(kMinFreqHz);
+    delay_.Limit(static_cast<uint32_t>(fm::Ceil(periods)) + 8u);
+    pol_delay_.Limit(static_cast<uint32_t>(fm::Ceil(periods)) + 8u);
+    force_delay_.Limit(static_cast<uint32_t>(fm::Ceil(0.9_r * periods)) + 8u);
     body_dirty_ = true;
     track_coef_ = fm::Exp(-1.0_r / (kTrackTau * sr_));
     /* Gentle dc blocker: the pole hugs the zero so its phase delay at and

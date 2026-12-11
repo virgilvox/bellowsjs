@@ -71,6 +71,21 @@ const CALLS = {
   tube: { freq: 'Glide' },
 };
 
+/*
+ * Names a TypeScript engine reads from its params record once, at construction, rather than as a
+ * param: no ParamSpec lists them, because moving one mid note would step the waveform. The
+ * manifest carries them as `options`, and install.js folds each into the variant argument of
+ * bw_voice_new (voiceVariant there). boundedHighFreq is blepOptionsFromParams in
+ * src/dsp/oscillators.ts, read by each of these engines' oscillators.
+ */
+const OPTIONS = {
+  va: ['boundedHighFreq'],
+  snare: ['boundedHighFreq'],
+  hat: ['boundedHighFreq'],
+  westcoast: ['boundedHighFreq'],
+  formant: ['boundedHighFreq'],
+};
+
 /* Params the ABI handles itself rather than as a field write, and why. */
 const HANDLED = {
   limiter: { truePeak: 'a run time switch on the true-peak build, SetTruePeak in the ABI' },
@@ -160,6 +175,7 @@ export async function generate() {
     ...(BANK_ENGINES[u.id] && u.kind === 'engine' ? { bank: BANK_ENGINES[u.id].bank } : {}),
     ...(BANK_ENGINES[u.id]?.bankOnly && u.kind === 'engine' ? { bankOnly: true } : {}),
     ...(CALLS[u.id] ? { calls: Object.keys(CALLS[u.id]) } : {}),
+    ...(OPTIONS[u.id] && u.kind === 'engine' ? { options: OPTIONS[u.id] } : {}),
     params: u.def.params,
   }));
   return { header: h.join('\n'), manifest: JSON.stringify(manifest, null, 1) + '\n' };

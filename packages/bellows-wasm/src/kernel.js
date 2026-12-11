@@ -111,8 +111,15 @@ class WasmKernel {
     };
     this.ex = new WebAssembly.Instance(module, imports).exports;
     this.ex.bw_init();
+    /* null above the rates the module serves, or with no memory; the processor then runs the
+     * TypeScript kernel and says so (bellowsjs kernel/worklet-entry.ts) */
     this.k = this.ex.bw_k_new(sampleRate, this.blockSize);
-    if (!this.k) throw new Error('bellows-wasm: could not create the kernel');
+    if (!this.k) {
+      const max = this.ex.bw_max_rate ? this.ex.bw_max_rate() : Infinity;
+      throw new Error(
+        sampleRate > max ? `bellows-wasm: the module's kernel serves rates up to ${max} Hz, not ${sampleRate}` : 'bellows-wasm: could not create the kernel',
+      );
+    }
     this.outL = this.ex.bw_k_out(this.k, 0);
     this.outR = this.ex.bw_k_out(this.k, 1);
     this.meterPtr = this.ex.bw_k_meter(this.k);
@@ -508,7 +515,8 @@ class WasmKernel {
     const rec = [];
     for (const name in params) {
       const v = params[name];
-      if (typeof v === 'number') rec.push([this.nameId(name), v]);
+      /* as the TypeScript pool records them: a non-finite number is dropped (createParam) */
+      if (typeof v === 'number' && Number.isFinite(v)) rec.push([this.nameId(name), v]);
     }
     let pool = null;
     let handle = -1;
@@ -521,8 +529,7 @@ class WasmKernel {
       const u = r.native.u;
       unit = r.native.unit;
       poly = msg.polyphony ?? u.polyphony ?? 16;
-      /* the string's second polarization exists when the record names polDetune, as in the TypeScript */
-      variant = u.id === 'string' && 'polDetune' in params ? 1 : 0;
+      variant = voiceVariant(u, params);
       nvals = u.params.length;
       seedBytes = msg.seed.length + 1;
     }
@@ -547,7 +554,7 @@ class WasmKernel {
     if (r.native) {
       const vals = realView(ex, base + offVals, nvals);
       r.native.u.params.forEach((p, i) => {
-        const x = params[p.name];
+        const x = createParam(params, p.name);
         vals[i] = typeof x === 'number' ? x : p.default;
       });
       const b = new Uint8Array(mem, base + offSeed, seedBytes);
@@ -645,7 +652,8 @@ class WasmKernel {
     if (!slot) return;
     if (slot.fx) {
       const i = slot.native.index.get(name);
-      if (i !== undefined && typeof value === 'number' && Number.isFinite(value)) this.ex.bw_fx_set(slot.fx, i, value);
+      /* every number, NaN and the infinities too: the effect clamps them as the TypeScript's setParam does */
+      if (i !== undefined && typeof value === 'number') this.ex.bw_fx_set(slot.fx, i, value);
     } else {
       slot.effect.setParam(name, value);
     }
