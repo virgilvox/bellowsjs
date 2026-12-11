@@ -5,7 +5,8 @@
  * the sense that no audio test can hear it: the note that plays is
  * confident, plausible and wrong. This dumps the values as text so
  * tables.mjs can diff them against the TypeScript exactly, with no
- * tolerance, because integers have no excuse.
+ * tolerance, because integers have no excuse. The tempo map's reals print
+ * as the bits of a double (see tables.mjs for how they are held).
  */
 #include <stdio.h>
 
@@ -19,6 +20,100 @@
 #include "bellows/theory/chords.h"
 #include "bellows/theory/notes.h"
 #include "bellows/io/midi_parse.h"
+
+namespace {
+
+/* A real as name=x and the 16 hex digits of its double, or name=nan, the form tables.mjs compares
+ * the tempo map in. */
+void Real(const char* name, double v) {
+  union {
+    double d;
+    unsigned long long u;
+  } x;
+  x.d = v;
+  if (v != v) {
+    printf(" %s=nan", name);
+  } else {
+    printf(" %s=x%016llx", name, x.u);
+  }
+}
+
+/* Every Scale method over one rooted scale. A degrees() span with base kOwn uses the overload that
+ * takes the scale's own octave. */
+constexpr int kOwn = -1000;
+void ScaleRows(const char* label, int type, const bellows::Scale& s) {
+  printf("scaleinfo %s %d pc=%d len=%d\n", label, type, s.RootPc(), s.Length());
+  printf("scaledeg %s %d", label, type);
+  for (int d = -10; d <= 20; ++d) printf(" %d", s.DegreeToMidi(d));
+  printf("\n");
+  static const int kOct[] = {-1, 0, 3, 9};
+  static const int kDeg[] = {-8, -1, 0, 1, 7, 13};
+  printf("scaleoct %s %d", label, type);
+  for (int o : kOct) {
+    for (int d : kDeg) printf(" %d", s.DegreeToMidi(d, o));
+  }
+  printf("\n");
+  printf("scalein %s %d ", label, type);
+  for (int m = -24; m < 144; ++m) printf("%d", s.Contains(m) ? 1 : 0);
+  printf("\n");
+  printf("scaleq %s %d", label, type);
+  for (int m = -14; m <= 14; ++m) printf(" %d", s.Quantize(m));
+  for (int m = 50; m <= 75; ++m) printf(" %d", s.Quantize(m));
+  printf("\n");
+  static const int kSpans[][2] = {{2, kOwn}, {1, 2}, {0, kOwn}, {3, -1}, {-1, kOwn}};
+  printf("scaledegs %s %d", label, type);
+  for (const auto& sp : kSpans) {
+    int buf[64];
+    const int n = sp[1] == kOwn ? s.Degrees(sp[0], buf, 64) : s.Degrees(sp[0], buf, 64, sp[1]);
+    printf(" |");
+    for (int i = 0; i < n; ++i) printf(" %d", buf[i]);
+  }
+  printf("\n");
+}
+
+/* One tempo map edit: 's' SetBpm, 'r' RampTo. */
+struct TempoOp {
+  char kind;
+  double beat;
+  double bpm;
+};
+
+/* One parse, every field the kind defines, and whether a refused parse left *out alone. */
+void MidiRow(const uint8_t* b, int len) {
+  bellows::midi::MidiMessage out;
+  out.kind = bellows::midi::Kind::kNone;
+  out.channel = 0xee;
+  out.data1 = 0xee;
+  out.data2 = 0xee;
+  out.bend14 = 0xeeee;
+  const bool ok = bellows::midi::Parse(b, len, &out);
+  printf("midi");
+  if (len == 0) printf(" -");
+  for (int i = 0; i < len; ++i) printf(" %02x", b[i]);
+  if (!ok) {
+    const bool untouched = out.kind == bellows::midi::Kind::kNone && out.channel == 0xee && out.data1 == 0xee &&
+                           out.data2 == 0xee && out.bend14 == 0xeeee;
+    printf(" -> none%s\n", untouched ? "" : " (the refused parse wrote *out)");
+    return;
+  }
+  using bellows::midi::Kind;
+  switch (out.kind) {
+    case Kind::kNoteOn: printf(" -> noteOn ch=%d note=%d velocity=%d\n", out.channel, out.data1, out.data2); break;
+    case Kind::kNoteOff: printf(" -> noteOff ch=%d note=%d velocity=%d\n", out.channel, out.data1, out.data2); break;
+    case Kind::kKeyPressure: printf(" -> keyPressure ch=%d note=%d value=%d\n", out.channel, out.data1, out.data2); break;
+    case Kind::kControlChange:
+      printf(" -> controlChange ch=%d controller=%d value=%d\n", out.channel, out.data1, out.data2);
+      break;
+    case Kind::kProgramChange: printf(" -> programChange ch=%d program=%d\n", out.channel, out.data1); break;
+    case Kind::kChannelPressure: printf(" -> channelPressure ch=%d value=%d\n", out.channel, out.data2); break;
+    case Kind::kPitchBend:
+      printf(" -> pitchBend ch=%d value=%d bend=%.13f\n", out.channel, out.bend14, static_cast<double>(out.Bend()));
+      break;
+    default: printf(" -> kind %d\n", static_cast<int>(out.kind)); break;
+  }
+}
+
+}  // namespace
 
 int main() {
   /* Euclid across the whole useful space. */
@@ -312,40 +407,128 @@ int main() {
       walk("edge", c, e0, 0, kEdgeDraws);
     }
   }
-  /* Tempo map: the closed form beat/second conversion, including a ramp. */
+  /* Scale methods: every scale from MIDI 60, then roots by number and by name over six scales. */
   {
-    bellows::TempoMap<8> tm;
-    tm.Init(120);
-    tm.RampTo(8, 180);
-    for (int b = 0; b <= 16; ++b) {
-      printf("tempo %d %.9f %.9f\n", b, static_cast<double>(tm.BeatToSeconds(b)),
-             static_cast<double>(tm.BpmAt(b)));
+    printf("scalecount %d\n", static_cast<int>(bellows::kScaleCount));
+    for (int t = 0; t < bellows::kScaleCount; ++t) {
+      bellows::Scale s;
+      s.Init(60, static_cast<bellows::ScaleType>(t));
+      ScaleRows("i:60", t, s);
     }
-    for (int i = 0; i <= 8; ++i) {
-      const double t = i * 0.75;
-      printf("tempoinv %.3f %.9f\n", t, static_cast<double>(tm.SecondsToBeat(t)));
+    static const char* kLookups[] = {"major", "Major", "minor pentatonic", "harmonic  minor", "", "nope", "chromatic"};
+    for (const char* name : kLookups) {
+      bellows::ScaleType t;
+      printf("scalename '%s' -> %d\n", name, bellows::ScaleFromName(name, &t) ? static_cast<int>(t) : -1);
+    }
+    static const char* kSix[] = {"major", "minor pentatonic", "whole tone", "chromatic", "octatonic half-whole", "blues"};
+    static const int kNumbers[] = {0, 7, 11, 12, 61, 127, -1, -13};
+    static const char* kRoots[] = {"F#", "Bb", "C4", "Db-1", "g#7", "b", "Cb", "B#3", "E##", "Fbb2", "c-0", "H", "", "C#x", "4C"};
+    for (const char* name : kSix) {
+      bellows::ScaleType t;
+      if (!bellows::ScaleFromName(name, &t)) {
+        printf("scalename '%s' -> -1\n", name);
+        continue;
+      }
+      for (int root : kNumbers) {
+        char label[16];
+        snprintf(label, sizeof(label), "i:%d", root);
+        bellows::Scale s;
+        s.Init(root, t);
+        ScaleRows(label, static_cast<int>(t), s);
+      }
+      for (const char* root : kRoots) {
+        char label[16];
+        snprintf(label, sizeof(label), "n:%s", root);
+        bellows::Scale s;
+        if (!s.InitFromName(root, t)) {
+          printf("scaleinfo %s %d invalid\n", label, static_cast<int>(t));
+          continue;
+        }
+        ScaleRows(label, static_cast<int>(t), s);
+      }
     }
   }
-  /* MIDI parsing. */
+  /* Tempo maps, the closed form beat/second conversion through steps and ramps, every real as the
+   * bits of a double. The last seven cases each try one edit the TypeScript refuses. */
   {
-    const uint8_t msgs[][3] = {
-        {0x90, 60, 100}, {0x90, 60, 0}, {0x80, 60, 64}, {0xB0, 7, 100},
-        {0xC0, 5, 0},    {0xD0, 90, 0}, {0xE0, 0, 64},  {0xE0, 127, 127},
-        {0xA0, 60, 50},  {0xF8, 0, 0},
+    const double nan = __builtin_nan("");
+    const double inf = __builtin_inf();
+    static const TempoOp kRamp[] = {{'r', 8, 180}};
+    static const TempoOp kDown[] = {{'r', 4, 70}, {'s', 6, 90}, {'r', 10, 90}, {'r', 14, 90.000000008}};
+    static const TempoOp kSteps[] = {{'s', 2, 150}, {'s', 3.5, 60}, {'r', 7, 200}, {'r', 9, 50}, {'s', 12, 133.3}};
+    static const TempoOp kEdit[] = {{'r', 8, 60}, {'s', 4, 90}, {'r', 8, 240}, {'s', 0, 100}};
+    static const TempoOp kBefore[] = {{'s', -4, 80}, {'r', -1, 160}, {'r', 6, 100}};
+    const TempoOp bad[] = {{'s', 4, 0}, {'s', 4, -10}, {'r', 4, nan}, {'s', nan, 100}, {'s', inf, 100}, {'s', 4, inf}, {'r', -inf, 90}};
+    struct Case {
+      const char* name;
+      double bpm;
+      const TempoOp* ops;
+      int n;
     };
-    for (const auto& m : msgs) {
-      bellows::midi::MidiMessage out;
-      const bool ok = bellows::midi::Parse(m, 3, &out);
-      /* For pitch bend the meaningful value is the assembled 14 bit word,
-       * not the raw second byte, so compare that. */
-      const int d2 = !ok ? -1
-                     : (out.kind == bellows::midi::Kind::kPitchBend
-                            ? static_cast<int>(out.bend14)
-                            : static_cast<int>(out.data2));
-      printf("midi %02x %d %d -> %d kind=%d ch=%d d1=%d d2=%d\n", m[0], m[1], m[2], ok ? 1 : 0,
-             ok ? static_cast<int>(out.kind) : -1, ok ? out.channel : -1,
-             ok ? out.data1 : -1, d2);
+    const Case cases[] = {
+        {"ramp", 120, kRamp, 1},     {"down", 140, kDown, 4},     {"steps", 100, kSteps, 5},   {"edit", 120, kEdit, 4},
+        {"before", 120, kBefore, 3}, {"bad0", 120, bad + 0, 1},   {"bad1", 120, bad + 1, 1},   {"bad2", 120, bad + 2, 1},
+        {"bad3", 120, bad + 3, 1},   {"bad4", 120, bad + 4, 1},   {"bad5", 120, bad + 5, 1},   {"bad6", 120, bad + 6, 1},
+    };
+    for (const Case& c : cases) {
+      bellows::TempoMap<8> tm;
+      tm.Init(c.bpm);
+      for (int i = 0; i < c.n; ++i) {
+        const TempoOp& o = c.ops[i];
+        const bool ok = o.kind == 's' ? tm.SetBpm(o.beat, o.bpm) : tm.RampTo(o.beat, o.bpm);
+        printf("temposet %s %c", c.name, o.kind);
+        Real("beat", o.beat);
+        Real("bpm", o.bpm);
+        printf(" -> %s\n", ok ? "ok" : "refused");
+      }
+      const bool full = c.name[0] != 'b' || c.name[1] == 'e';
+      for (int q = -12; q <= 64; q += full ? 1 : 19) {
+        printf("tempo %s %d", c.name, q);
+        Real("s", static_cast<double>(tm.BeatToSeconds(q * 0.25)));
+        Real("bpm", static_cast<double>(tm.BpmAt(q * 0.25)));
+        printf("\n");
+      }
+      for (int q = -8; q <= 80; q += full ? 1 : 22) {
+        printf("tempoinv %s %d", c.name, q);
+        Real("beat", static_cast<double>(tm.SecondsToBeat(q * 0.125)));
+        printf("\n");
+      }
     }
+  }
+  /*
+   * MIDI parsing: every status byte, with four data patterns (high bits set in one), at lengths 1
+   * to 4; the empty input; then sequences a stream carries: real-time bytes inside a message,
+   * running status (data with no status byte), system exclusive and system common messages, and
+   * packets holding more than one message.
+   */
+  {
+    static const uint8_t kData[4][3] = {{60, 100, 5}, {188, 255, 18}, {0, 0, 0}, {127, 127, 127}};
+    MidiRow(kData[0], 0);
+    for (int status = 0; status < 256; ++status) {
+      for (const auto& d : kData) {
+        const uint8_t b[4] = {static_cast<uint8_t>(status), d[0], d[1], d[2]};
+        for (int len = 1; len <= 4; ++len) MidiRow(b, len);
+      }
+    }
+    static const uint8_t kSeq[][8] = {
+        {4, 0x90, 0xf8, 60, 100},
+        {4, 0x90, 60, 0xf8, 100},
+        {4, 0xb0, 0xfe, 7, 100},
+        {3, 0xe0, 0xfa, 0x40},
+        {4, 0xf8, 0x90, 60, 100},
+        {2, 60, 100},
+        {1, 0x40},
+        {6, 0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7},
+        {7, 0xf0, 0x43, 0x12, 0x90, 0x3c, 0x64, 0xf7},
+        {3, 0xf7, 0x90, 60},
+        {2, 0xf1, 0x23},
+        {3, 0xf2, 0x10, 0x20},
+        {2, 0xf3, 0x05},
+        {1, 0xf6},
+        {6, 0xc5, 3, 4, 5, 6, 7},
+        {6, 0x9f, 60, 100, 0x8f, 60, 0},
+    };
+    for (const auto& s : kSeq) MidiRow(s + 1, s[0]);
   }
   return 0;
 }

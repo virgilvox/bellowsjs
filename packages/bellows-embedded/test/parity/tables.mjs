@@ -4,10 +4,21 @@
  * The audio harness in parity.mjs cannot see these. A wrong scale table, a
  * wrong chord stack, an off-by-one euclidean pattern or a mis-parsed MIDI
  * byte produces a note that is confident, plausible and wrong, and every
- * buffer-listening test passes anyway. So this compares values, and unlike
- * the audio gates it compares them EXACTLY: integers have no rounding
- * excuse. Only the tempo map is tolerance based, because it is the one
- * thing here that is real-valued.
+ * buffer-listening test passes anyway. So this compares values, and it
+ * compares them EXACTLY: integers have no rounding excuse.
+ *
+ * The tempo map is the one thing here that is real-valued. It prints every
+ * real as the bits of a double. Built as WebAssembly the dumper links
+ * musl's log and exp, and the TypeScript runs on the same functions
+ * (bellows-wasm/test/musl.mjs), so there it is compared exactly too. Built
+ * natively it links the platform's libm, whose last bit of log and exp
+ * (beatToSeconds, secondsToBeat) can differ from V8's Math.log and
+ * Math.exp; those values are held to TEMPO_NATIVE_ULP units in the last
+ * place, and every other value in the row exactly.
+ *
+ * KNOWN lists rows where the C++ is measured to differ from the
+ * TypeScript. They are printed with both lines and do not fail the check;
+ * a known row that comes to agree is reported so the entry can go.
  *
  *   node test/parity/tables.mjs            report
  *   node test/parity/tables.mjs --check    exit non-zero on any mismatch
@@ -19,6 +30,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildWasm, loadProgram } from '../../tools/wasm/host.mjs';
+import { withMusl } from '../../../bellows-wasm/test/musl.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG = join(HERE, '..', '..');
@@ -40,7 +52,7 @@ const CHORD_NAMES = JSON.parse(execFileSync('node', ['-e', `
 `]).toString());
 
 const { euclid, rotate } = await import(join(SRC, 'seq/euclid.ts'));
-const { SCALES } = await import(join(SRC, 'theory/scales.ts'));
+const { SCALES, Scale } = await import(join(SRC, 'theory/scales.ts'));
 const { CHORD_TYPES } = await import(join(SRC, 'theory/chords.ts'));
 const { parseNote, noteName } = await import(join(SRC, 'theory/notes.ts'));
 const { ElementaryCA } = await import(join(SRC, 'seq/automata.ts'));
@@ -50,6 +62,7 @@ const { Markov } = await import(join(SRC, 'seq/markov.ts'));
 const { TempoMap } = await import(join(SRC, 'seq/tempomap.ts'));
 const { parseMidiMessage } = await import(join(SRC, 'io/webmidi.ts'));
 
+const WASM = process.argv.includes('--wasm');
 const out = [];
 
 /* Euclid. */
@@ -291,45 +304,153 @@ for (const c of LSYS_CASES) {
   }
 }
 
-/* Tempo map, the closed form integral. */
+/* Scale methods: every scale from MIDI 60, then roots by number and by name
+ * over six scales. A root the TypeScript throws on is one InitFromName
+ * refuses, so a throw prints as invalid. */
 {
-  const tm = new TempoMap(120);
-  tm.rampTo(8, 180);
-  for (let b = 0; b <= 16; b++) {
-    out.push(`tempo ${b} ${tm.beatToSeconds(b).toFixed(9)} ${tm.bpmAt(b).toFixed(9)}`);
+  const scaleRows = (label, type, sc) => {
+    out.push(`scaleinfo ${label} ${type} pc=${sc.rootPc} len=${sc.length}`);
+    const deg = [];
+    for (let d = -10; d <= 20; d++) deg.push(sc.degreeToMidi(d));
+    out.push(`scaledeg ${label} ${type} ${deg.join(' ')}`);
+    const oct = [];
+    for (const o of [-1, 0, 3, 9]) for (const d of [-8, -1, 0, 1, 7, 13]) oct.push(sc.degreeToMidi(d, o));
+    out.push(`scaleoct ${label} ${type} ${oct.join(' ')}`);
+    let bits = '';
+    for (let m = -24; m < 144; m++) bits += sc.contains(m) ? 1 : 0;
+    out.push(`scalein ${label} ${type} ${bits}`);
+    const q = [];
+    for (let m = -14; m <= 14; m++) q.push(sc.quantize(m));
+    for (let m = 50; m <= 75; m++) q.push(sc.quantize(m));
+    out.push(`scaleq ${label} ${type} ${q.join(' ')}`);
+    const spans = [[2], [1, 2], [0], [3, -1], [-1]];
+    out.push(`scaledegs ${label} ${type}` + spans.map((sp) => ' |' + sc.degrees(...sp).map((v) => ' ' + v).join('')).join(''));
+  };
+  const index = (name) => (Object.hasOwn(SCALES, name) ? SCALE_NAMES.indexOf(name) : -1);
+  out.push(`scalecount ${Object.keys(SCALES).length}`);
+  SCALE_NAMES.forEach((name, t) => scaleRows('i:60', t, new Scale(60, name)));
+  for (const name of ['major', 'Major', 'minor pentatonic', 'harmonic  minor', '', 'nope', 'chromatic']) {
+    out.push(`scalename '${name}' -> ${index(name)}`);
   }
-  for (let i = 0; i <= 8; i++) {
-    const t = i * 0.75;
-    out.push(`tempoinv ${t.toFixed(3)} ${tm.secondsToBeat(t).toFixed(9)}`);
+  const ROOTS = ['F#', 'Bb', 'C4', 'Db-1', 'g#7', 'b', 'Cb', 'B#3', 'E##', 'Fbb2', 'c-0', 'H', '', 'C#x', '4C'];
+  for (const name of ['major', 'minor pentatonic', 'whole tone', 'chromatic', 'octatonic half-whole', 'blues']) {
+    const t = index(name);
+    if (t < 0) {
+      out.push(`scalename '${name}' -> -1`);
+      continue;
+    }
+    for (const root of [0, 7, 11, 12, 61, 127, -1, -13]) scaleRows(`i:${root}`, t, new Scale(root, name));
+    for (const root of ROOTS) {
+      let sc;
+      try {
+        sc = new Scale(root, name);
+      } catch {
+        out.push(`scaleinfo n:${root} ${t} invalid`);
+        continue;
+      }
+      scaleRows(`n:${root}`, t, sc);
+    }
   }
 }
 
-/* MIDI parsing. */
-{
-  const msgs = [
-    [0x90, 60, 100], [0x90, 60, 0], [0x80, 60, 64], [0xb0, 7, 100],
-    [0xc0, 5, 0], [0xd0, 90, 0], [0xe0, 0, 64], [0xe0, 127, 127],
-    [0xa0, 60, 50], [0xf8, 0, 0],
+/*
+ * Tempo maps, the closed form integral, through steps and ramps up and
+ * down, a ramp flat enough to take the k = 0 branch and one just past it,
+ * edits that overwrite points, and points before beat 0. The last seven
+ * cases each try one edit the TypeScript refuses (it throws; the C++
+ * returns false). Every real prints as the bits of a double, so the rows
+ * are made twice: on V8's Math for the native dumper and on musl's for
+ * the WebAssembly one.
+ */
+const dv = new DataView(new ArrayBuffer(8));
+const real = (name, v) => {
+  if (Number.isNaN(v)) return ` ${name}=nan`;
+  dv.setFloat64(0, v);
+  return ` ${name}=x${dv.getBigUint64(0).toString(16).padStart(16, '0')}`;
+};
+function tempoRows() {
+  const rows = [];
+  const BAD = [['s', 4, 0], ['s', 4, -10], ['r', 4, NaN], ['s', NaN, 100], ['s', Infinity, 100], ['s', 4, Infinity], ['r', -Infinity, 90]];
+  const CASES = [
+    ['ramp', 120, [['r', 8, 180]]],
+    ['down', 140, [['r', 4, 70], ['s', 6, 90], ['r', 10, 90], ['r', 14, 90.000000008]]],
+    ['steps', 100, [['s', 2, 150], ['s', 3.5, 60], ['r', 7, 200], ['r', 9, 50], ['s', 12, 133.3]]],
+    ['edit', 120, [['r', 8, 60], ['s', 4, 90], ['r', 8, 240], ['s', 0, 100]]],
+    ['before', 120, [['s', -4, 80], ['r', -1, 160], ['r', 6, 100]]],
+    ...BAD.map((op, i) => [`bad${i}`, 120, [op]]),
   ];
-  /* Kind ordering as declared in io/midi_parse.h, where 0 is kNone so an
-   * unparsed message is falsy. The JS has no such member because it
-   * returns null instead, which is the same idea in a language with
-   * nullable returns. */
-  const KIND = { noteOn: 1, noteOff: 2, keyPressure: 3, controlChange: 4,
-                 programChange: 5, channelPressure: 6, pitchBend: 7 };
-  for (const m of msgs) {
-    const r = parseMidiMessage(m);
-    if (!r) {
-      out.push(`midi ${m[0].toString(16).padStart(2, '0')} ${m[1]} ${m[2]} -> 0 kind=-1 ch=-1 d1=-1 d2=-1`);
-      continue;
+  for (const [name, bpm, ops] of CASES) {
+    const tm = new TempoMap(bpm);
+    for (const [kind, beat, to] of ops) {
+      let ok = 'ok';
+      try {
+        if (kind === 's') tm.setBpm(beat, to);
+        else tm.rampTo(beat, to);
+      } catch {
+        ok = 'refused';
+      }
+      rows.push(`temposet ${name} ${kind}${real('beat', beat)}${real('bpm', to)} -> ${ok}`);
     }
-    const kind = KIND[r.type];
-    const isBend = r.type === 'pitchBend';
-    const d1 = isBend ? (m[1] & 0x7f) : (r.note ?? r.controller ?? r.program ?? r.value ?? 0);
-    /* Pitch bend compares the assembled 14 bit word, which is what the
-     * value actually means, rather than the raw second byte. */
-    const d2 = isBend ? r.value : (r.velocity ?? r.value ?? 0);
-    out.push(`midi ${m[0].toString(16).padStart(2, '0')} ${m[1]} ${m[2]} -> 1 kind=${kind} ch=${r.channel} d1=${d1} d2=${d2}`);
+    const full = !name.startsWith('bad');
+    for (let q = -12; q <= 64; q += full ? 1 : 19) {
+      rows.push(`tempo ${name} ${q}${real('s', tm.beatToSeconds(q * 0.25))}${real('bpm', tm.bpmAt(q * 0.25))}`);
+    }
+    for (let q = -8; q <= 80; q += full ? 1 : 22) rows.push(`tempoinv ${name} ${q}${real('beat', tm.secondsToBeat(q * 0.125))}`);
+  }
+  return rows;
+}
+const tempoAt = out.length;
+const tempoV8 = tempoRows();
+/* musl's rows only for the WebAssembly dumper: musl.mjs builds with the wasm toolchain, which a native run need not have */
+const tempoMusl = WASM ? await withMusl(tempoRows, ['log', 'exp']) : null;
+out.push(...tempoV8);
+
+/*
+ * MIDI parsing: every status byte, with four data patterns (high bits set
+ * in one), at lengths 1 to 4; the empty input; then sequences a stream
+ * carries: real-time bytes inside a message, running status (data with no
+ * status byte), system exclusive and system common messages, and packets
+ * holding more than one message. Neither side keeps running status or
+ * filters real-time bytes: each takes one complete message, as Web MIDI
+ * delivers them. A row prints every field the JS object carries, in its
+ * order, and the C++ prints the fields midi_parse.h maps to them; a
+ * refused parse on the C++ side must also leave *out as it was.
+ */
+{
+  const hex2 = (b) => b.toString(16).padStart(2, '0');
+  const midiRow = (bytes) => {
+    const r = parseMidiMessage(bytes);
+    let line = `midi ${bytes.length ? bytes.map(hex2).join(' ') : '-'} ->`;
+    if (!r) return out.push(line + ' none');
+    const { type, channel, ...rest } = r;
+    line += ` ${type} ch=${channel}`;
+    for (const [k, v] of Object.entries(rest)) line += ` ${k}=${k === 'bend' ? v.toFixed(13) : v}`;
+    out.push(line);
+  };
+  const DATA = [[60, 100, 5], [188, 255, 18], [0, 0, 0], [127, 127, 127]];
+  midiRow([]);
+  for (let status = 0; status < 256; status++) {
+    for (const d of DATA) for (let len = 1; len <= 4; len++) midiRow([status, ...d].slice(0, len));
+  }
+  for (const seq of [
+    [0x90, 0xf8, 60, 100],
+    [0x90, 60, 0xf8, 100],
+    [0xb0, 0xfe, 7, 100],
+    [0xe0, 0xfa, 0x40],
+    [0xf8, 0x90, 60, 100],
+    [60, 100],
+    [0x40],
+    [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7],
+    [0xf0, 0x43, 0x12, 0x90, 0x3c, 0x64, 0xf7],
+    [0xf7, 0x90, 60],
+    [0xf1, 0x23],
+    [0xf2, 0x10, 0x20],
+    [0xf3, 0x05],
+    [0xf6],
+    [0xc5, 3, 4, 5, 6, 7],
+    [0x9f, 60, 100, 0x8f, 60, 0],
+  ]) {
+    midiRow(seq);
   }
 }
 
@@ -341,7 +462,7 @@ function buildDumper() {
   const bin = join(HERE, 'build', 'tables');
   mkdirSync(join(HERE, 'build'), { recursive: true });
   /* --wasm: the same dumper compiled to WebAssembly (tools/wasm), compared the same way. */
-  if (process.argv.includes('--wasm')) {
+  if (WASM) {
     const run = loadProgram(buildWasm([join(HERE, 'tables.cpp')], bin + '.wasm'));
     return () => run();
   }
@@ -355,41 +476,85 @@ function buildDumper() {
 
 /* Compare. */
 const cpp = buildDumper()().toString().trimEnd().split('\n');
-const js = out;
+/* The WebAssembly dumper's tempo rows against the TypeScript on musl. */
+const js = WASM ? [...out.slice(0, tempoAt), ...tempoMusl, ...out.slice(tempoAt + tempoV8.length)] : out;
+
+/* Natively, beatToSeconds and secondsToBeat against the platform's log and exp, in units in the last
+ * place. Measured on 2026-12-10 with macOS's libm on arm64: 11 of 1320 values differ, by at most 16
+ * ulp (the values near 0 carry the most). The bound leaves room for another platform's libm; the
+ * report this prints gives the figure. bpmAt calls no libm and is compared exactly. */
+const TEMPO_NATIVE_ULP = 64;
+/*
+ * Differences measured on 2026-12-10, by group: a tempo case's rows (temposet, tempo, tempoinv)
+ * group as tempo:<case>. bellows::TempoMap::Insert (seq/tempomap.h) refuses only a bpm that is not
+ * above 0, where the TypeScript's insert also refuses a beat or a bpm that is not finite.
+ */
+const KNOWN = {
+  'tempo:bad3': 'SetBpm(NaN, 100) is accepted: the point sorts first and every beatToSeconds and secondsToBeat after it is NaN',
+  'tempo:bad4': 'SetBpm(Infinity, 100) is accepted; the finite queries here do not see it',
+  'tempo:bad5': 'SetBpm(4, Infinity) is accepted: bpmAt from beat 4 is Infinity, beatToSeconds stops at 2 s, secondsToBeat from 2 s is Infinity',
+  'tempo:bad6': 'RampTo(-Infinity, 90) is accepted: every beatToSeconds and secondsToBeat after it is NaN',
+};
+const knownKey = (line) => (/^tempo/.test(line) ? 'tempo:' + line.split(' ')[1] : line.split(' ')[0]);
+
+const ulps = (ha, hb) => {
+  const a = BigInt('0x' + ha);
+  const b = BigInt('0x' + hb);
+  if (a >> 63n !== b >> 63n) return Infinity;
+  return Number(a > b ? a - b : b - a);
+};
+const tempoStats = { values: 0, differ: 0, maxUlp: 0, s: 0, beat: 0 };
+/* A native tempo row within TEMPO_NATIVE_ULP on its libm values (s, beat) and exact elsewhere. */
+function tempoClose(a, b) {
+  const ta = a.split(' ');
+  const tb = b.split(' ');
+  if (!(ta[0] === 'tempo' || ta[0] === 'tempoinv') || ta.length !== tb.length) return false;
+  for (let k = 0; k < ta.length; k++) {
+    if (ta[k] === tb[k]) continue;
+    const x = /^(s|beat)=x([0-9a-f]{16})$/.exec(ta[k]);
+    const y = /^(s|beat)=x([0-9a-f]{16})$/.exec(tb[k]);
+    if (!x || !y || x[1] !== y[1]) return false;
+    const d = ulps(x[2], y[2]);
+    tempoStats.differ++;
+    tempoStats[x[1]]++;
+    tempoStats.maxUlp = Math.max(tempoStats.maxUlp, d);
+    if (!(d <= TEMPO_NATIVE_ULP)) return false;
+  }
+  return true;
+}
 
 let mismatches = 0;
 const groups = {};
+const known = [];
+const knownSeen = new Set();
 const n = Math.max(cpp.length, js.length);
 for (let i = 0; i < n; i++) {
   const a = cpp[i] ?? '<missing in C++>';
   const b = js[i] ?? '<missing in JS>';
+  const key = knownKey(b);
+  if (/^tempo(inv)? /.test(b)) tempoStats.values += b.split(' ').length - 3;
   if (a === b) continue;
-  /* Tempo rows are real valued: compare numerically with a tolerance. */
-  const ta = a.split(' ');
-  const tb = b.split(' ');
-  if (ta[0] === tb[0] && (ta[0] === 'tempo' || ta[0] === 'tempoinv') && ta.length === tb.length) {
-    let ok = true;
-    for (let k = 1; k < ta.length; k++) {
-      const x = parseFloat(ta[k]);
-      const y = parseFloat(tb[k]);
-      const tol = Math.max(1e-5, Math.abs(y) * 1e-5);
-      if (!(Math.abs(x - y) <= tol)) ok = false;
-    }
-    if (ok) continue;
+  if (KNOWN[key]) {
+    knownSeen.add(key);
+    known.push({ i, key, cpp: a, js: b });
+    continue;
   }
+  if (!WASM && tempoClose(a, b)) continue;
   mismatches++;
-  const key = (ta[0] || 'other');
-  (groups[key] ||= []).push({ i, cpp: a, js: b });
+  const g = a.split(' ')[0] || 'other';
+  (groups[g] ||= []).push({ i, cpp: a, js: b });
 }
 
 const total = {};
 for (const line of cpp) total[line.split(' ')[0]] = (total[line.split(' ')[0]] || 0) + 1;
+const knownIn = (g) => known.filter((k) => k.cpp.split(' ')[0] === g).length;
 
-console.log('value parity: C++ against TypeScript, exact except the tempo map');
+console.log(`value parity: C++ against TypeScript, exact${WASM ? ', the tempo map on musl' : `, the tempo map's log and exp within ${TEMPO_NATIVE_ULP} ulp`}`);
 console.log(`${'group'.padEnd(12)}${'rows'.padStart(6)}${'bad'.padStart(6)}  result`);
 for (const g of Object.keys(total)) {
   const bad = (groups[g] || []).length;
-  console.log(`${g.padEnd(12)}${String(total[g]).padStart(6)}${String(bad).padStart(6)}  ${bad ? 'FAIL' : 'pass'}`);
+  const k = knownIn(g);
+  console.log(`${g.padEnd(12)}${String(total[g]).padStart(6)}${String(bad).padStart(6)}  ${bad ? 'FAIL' : 'pass'}${k ? ` (${k} known)` : ''}`);
 }
 if (mismatches) {
   console.log('\nfirst mismatches:');
@@ -399,5 +564,22 @@ if (mismatches) {
     }
   }
 }
-console.log(`\n${cpp.length} rows compared, ${mismatches} mismatched`);
+if (Object.keys(KNOWN).length) {
+  console.log('\nknown differences (the C++ against the TypeScript, not failing the check):');
+  for (const [key, what] of Object.entries(KNOWN)) {
+    const rows = known.filter((k) => k.key === key);
+    if (!knownSeen.has(key)) {
+      console.log(`  ${key}: now agrees, so its KNOWN entry can go`);
+      continue;
+    }
+    console.log(`  ${key}: ${rows.length} rows. ${what}`);
+    console.log(`    C++: ${rows[0].cpp}\n    JS : ${rows[0].js}`);
+  }
+}
+if (!WASM) {
+  console.log(
+    `\ntempo map natively: ${tempoStats.differ} of ${tempoStats.values} reals not bit-identical (beatToSeconds, through log: ${tempoStats.s}; secondsToBeat, through log and exp: ${tempoStats.beat}), largest ${tempoStats.maxUlp} ulp`,
+  );
+}
+console.log(`\n${cpp.length} rows compared, ${mismatches} mismatched${known.length ? `, ${known.length} known` : ''}`);
 if (process.argv.includes('--check') && mismatches) process.exit(1);
