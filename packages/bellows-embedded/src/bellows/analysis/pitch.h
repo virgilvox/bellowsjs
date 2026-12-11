@@ -225,6 +225,8 @@ inline bool Mpm(const float* buffer, uint32_t n, real sample_rate, real* scratch
 class YinDetector {
  public:
   static constexpr uint32_t Samples(uint32_t buffer_size) {
+    /* past 2^28 the sum no longer fits a uint32_t: no storage is that long, so Init refuses it */
+    if (buffer_size > (1u << 28)) return 0xffffffffu;
     return kRealFloats * 2u * (buffer_size >> 1) + 2u * buffer_size;
   }
 

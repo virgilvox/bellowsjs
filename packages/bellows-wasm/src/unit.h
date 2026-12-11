@@ -36,8 +36,9 @@ constexpr int kIoFrames = 128;
 /* A rate the module serves. Storage sized at kMaxRate (the limiter's window, the chorus and
  * flanger lines, the compressor's lookahead, the string, pluck and tube loops at their lowest
  * notes) is too short above it, so voices, effects and the kernel are refused there and the
- * JavaScript plays the TypeScript instead. A NaN passes, as before: SafeRate handles it. */
-inline bool RateServed(double sr) { return !(sr > static_cast<double>(kMaxRate)); }
+ * JavaScript plays the TypeScript instead. So are a NaN, zero and negative rates, which reached
+ * the storage sizing's float-to-integer casts before any SafeRate. */
+inline bool RateServed(double sr) { return sr > 0.0 && sr <= static_cast<double>(kMaxRate); }
 
 /* Field conversions, each the one the TypeScript setParam applies. */
 inline void Put(real& f, real v) { f = v; }

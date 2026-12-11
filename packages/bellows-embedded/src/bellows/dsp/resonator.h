@@ -41,6 +41,13 @@ struct Coefs {
   real a = 1.0_r, b = 0.0_r, c = 0.0_r;
 };
 
+/* 1 - exp(-x) for x >= 0 without the cancellation of the subtraction near 0: the series below
+ * 0.1, where its first dropped term is under 1e-7 of the sum. */
+inline real OneMinusExpNeg(real x) {
+  if (x < 0.1_r) return x * (1.0_r - 0.5_r * x * (1.0_r - (x / 3.0_r) * (1.0_r - 0.25_r * x)));
+  return 1.0_r - fm::Exp(-x);
+}
+
 inline void KlattCoefs(Coefs* out, real sample_rate, real freq_hz, real bw_hz) {
   const real f = Clamp(freq_hz, 0.0_r, kResonatorMaxFreq * sample_rate);
   /* up to the rate itself, past which the pole radius exp(-pi) is already 0.04 */
@@ -48,7 +55,17 @@ inline void KlattCoefs(Coefs* out, real sample_rate, real freq_hz, real bw_hz) {
   const real r = fm::Exp((-kPi * bw) / sample_rate);
   out->c = -r * r;
   out->b = 2.0_r * r * fm::Cos((2.0_r * kPi * f) / sample_rate);
-  out->a = 1.0_r - out->b - out->c;
+  if constexpr (kRealIsDouble) {
+    /* the TypeScript's form, so the double build plays its samples */
+    out->a = 1.0_r - out->b - out->c;
+  } else {
+    /* In float, 1 - b - c cancels to nothing near 0 Hz with a narrow band (f 0, bw 1 at 44.1
+     * kHz: A is 5e-9, float makes it 0, the resonator goes silent and the anti-resonator divides
+     * by zero). The same A as (1 - r)^2 + 4 r sin^2(pi f / sr) has no subtraction to lose. */
+    const real m = OneMinusExpNeg((kPi * bw) / sample_rate);
+    const real s = fm::Sin((kPi * f) / sample_rate);
+    out->a = m * m + 4.0_r * r * s * s;
+  }
 }
 
 }  // namespace resonator_detail
@@ -139,7 +156,9 @@ class AntiResonator {
     if (!isfinite(freq_hz) || !isfinite(bw_hz)) return;
     resonator_detail::Coefs k;
     resonator_detail::KlattCoefs(&k, sr_, freq_hz, bw_hz);
-    /* A = (1 - r)^2 + 2r(1 - cos) > 0 for every r < 1, so the division is safe. */
+    /* A = (1 - r)^2 + 2r(1 - cos) > 0 for every r < 1; a setting whose A still rounds to zero
+     * keeps the last one rather than dividing by it */
+    if (!(k.a > 0.0_r)) return;
     a0_ = 1.0_r / k.a;
     a1_ = -k.b / k.a;
     a2_ = -k.c / k.a;

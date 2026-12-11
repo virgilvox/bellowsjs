@@ -63,7 +63,7 @@ inline bool ValidMeter(const Meter& m) { return m.num > 0 && m.den > 0; }
 template <class S = real>
 inline S BeatsPerBar(const Meter& m) {
   if (!ValidMeter(m)) return static_cast<S>(0);
-  return static_cast<S>(m.num * 4) / static_cast<S>(m.den);
+  return static_cast<S>(m.num) * static_cast<S>(4) / static_cast<S>(m.den);
 }
 
 /* parseTime of a number: beats, as is, when finite. Named apart from the

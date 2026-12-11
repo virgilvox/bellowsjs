@@ -234,7 +234,7 @@ inline bool JsNumber(Text t, double* out) {
   return *out == *out;
 }
 
-static const int8_t kNoteSemitones[7] = {9, 11, 0, 2, 4, 5, 7};  // a b c d e f g
+inline constexpr int8_t kNoteSemitones[7] = {9, 11, 0, 2, 4, 5, 7};  // a b c d e f g
 
 /* sfzNoteValue: a MIDI number or a note name like c4, f#3, eb2. */
 inline bool NoteValue(Text t, double* out) {

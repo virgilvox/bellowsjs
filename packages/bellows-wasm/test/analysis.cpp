@@ -276,7 +276,7 @@ int an_formants(const float* x, int len, double sr, int center, double win_sec, 
                 int cap) {
   const uint32_t slen = bellows::FormantScratch(sr, win_sec, decim, order);
   real* s = Alloc<real>(slen);
-  bellows::Formant* f = Alloc<bellows::Formant>(cap);
+  bellows::FormantEstimate* f = Alloc<bellows::FormantEstimate>(cap);
   const int32_t count = bellows::EstimateFormants(x, len, sr, center, f, cap, s, slen, win_sec, decim, order);
   for (int32_t i = 0; i < count && i < cap; ++i) {
     out[2 * i] = f[i].f;

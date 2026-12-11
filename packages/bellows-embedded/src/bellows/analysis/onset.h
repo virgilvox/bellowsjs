@@ -77,6 +77,8 @@ inline constexpr uint32_t kOnsetPending = 16;
 class OnsetDetector {
  public:
   static constexpr uint32_t Samples(const OnsetOptions& opts) {
+    /* past 2^26 a term no longer fits uint32_t arithmetic: no storage is that long, so Init refuses it */
+    if (opts.frame_size > (1u << 26) || opts.median_window > (1u << 26)) return 0xffffffffu;
     return kRealFloats * 2u * opts.median_window + RealFft::Samples(opts.frame_size) + 3u * opts.frame_size +
            3u * (opts.frame_size / 2u + 1u);
   }

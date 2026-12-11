@@ -37,8 +37,9 @@
 
 namespace bellows {
 
-/* One resonance: centre frequency and bandwidth, Hz. */
-struct Formant {
+/* One resonance: centre frequency and bandwidth, Hz. Not `Formant`, which is the formant
+ * engine's class (engines/formant.h), so a sketch can include both and Bellows.h. */
+struct FormantEstimate {
   real f;
   real bw;
 };
@@ -139,7 +140,7 @@ inline uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, in
  * order or holds silence, and -1 for a decimation under 1, a negative order
  * or short scratch.
  */
-inline int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, Formant* out, uint32_t cap,
+inline int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, FormantEstimate* out, uint32_t cap,
                                 real* scratch, uint32_t scratch_len, real win_sec = 0.04_r, int decim = 4,
                                 int order = 14) {
   using namespace formants_detail;
@@ -243,12 +244,14 @@ inline int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t c
       zi[k] -= qi;
       move = JsMax(move, fm::Abs(qr) + fm::Abs(qi));
     }
-    if (move < 1e-12_r) break;
+    /* the TypeScript's 1e-12; a float's moves bottom out near 5e-7, so a float build would
+     * run every one of the iterations without this */
+    if (move < (kRealIsDouble ? 1e-12_r : 1e-6_r)) break;
   }
 
   /* candidates collect over the decimated signal, which is no longer needed: n >= 3 order */
   const real fs = sr / static_cast<real>(decim);
-  Formant* found = reinterpret_cast<Formant*>(y);
+  FormantEstimate* found = reinterpret_cast<FormantEstimate*>(y);
   int32_t count = 0;
   for (int k = 0; k < p; ++k) {
     if (zi[k] <= 0.0_r) continue;

@@ -805,6 +805,9 @@ inline Error ToScore(const Header& header, const Track* tracks, uint32_t track_c
       const bool on = e.type == Type::kNoteOn && e.data2 > 0;
       const bool off = e.type == Type::kNoteOff || (e.type == Type::kNoteOn && e.data2 == 0);
       if (!on && !off) continue;
+      /* Parse never makes these, but Event is public: a hand-built one past channel 15 or note
+       * 127 would index past pending and done below */
+      if (e.channel > 15 || e.data1 > 127) continue;
       const uint16_t key = static_cast<uint16_t>(e.channel * 128u + e.data1);
       if (on) {
         if (n_open >= open_capacity) return Error::kCapacity;
@@ -828,6 +831,7 @@ inline Error ToScore(const Header& header, const Track* tracks, uint32_t track_c
     for (uint32_t i = 0; i < m; ++i) {
       const Event& e = ev[i];
       if (!(e.type == Type::kNoteOn && e.data2 > 0)) continue;
+      if (e.channel > 15 || e.data1 > 127) continue;
       const uint16_t key = static_cast<uint16_t>(e.channel * 128u + e.data1);
       const uint8_t bit = static_cast<uint8_t>(1u << (key & 7u));
       if (!(pending[key >> 3] & bit) || (done[key >> 3] & bit)) continue;
