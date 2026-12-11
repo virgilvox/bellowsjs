@@ -107,6 +107,12 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     in WebAssembly.
   - **The 2026-12-10 C++ review's bellows-embedded findings are fixed (`61a88fa`).** The voice's
     findings went to the voice work.
+  - **The ledger audit's findings are closed (merges `7285ad5`, `8bf6774`, `0d45572`).**
+    - Every TypeScript unit that lacked a C++ twin is ported and gated.
+    - Every difference it probed is fixed, each with a row that failed first.
+    - Every exact gate is per-sample identity, with params off their defaults, reset() rows and
+      NaN note starts.
+    - The wasm job runs tables:wasm, presets:wasm and the float analysis.
   - **The voice as a WebAssembly plugin (bellows-voice `6f2213d`).** `voiceWasm` from
     `bellows-voice/wasm`, unreleased; the voice repository's HANDOFF has the details. Its CI job
     needs this repository pushed first, since it builds against `tools/wasm/host.mjs` and
@@ -115,8 +121,9 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
   - **Left:**
     - the browser entry for analysis (a second, small WebAssembly module for the main thread;
       today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers);
-    - the ledger audit's items (docs/CONSOLIDATION.md, "Found by the same audit": missing ports,
-      behaviour no row exercised, and exact rows gated at 1e-12 rather than identity);
+    - what the ledger audit left open (docs/CONSOLIDATION.md, "Found by the same audit": the
+      module kernel's internParam ordering, the sampler crossfade and offline functions in the
+      module's ABI);
     - phase 5;
     - the speed claims re-measured on a quiet machine (an auditor measured the double whole mix
       at 1.14x against the 1.4x the docs say);
@@ -279,7 +286,7 @@ gate, which is a weakness in that row stated rather than hidden.
 so `--gc-sections` still drops engines a sketch never names. There is no
 registry. A new harness, `npm run presets:check`, dumps the compiled C++ table
 and diffs it against `src/presets/instruments.ts`, mapping names through the
-generated `params.gen.h` rather than restating them: **50 presets, 1054 values,
+generated `params.gen.h` rather than restating them: **50 presets, 1059 values,
 0 failures**, and it was mutation tested. `examples/21_Presets` plays all 50.
 
 **4. The site now documents and demonstrates the port.** The SIMULATOR is the
@@ -345,7 +352,7 @@ it move, because that is the only thing that catches this.
 
 | command | what it proves |
 | --- | --- |
-| `npm run presets:check` (embedded) | the 50 C++ presets equal the TypeScript, 1054 values, exactly |
+| `npm run presets:check` (embedded) | the 50 C++ presets equal the TypeScript, 1059 values, exactly |
 | `npm run check:embedded` (workbench) | every C++ snippet on the site compiles against the real headers |
 | `node scripts/gen-llm-embedded.mjs` | the embedded LLM reference, from the headers, gaps reported not dropped |
 
@@ -464,7 +471,7 @@ the single highest-value thing left on this list: it is a checklist sketch with 
 written pass condition per stage, and its last two stages measure the pitch
 dependence of the BLEP oscillator cost, which no test in this repository covers
 and no amount of building will tell you. The other half is that nothing has been compared to the browser
-BY EAR: 42 parity rows and 1054 preset values are a strong position and they are
+BY EAR: 42 parity rows and 1059 preset values are a strong position and they are
 not the same as having listened to both.
 
 **2. The audit backlog. 33 open, down from 51.** `docs/AUDIT-2.md` has 25 open
@@ -1280,7 +1287,7 @@ the same as anyone being able to use it.
 - `tsc --noEmit` clean. Build: `npm run build -w packages/bellows` runs worklet generation, vite (ESM + standalone IIFE), declaration emit, and writes `dist/worklet.js`.
 - The Vue workbench builds clean (`vite build`) and type-checks clean (`npm run typecheck -w apps/workbench`, which CI runs as its own step; deliberately not inside the build script, because `.do/app.yaml` deploys the site by running that script and the site's deploy should not hang on a type check). Verified live in Chrome: bench plays and evolves seeded pieces, engine hot-swap works mid-phrase, 8-bar WAV export rendered in about 1.4 s while playing, code mode runs its examples. Its 60 examples are checked against the built library by `npm run check:examples -w apps/workbench`, in CI.
 - Embedded: 61 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 35 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.
-- Parity against the TypeScript passes on 42 rows with the PRNG bit exact and the effect input bit exact, plus 428 exactly-compared value rows for the parts that make no sound.
+- Parity against the TypeScript passes on 42 rows with the PRNG bit exact and the effect input bit exact, plus 6349 exactly-compared value rows for the parts that make no sound.
 - The embedded package went through a size pass whose findings are in `docs/HARDWARE.md` under "Making it smaller". Delay buffers are sized exactly rather than rounded to a power of two, which took 25 percent off RAM library-wide with bit-identical output; the oscillator gained per-shape entry points so the linker can drop the residual table a program never reads; and every transcendental now routes through `fm::`, which is what the docs had claimed for months and was not true, so `BELLOWS_FAST_MATH` went from saving nothing on any sketch with an oscillator to saving 23 to 75 percent. Read that section before optimising anything: it also records what was measured and deliberately NOT taken, and why attributing firmware bytes to a header-only library by symbol name does not work.
 
 **Two things that have not happened, and both are load bearing.**
@@ -1298,7 +1305,7 @@ the same as anyone being able to use it.
    point: no other board has run anything (a 3.2 and an LC have no FPU and emulate every
    float operation, and a Daisy Seed has been linked to an image but never run), no other
    program has been measured, and neither implementation has been compared to the other
-   by ear. The numerical comparison, 42 engine and effect rows plus 428 exactly-compared
+   by ear. The numerical comparison, 42 engine and effect rows plus 6349 exactly-compared
    value rows, is what stands in for that and is not the same thing.
    
    These CPU figures are hand-recorded from a serial console. No harness prints them, so
@@ -1575,7 +1582,7 @@ before the list was renumbered and a dangling one after.
 | `npm run size` | flash and RAM per sketch, `cortex-m7` or `cortex-m4` | the whole no-registry design argument |
 | `./tools/check-header.sh <h>` | one header compiles standalone, `-Wall -Wextra` | header hygiene; note it instantiates nothing |
 | `node tools/gen-tables.mjs --check` | generated headers match the TypeScript ParamSpecs | new `Eq6` class the moment it appeared |
-| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and ten files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 611 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
+| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and ten files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 639 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
 | `npx vitest run test/integration/engine-tuning.test.ts` | every pitched engine plays the note it was given, to 2 cents | proves the fractional-delay tuning is real: an integer-rounded loop is 28 cents flat at E7 |
 | `npm run check:catalogue` (workbench) | the four simulator lists agree: `FIRMWARES`, the `case` labels in `buildVoice`, `VOICE_CAVEATS`, `GROUP_ORDER` | nothing yet; built the day three entries were added, because both failures are silent |
 | `npm run check:presets` (workbench) | all 50 presets render offline: audible, finite, at pitch, naming only registered parameters | nothing yet; the mutation that renames a preset parameter leaves it audible at the right pitch and nothing else catches it |
@@ -1585,9 +1592,9 @@ before the list was renumbered and a dangling one after.
 | `npm run gen:worklet -w packages/bellows` then a diff | realtime runs the DSP the tests ran | the whole suite stays green when this is stale, because tests use `renderOffline` |
 | `npx vitest run test/integration/nan-safety.test.ts` | one NaN parameter cannot break the audio graph | 10 parameters threw inside `process()` and 191 poisoned the output before it existed |
 | `npm run fastmath:xtensa` and `npm run memsafety:xtensa` | the fastmath and memory-safety gates with the Xtensa floor and reciprocal paths forced on, on the host | added with those paths on 2026-12-07 |
-| `npm run theory2:check`, `npm run io:check`, `npm run io:asan` | progressions, voice leading, Scala, patterns, time and the transport (23,447 rows), and the WAV, MIDI file, SF2 and SFZ readers (319,727 lines), native, the readers also under ASan and UBSan | added with those ports on 2026-12-10 |
+| `npm run theory2:check`, `npm run io:check`, `npm run io:asan` | progressions, voice leading, Scala, patterns, time and the transport (33,860 rows), and the WAV, MIDI file, SF2 and SFZ readers (319,727 lines), native, the readers also under ASan and UBSan | added with those ports on 2026-12-10 |
 | `npm run theory2:wasm` and `npm run io:wasm` | the same rows in the double WebAssembly build, every one identical to the TypeScript on musl | as above |
-| `npm test -w packages/bellows-wasm` (from the repo root) | every unit row (83, at 44.1, 48 and 96 kHz), the kernel (32 cases), the banks, the spectral, dynamics, fastmath, west coast and filter value checks, and the analysis headers (23 rows), against the TypeScript | each fix from the three phase 1 audits has a row or test that failed before it |
+| `npm test -w packages/bellows-wasm` (from the repo root) | every unit row (151, at 44.1, 48 and 96 kHz), the note-start edges (648 renders), the kernel (35 cases), the banks, the spectral, dynamics, fastmath, west coast and filter value checks, and the analysis headers (23 rows), against the TypeScript | each fix from the three phase 1 audits has a row or test that failed before it |
 | `npm run test:float -w packages/bellows-wasm` (from the repo root) | the float build, which is what a board runs, hashes every unit row at three rates against `test/float-identity.json` | a change meant for the browser moving what a board plays |
 
 Rules learned the hard way about these:
@@ -1732,7 +1739,7 @@ can disagree with the reasoning rather than reopen the question from nothing.
    needs nothing.
 2. **The TypeScript stays the source of truth.** Compiling the C++ to WASM would end parity drift
    permanently, and it costs the tier 3 JavaScript story, most of the suite's ergonomics, and it
-   is a rewrite. The harnesses work: 42 parity rows, four of them exact, plus 428 value rows.
+   is a rewrite. The harnesses work: 42 parity rows, four of them exact, plus 6349 value rows.
    Revisit only if parity maintenance starts costing more than the harnesses save, which it does
    not.
 3. **`SetupLog` and `VoicePool` come out of the public index at 0.2.0, with the barrel.** Both are

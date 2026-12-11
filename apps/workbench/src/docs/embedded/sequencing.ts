@@ -45,11 +45,11 @@ p.mode = bellows::ArpMode::kUpDown;
 p.octaves = 2;
 arp.Init(p);
 
-const float held[] = {60.f, 64.f, 67.f};
+const bellows::real held[] = {60, 64, 67};
 arp.SetNotes(held, 3);
 
-float midi = arp.Next();          // one note per call
-float r = arp.Next(rng);          // kRandom needs a stream
+bellows::real midi = arp.Next();  // one note per call
+bellows::real r = arp.Next(rng);  // kRandom needs a stream
 \`\`\`
 
 Six modes: \`kUp\`, \`kDown\`, \`kUpDown\`, \`kDownUp\`, \`kRandom\`, \`kOrder\`. \`kUpDown\` and \`kDownUp\` never repeat the endpoints, so three notes play a b c b a b c b, and both degenerate correctly at one and two notes.
@@ -159,7 +159,7 @@ The note that comes out depends on both of these, so both are compared against t
 
 Lookup is a linear scan and not a hash. The table is small by construction, training runs once at setup, and \`Next()\` runs at note rate, so a hash would cost state and a second failure mode to save time that nothing is waiting on.
 
-\`NextWith(r, &out)\` takes the random number directly instead of an \`Rng\`, which is how the parity harness compares the draw itself. The melody-matrix helpers in the same JS file, \`buildStepwiseMatrix\` and \`weightedWalk\`, are deliberately not ported: they build an n-by-n float matrix with a seeded jitter per cell, which is a different capacity question.
+\`NextWith(r, &out)\` takes the random number directly instead of an \`Rng\`, which is how the parity harness compares the draw itself. The melody-matrix helpers in the same JS file are ported as \`BuildStepwiseMatrix(n, rng, matrix)\`, which fills an n-by-n table you provide with stepwise weights and a seeded jitter per cell, and \`WeightedWalk(matrix, n, state, rng)\`, which takes one step over it. The table is the caller's, so its size is a capacity decision made where the memory is.
 
 ## TempoMap
 

@@ -485,16 +485,11 @@ const js = WASM ? [...out.slice(0, tempoAt), ...tempoMusl, ...out.slice(tempoAt 
  * report this prints gives the figure. bpmAt calls no libm and is compared exactly. */
 const TEMPO_NATIVE_ULP = 64;
 /*
- * Differences measured on 2026-12-10, by group: a tempo case's rows (temposet, tempo, tempoinv)
- * group as tempo:<case>. bellows::TempoMap::Insert (seq/tempomap.h) refuses only a bpm that is not
- * above 0, where the TypeScript's insert also refuses a beat or a bpm that is not finite.
+ * Rows where the C++ is measured to differ, by group (a tempo case's rows group as tempo:<case>).
+ * Empty since 55ab669, when TempoMap::Insert began refusing a non-finite beat or bpm as the
+ * TypeScript's insert does.
  */
-const KNOWN = {
-  'tempo:bad3': 'SetBpm(NaN, 100) is accepted: the point sorts first and every beatToSeconds and secondsToBeat after it is NaN',
-  'tempo:bad4': 'SetBpm(Infinity, 100) is accepted; the finite queries here do not see it',
-  'tempo:bad5': 'SetBpm(4, Infinity) is accepted: bpmAt from beat 4 is Infinity, beatToSeconds stops at 2 s, secondsToBeat from 2 s is Infinity',
-  'tempo:bad6': 'RampTo(-Infinity, 90) is accepted: every beatToSeconds and secondsToBeat after it is NaN',
-};
+const KNOWN = {};
 const knownKey = (line) => (/^tempo/.test(line) ? 'tempo:' + line.split(' ')[1] : line.split(' ')[0]);
 
 const ulps = (ha, hb) => {

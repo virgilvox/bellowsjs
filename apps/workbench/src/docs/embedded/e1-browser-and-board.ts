@@ -32,13 +32,13 @@ Three harnesses run on every commit.
 
 **42 parity rows.** Each one renders the same note from the TypeScript and from the C++ and diffs the two sample by sample. Same seed, same sample rate, same note, same length. The comparison is a relative RMS of the difference, and each row has its own gate set at roughly ten times the drift actually measured, rather than at a round number somebody liked.
 
-**428 value rows.** The parts that make no sound: scales, chords, note parsing, euclidean patterns, arpeggios, cellular automata, L-systems, tempo maps. These are compared exactly rather than by tolerance, because integers and note names have no excuse for drifting.
+**6349 value rows.** The parts that make no sound: scales, chords, note parsing, euclidean patterns, arpeggios, cellular automata, L-systems, tempo maps. These are compared exactly rather than by tolerance, because integers and note names have no excuse for drifting.
 
-**1054 preset values.** All fifty instrument presets, field by field, mapping names through a generated header rather than restating them.
+**1059 preset values.** All fifty instrument presets, field by field, mapping names through a generated header rather than restating them.
 
 ## Why the audio is not bit-identical, and why that is fine
 
-The PRNG is bit-exact. So is the effect input, and so is every one of the 428 value rows. The audio is not, and cannot be: the browser computes in double and the board computes in float. A 32-bit float has about seven decimal digits where a double has fifteen, and every filter, every envelope and every oscillator accumulates that difference slightly differently. The same headers built with \`BELLOWS_REAL=double\`, as the WebAssembly package builds them, do play the browser's samples; a board builds float because a double can cost it several times as much.
+The PRNG is bit-exact. So is the effect input, and so is every one of the 6349 value rows. The audio is not, and cannot be: the browser computes in double and the board computes in float. A 32-bit float has about seven decimal digits where a double has fifteen, and every filter, every envelope and every oscillator accumulates that difference slightly differently. The same headers built with \`BELLOWS_REAL=double\`, as the WebAssembly package builds them, do play the browser's samples; a board builds float because a double can cost it several times as much.
 
 What matters is the size of the difference and whether it grows. A relative RMS around 1e-4 is roughly 80 dB down, which is below the noise floor of the converter you are listening through.
 

@@ -66,7 +66,7 @@ That inline copy matters because the diatonic builders produce chords whose inte
 
 The integer half (building chords, stacking diatonic harmony, detecting a type from a set of pitch classes) never touches the name strings, so a sequencer that voices ii-V-I by enum links no characters. Only \`ChordName\`, \`ParseChord\` and the roman numeral functions pull the name table in.
 
-\`DetectChord\` walks \`kChordDetectOrder\`, a 24 byte table that exists for one reason: the JS iterates \`Object.keys(CHORD_TYPES)\`, and JavaScript enumerates keys that look like array indices first, in numeric order, before the rest in insertion order. So \`"6"\`, \`"7"\`, \`"9"\`, \`"11"\` and \`"13"\` jump to the front of the record regardless of where they appear in the file. It shows up only when two roots both fit and neither is the bass, where \`{E, G, A, C}\` comes back as C6 rather than Am7. A port that quietly disagreed with the browser about a chord name would be a nasty thing to debug, so it does not.
+\`DetectChord\` walks \`kChordDetectOrder\`, a 25 byte table, one entry per chord type, that exists for one reason: the JS iterates \`Object.keys(CHORD_TYPES)\`, and JavaScript enumerates keys that look like array indices first, in numeric order, before the rest in insertion order. So \`"6"\`, \`"7"\`, \`"9"\`, \`"11"\` and \`"13"\` jump to the front of the record regardless of where they appear in the file. It shows up only when two roots both fit and neither is the bass, where \`{E, G, A, C}\` comes back as C6 rather than Am7. A port that quietly disagreed with the browser about a chord name would be a nasty thing to debug, so it does not.
 
 ## Tuning
 

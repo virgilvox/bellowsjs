@@ -259,7 +259,7 @@ numeric encoding, so a stream recorded in the browser replays on the board. In t
 build sample-level output is not bit-identical, because the JavaScript computes in double and this
 computes in float. That split is deliberate and documented in `docs/HARDWARE.md`. Built with
 `BELLOWS_REAL=double`, as bellows-wasm builds it, the same headers play the JavaScript's samples
-bit for bit on 79 of 83 unit rows, and the other four differ only in libm's last bit.
+bit for bit on 145 of 151 unit rows, and the other six differ only in libm's last bit.
 
 `npm run parity` proves it rather than claiming it, by rendering the same note from both
 implementations and diffing them:
@@ -281,10 +281,10 @@ plate         1.34e-5   1.00e-5  0.00015  pass
 
 42 rows in all, plus `npm run tables`, which compares the parts that make no sound
 (scales, chords, euclid, arp, cellular automata, the tempo map, MIDI parsing) exactly rather
-than by tolerance: 428 rows, 0 mismatched.
+than by tolerance: 6349 rows, 0 mismatched.
 
 `npm run theory2` and `npm run io` do the same for progressions, voice leading, Scala, patterns,
-musical time and the transport (23,447 rows), and for the WAV, MIDI file, SF2 and SFZ readers
+musical time and the transport (33,860 rows), and for the WAV, MIDI file, SF2 and SFZ readers
 (319,727 lines of parsed output). Their `:wasm` forms run the double build, where every row is
 identical to the TypeScript.
 

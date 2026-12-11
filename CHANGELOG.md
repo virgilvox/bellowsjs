@@ -55,6 +55,30 @@ few last-bit differences of libm, are on the WebAssembly page of the docs.
   - `analysis/pitch.h` and `onset.h`: `Samples()` no longer wraps for absurd sizes.
   - `seq/time.h`: `BeatsPerBar` no longer overflows int for huge numerators.
   - bellows-wasm: NaN, zero and negative sample rates are refused like rates above 192 kHz.
+- **The last TypeScript DSP without a C++ twin is ported.**
+  - `timeStretch` and `pitchShiftOffline` (`fx/timestretch.h`)
+  - `Stft`, `Istft` and custom STFT windows
+  - `WavetableSet.fromFrames` and `classicWavetables` (`dsp/wavetable_build.h`)
+  - `Adsr.fill` and the named PRNG helpers
+  - the sampler's velocity crossfade
+  - markov's `buildStepwiseMatrix` and `weightedWalk`, and euclid's `rotate`
+  - the clean-electric preset's tape delay
+
+  Each is exact against the TypeScript in the double build.
+- **C++ that answered differently from the TypeScript is fixed.**
+  - DetectChord tries maj7#5.
+  - Roman numerals follow the line of fifths, up to 99.
+  - Markov, the L-system and the arpeggiator draw in `real`.
+  - Every engine starts a note at NaN or infinite pitch and velocity as its TypeScript does.
+  - Formants cover the signal for a huge window.
+  - `TempoMap` refuses what the TypeScript throws on.
+  - An STFT with an odd hop no longer misaligns its tables.
+- **Exact gates check identity.** The parity harnesses compared exact rows at relative RMS 1e-12.
+  They now compare every sample with `Object.is`, and a row that depends on libm names the
+  functions and is gated identical with those taken from musl. Coverage grew too:
+  - rows set every param off its default, reset() units mid-stream, and send internParam;
+  - the MIDI byte parser gate is 4,113 rows;
+  - `tables.mjs` covers the Scale methods.
 
 ## 0.5.3
 

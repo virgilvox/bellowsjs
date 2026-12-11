@@ -84,15 +84,17 @@ The module computes in double where the TypeScript computes in double, and round
 where the TypeScript writes a Float32Array: bellows-embedded built with `BELLOWS_REAL=double`, its
 compute type, where a microcontroller builds float. Phase accumulators, tables, constants, the
 smoother and the sample positions follow the TypeScript's own forms in that build, and parameters
-cross the ABI as f64. So a unit here plays the TypeScript unit's samples bit for bit: 79 of the 83
+cross the ABI as f64. So a unit here plays the TypeScript unit's samples bit for bit: 145 of the 151
 unit rows in `test/parity.mjs` are identical at 44.1, 48 and 96 kHz, and so are the kernel on
 every score but the whole mix, the banks and the FFT, and the STFT on every row but one (the
 2048/512 transform with the odd bins zeroed, 2.2e-19 of full scale). The module's libm (musl) and
 V8's `Math` (fdlibm) differ in the last bit of sin, cos, pow, tanh and atan2 on 0.15 to 9.9 percent
 of inputs (measured, 200000 each), which a float output almost always rounds away: the bowed
 string at 96 kHz shows it at 6e-18, freeze and denoise at 5e-20 to 1.2e-18, the VA's bounded high
-frequency path at 48 kHz at 1e-12, and the kernel's whole mix at 44.1 kHz at 3.5e-9 (the harmonic
-engine's f0 is a Math.pow per sample, and a feedback delay network follows it). With the
+frequency path at 48 kHz at 1e-12 (Math.tanh), and the kernel's whole mix at 44.1 kHz at 3.5e-9
+(the harmonic engine's f0 is a Math.pow per sample, and a feedback delay network follows it). Two
+rows drive the ladder filter hard enough to be chaotic, where V8's last bit in Math.tanh grows to
+2.5e-1; they are printed, not gated. With the
 TypeScript computing through musl (`test/musl.mjs`) every one of these is identical, and the
 tests gate them there at identity.
 
@@ -146,7 +148,7 @@ module yourself, pass `wasmImports()`: the kernel's six callbacks, unused withou
 npm test -w packages/bellows-wasm     build, then every unit and the kernel against the TypeScript
 npm run test:float -w packages/bellows-wasm   the float build against its baseline hashes
 cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
-  parity.mjs          every unit through the TypeScript kernel, 83 rows at 44.1, 48 and 96 kHz,
+  parity.mjs          every unit through the TypeScript kernel, 151 rows at 44.1, 48 and 96 kHz,
                       and the units at 384 kHz, above the module's rate
   kernel-parity.mjs   the module's kernel against KernelEngine on whole scores
   banks.mjs           sampler and granular voices against the TypeScript, zone features included
@@ -156,7 +158,7 @@ cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
   westcoast-dsp.mjs   the west coast gate's cutoff and level at every control tick
   filters-dsp.mjs     the filters fed non-finite settings and samples
   analysis.mjs        bellows-embedded's analysis headers and resonator against src/analysis and
-                      dsp/resonator.ts, 23 rows, exact with the TypeScript on musl
+                      dsp/resonator.ts, 29 rows, exact with the TypeScript on musl
   float-identity.mjs  every unit row rendered by the float build, hashed
   bench.mjs           time per second of audio: TypeScript, per-unit plugin, module kernel
 node tools/browser-test.mjs           headless Chrome, through the worklet, against Node
@@ -164,7 +166,7 @@ node tools/browser-test.mjs           headless Chrome, through the worklet, agai
 
 `test/parity.mjs` plays each engine as three overlapping notes with params off their defaults
 and one param changed while they sound, and each effect on a VA chord with one param changed
-mid-render. Every gate is exact (1e-12) but the four libm rows above, which carry their reasons
+mid-render. Every gate is per-sample identity but the libm rows above, which carry their reasons
 and are exact too with the TypeScript on musl (`--musl`);
 a change of 1e-7 in one envelope constant fails every row that uses it.
 

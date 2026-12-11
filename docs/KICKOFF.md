@@ -109,7 +109,7 @@ WHAT IS TRUE TODAY, and each of these is checkable in one command:
   moved by three rather than five.
 - One board, one program, run twice. Nothing has run on a 3.x, an LC, a
   MicroMod or a Daisy, and **nothing has been compared to the browser by ear**.
-  42 parity rows, 428 value rows and 1054 preset values stand in for that and
+  42 parity rows, 6349 value rows and 1059 preset values stand in for that and
   are not the same thing.
 - `bellowsjs@0.5.0` and `bellows-voice@0.1.0` are on npm and tagged (2026-11-14), and `Bellows@0.1.2` is on both embedded registries.
   Publishing to npm needs a token that bypasses 2FA or an `--otp=<code>`: a plain `npm publish`
@@ -225,8 +225,8 @@ npm run gen:worklet -w packages/bellows    && git diff --exit-code -- packages/b
 npm run build -w packages/bellows
 
 cd packages/bellows-embedded && npm run parity:check     42 rows, prng exactly 0
-cd packages/bellows-embedded && npm run tables:check     428 value rows
-cd packages/bellows-embedded && npm run presets:check    50 presets, 1054 values
+cd packages/bellows-embedded && npm run tables:check     6349 value rows
+cd packages/bellows-embedded && npm run presets:check    50 presets, 1059 values
 cd packages/bellows-embedded && npm run params:check     243 defaults, 44 units
 cd packages/bellows-embedded && npm run ratecheck        9 templates size off the macro
 cd packages/bellows-embedded && npm run fastmath         the polynomial approximations
@@ -234,7 +234,7 @@ cd packages/bellows-embedded && npm run memsafety        ASan and UBSan, 8 rates
 cd packages/bellows-embedded && npm run memsafety:fastmath
 cd packages/bellows-embedded && npm run fastmath:xtensa  the Xtensa floor and reciprocal paths
 cd packages/bellows-embedded && npm run memsafety:xtensa
-cd packages/bellows-embedded && npm run theory2:check    23,447 theory and sequencing rows
+cd packages/bellows-embedded && npm run theory2:check    33,860 theory and sequencing rows
 cd packages/bellows-embedded && npm run io:check         319,727 lines of parsed files
 cd packages/bellows-embedded && npm run io:asan          the readers under ASan and UBSan
 cd packages/bellows-embedded && node tools/gen-tables.mjs --check
@@ -322,7 +322,7 @@ WHERE THINGS STAND
   declines with an #error because a 4.x has no DAC, and examples/daisy_onekick links against real
   libDaisy. This line said 43 headers and five examples until 2026-08-20, thirteen lines away
   from another that said 51.
-- Parity passes on 42 rows with the PRNG bit exact, plus 428 exactly-compared value
+- Parity passes on 42 rows with the PRNG bit exact, plus 6349 exactly-compared value
   rows for the parts that make no sound.
 - BOTH OF THE THINGS THIS SECTION USED TO SAY HAD NOT HAPPENED HAVE NOW HAPPENED, and the
   correction is worth reading rather than skipping, because both were stated here as hard
@@ -362,7 +362,7 @@ VERIFY EVERYTHING WITH THESE. Run them before you claim anything works.
                                npx tsc --noEmit
                                npm run gen:worklet          then confirm no git diff
   packages/bellows-embedded:   npm run parity               42 rows against the TypeScript
-                               npm run tables               428 value rows, compared exactly
+                               npm run tables               6349 value rows, compared exactly
                                npm run fastmath             polynomial accuracy against libm
                                npm run memsafety            ASan and UBSan, 0.5x to 4x rate
                                npm run memsafety:fastmath   the same under BELLOWS_FAST_MATH
@@ -379,7 +379,7 @@ TRAPS THAT WILL BITE YOU, in the order they are likely to
    DSP. This has already happened once. CI would catch it if CI ran.
 2. Every documented number rots. A change moves a sketch and the tables quoting it are left
    behind; that happened four times in one session, and a second audit then found sixteen more.
-   node tools/check-docs.mjs --check is the control, and it now covers 611 figures across
+   node tools/check-docs.mjs --check is the control, and it now covers 639 figures across
    docs/HARDWARE.md, the embedded README, examples/README.md, docs/HANDOFF.md, docs/ENGINEERING.md,
    this file, both top-level READMEs and ten of the site's TypeScript files, against the size report, the sketch symbol tables, parity, tables, fastmath and
    vitest list.

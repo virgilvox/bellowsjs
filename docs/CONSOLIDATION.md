@@ -81,7 +81,13 @@ had no C++. After those fixes, measured 2026-12-10: 79 of 83 unit rows identical
 rates and the other four within 1e-12, the kernel exact but for the whole mix at 44.1 kHz
 (3.5e-9, the harmonic engine's Math.pow), the STFT exact but for one zeroed-bin row (2.2e-19);
 every one of those is identical with the TypeScript on musl. The float build moved only on rows
-added for fixes meant for both builds.
+added for fixes meant for both builds. Later on 2026-12-10 the gates moved from relative RMS 1e-12
+to per-sample identity (Object.is), and gained rows for every param a row had left at its default,
+reset() mid-stream, and note starts at NaN and infinite pitch and velocity: 145 of 151 unit rows
+are identical on V8's own Math. The six that are not are identical with the TypeScript on musl:
+va/bounded (Math.tanh, 9.9e-13, gated at 1e-11), the string (Math.pow, 6.2e-18), freeze and
+denoise (Math.cos and Math.sin, 1.2e-18 at most), and two hot ladder rows that are chaotic on V8's
+Math.tanh (up to 2.5e-1, printed and not gated).
 
 ### 2. The singing voice in C++. DONE (2026-12-10, bellows-voice 2c66fed)
 
@@ -219,53 +225,63 @@ Update a row when its status changes; a row is DONE only when a parity gate in C
 "Exact" means the double build equals the TypeScript bit for bit; "libm" means exact but for musl's
 last bit against V8's where a transcendental is called, gated at a measured bound. The 2026-12-10
 ledger audit found that parity.mjs, banks.mjs, spectral-dsp.mjs and kernel-parity.mjs's native
-rows gate their exact rows at relative RMS 1e-12, not identity, so a row can pass while a last bit
-differs. Moving them to identity is in progress.
+rows gated their exact rows at relative RMS 1e-12, not identity. Since merge `8bf6774` they gate
+per-sample identity, and a libm row names its functions and is gated identical with those
+functions taken from musl.
 
-**Found by the same audit, in progress:**
+**Found by the same audit, and closed the same day** (merges `7285ad5`, `8bf6774`, `0d45572`):
 
-- **TypeScript with no C++ twin:**
-  - `timeStretch` and `pitchShiftOffline` (fx/spectral);
-  - `Stft`, `Istft` and StftProcessor's custom windows;
-  - `WavetableSet.fromFrames` and `classicWavetables`;
+- **TypeScript that had no C++ twin, now ported and gated exact** (offline-dsp.mjs, theory2.mjs,
+  presets.mjs):
+  - `timeStretch` and `pitchShiftOffline` (fx/timestretch.h);
+  - `Stft`, `Istft` and custom windows;
+  - `WavetableSet.fromFrames` and `classicWavetables` (dsp/wavetable_build.h);
   - `Adsr.fill`;
   - the NamedRng helpers;
   - the sampler's velocity crossfade;
   - markov's `buildStepwiseMatrix` and `weightedWalk`;
   - euclid's `rotate`;
-  - the clean-electric preset's tape delay insert.
-- **C++ that answers differently, which no row exercised:**
-  - DetectChord never tries maj7#5;
-  - roman numerals spell flat first and stop at VII;
-  - markov and the stochastic L-system draw in float in the double build;
-  - a NaN note frequency or velocity reaches fm, the snare, westcoast and pluck;
-  - formants with a huge window return none;
-  - TempoMap accepts NaN where the TypeScript throws.
+  - the clean-electric preset's tape delay.
+- **C++ that answered differently, now fixed, each with a row that failed first:**
+  - DetectChord tries maj7#5;
+  - roman numerals follow the line of fifths, to 99 both ways;
+  - markov, the L-system and the arpeggiator draw and hold notes in `real`;
+  - every engine starts a note at NaN, infinite, zero or negative pitch and velocity as its
+    TypeScript does (edge-notes.mjs, 648 renders);
+  - formants cover the whole signal for a huge window;
+  - TempoMap refuses what the TypeScript throws on.
+- **Still open:**
+  - The module's kernel reads an interned param name when an event is queued, KernelEngine when
+    it plays. Four orders the facade never sends differ, printed by kernel-parity.mjs.
+  - The sampler's crossfade width is not in the module's bank ABI.
+  - The ABI for the offline functions (stretch, STFT, wavetable sets) is sketched, not built.
+  - A harness whose first TypeScript oscillator is built inside `withMusl` gets BLEP tables built
+    on musl, 71 of 2049 entries apart from blep_tables.h. Build one on V8 first.
 
 ### bellowsjs (`packages/bellows/src` to `packages/bellows-embedded/src/bellows`)
 
 | TypeScript | C++ | status | gate |
 | --- | --- | --- | --- |
-| core/prng | core/prng.h | DONE | exact (through every unit in parity.mjs) |
+| core/prng | core/prng.h | DONE | exact (through every unit in parity.mjs; the NamedRng helpers int, pick, range, chance, shuffle, gauss, weighted in offline-dsp.mjs) |
 | core/voicepool | bellows-wasm kernel.cpp's pool; voicepool.h | DONE in kernel.cpp; voicepool.h is a subset | kernel.cpp exact (kernel-parity.mjs). voicepool.h, the microcontroller's pool, has no allNotesOff, setParam, getParam, size or per-slot `rng.fork('v'+i)`, and is gated only through parity.mjs's float kernel row at 4.4e-4 |
-| dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h | DONE | exact (parity.mjs through every unit) |
-| dsp/fft, dsp/stft | dsp/fft.h, stft.h | DONE | exact (spectral-dsp.mjs) |
+| dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h, dsp/wavetable_build.h | DONE | exact (parity.mjs through every unit; Adsr.fill, WavetableSet.fromFrames and classicWavetables in offline-dsp.mjs) |
+| dsp/fft, dsp/stft (Stft, Istft, windows) | dsp/fft.h, stft.h | DONE | identical on musl; on V8 identical but for odd bins out of 2048/512, 2.2e-19 from Math.cos (spectral-dsp.mjs, offline-dsp.mjs) |
 | dsp/resonator | dsp/resonator.h | DONE (2026-12-10) | exact (bellows-wasm test/analysis.mjs, TypeScript on musl) |
-| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact; libm: string 6e-18 at 96 kHz, va/bounded 1e-12 at 48 kHz, both exact on musl (parity.mjs, 44.1/48/96 kHz; the sampler in banks.mjs) |
+| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact; libm: string 6.2e-18 at 96 kHz (Math.pow), va/bounded 9.9e-13 at 48 kHz (Math.tanh, gated 1e-11), both identical on musl (parity.mjs, 44.1/48/96 kHz, note starts in edge-notes.mjs; the sampler in banks.mjs, its velocity crossfade in offline-dsp.mjs) |
 | engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
-| fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact (parity.mjs through the kernel; dynamics-dsp.mjs, filters-dsp.mjs); the hot ladder is libm-sensitive on V8 |
-| fx/spectral | fx/spectral.h | DONE | exact: pitchshift; libm: freeze 1e-17, denoise 1e-17 (exact on musl) |
-| kernel/engine | bellows-wasm kernel.cpp; kernel.h | DONE in kernel.cpp; kernel.h is a subset | kernel.cpp exact (kernel-parity.mjs, 32 cases; the whole mix libm 1e-8). kernel.h is the microcontroller's kernel, with no fx, buses, sends, gains or master, gated only through parity.mjs's float kernel row at 4.4e-4 |
+| fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact, every param off its default somewhere and reset() mid-stream (parity.mjs; dynamics-dsp.mjs, filters-dsp.mjs); the ladder driven hard is chaotic on V8's Math.tanh, printed not gated, identical on musl |
+| fx/spectral, timeStretch, pitchShiftOffline | fx/spectral.h, fx/timestretch.h | DONE | exact: pitchshift, the offline pair on musl (5e-9 on V8); libm: freeze and denoise, Math.cos and Math.sin, gated 1e-17 (identical on musl) |
+| kernel/engine | bellows-wasm kernel.cpp; kernel.h | DONE in kernel.cpp; kernel.h is a subset | kernel.cpp exact (kernel-parity.mjs, 35 cases including internParam; the whole mix libm 3.5e-9, gated 1e-8; four internParam orders the facade never sends differ and are printed). kernel.h is the microcontroller's kernel, with no fx, buses, sends, gains or master, gated only through parity.mjs's float kernel row at 4.4e-4 |
 | render/banks | bellows-wasm banks.cpp | DONE | exact (banks.mjs). bank.h is unrelated: the compile-time `Bank<Ts...>` dispatcher |
-| presets/instruments | presets/instruments.h | DONE | values within 1e-6 relative (presets.mjs, native float) |
-| theory: chords, notes, scales | theory/*.h | DONE | values (tables.mjs: the interval tables, parseNote and noteName; the chord functions and Scale methods have no row yet) |
+| presets/instruments | presets/instruments.h | DONE | 1,059 values within 1e-6 relative (presets.mjs, native and --wasm); clean-electric carries its tape delay |
+| theory: chords, notes, scales | theory/*.h | DONE | values: the interval tables, parseNote, noteName and 920 Scale method rows (tables.mjs); DetectChord, chordToRoman, romanToChord and the diatonic stacks exact in every build (theory2.mjs `det`, `ctr`, `ctrd`, `rtc`); parseChord and chordName have no row yet |
 | theory/tuning | theory/tuning.h | DONE (2026-12-10, 678d71d) | exact in WebAssembly (theory2.mjs, 45 `tun` rows: equal divisions, just tables, transposes, fractional indices, degreeFreq) |
-| theory: progressions, scala, voicelead | theory/*.h, core/jsnum.h | DONE (2026-12-10) | exact in WebAssembly, 23,492 rows with the tuning rows (theory2.mjs --wasm), frequencies included since tuning.h moved to real; native within 1e-12 of platform libm |
-| seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | values (tables.mjs, native float; the tempo rows at 1e-5) |
+| theory: progressions, scala, voicelead | theory/*.h, core/jsnum.h | DONE (2026-12-10) | exact in WebAssembly, 33,860 rows with the tuning, chord, markov, L-system, arpeggiator and tempo map rows (theory2.mjs --wasm), frequencies included since tuning.h moved to real; native within 1e-12 of platform libm |
+| seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | exact in the double build (theory2.mjs); the tempo map's reals compared by their bits (tables.mjs: exact in WebAssembly, within 64 ulp natively, 16 measured) |
 | seq: pattern, time, transport | seq/*.h | DONE (2026-12-10) | exact in WebAssembly (theory2.mjs, same rows) |
-| analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | DONE (2026-12-10) | exact, 23 rows (analysis.mjs, TypeScript on musl) |
+| analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | DONE (2026-12-10) | exact, 29 rows including reset() and huge windows (analysis.mjs, TypeScript on musl); the float build 32 rows within float gates |
 | io: wav, midifile, sf2, sfz | io/*.h | DONE (2026-12-10) | exact in WebAssembly, 319,727 lines (io.mjs --wasm, TypeScript on musl); native within 4 ulp of platform libm; ASan and UBSan clean |
-| io/webmidi (the byte parser) | io/midi_parse.h | DONE | values (tables.mjs, ten channel-0 messages) |
+| io/webmidi (the byte parser) | io/midi_parse.h | DONE | exact, 4,113 rows: every status byte, running status, real-time bytes inside a message, sysex, truncation (tables.mjs) |
 
 io/webmidi's MpeZone stays JavaScript as well: it is main-thread MIDI input state that turns
 messages into note and param calls, and makes no sound.

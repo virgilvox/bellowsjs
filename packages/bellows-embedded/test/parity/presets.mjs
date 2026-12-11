@@ -175,8 +175,9 @@ for (const js of INSTRUMENT_PRESETS) {
   } else {
     const fxSpec = specs[jsFx.effectId];
     for (const [field, v] of Object.entries(c.fx.params)) {
-      /* tapeDelay has no port and so no ParamSpec block here; its three
-       * surviving params are compared by name against the TypeScript. */
+      /* An effect with no ParamSpec block here (tapeDelay, whose params the
+       * preset applies onto TapeDelayExt) is compared by name against the
+       * TypeScript. */
       const s = fxSpec ? fxSpec.find((row) => fieldOf(row) === field) : null;
       const jsName = s ? s.js : field;
       if (fxSpec && !s) {

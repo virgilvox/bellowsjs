@@ -48,7 +48,7 @@ that only knows how to describe itself.
 ### 1.2 The first screen answers the second question
 
 `Getting started on hardware` opens with header-only, nothing allocates, nothing
-self-registers, 41 parity rows and 428 value rows, then six rules about linkers
+self-registers, 41 parity rows and 6349 value rows, then six rules about linkers
 and `Init()`, then a table of flash and RAM.
 
 Every one of those facts is true, hard won, and machine-checked. They are also
@@ -77,7 +77,7 @@ the three workstation ones, which are the most advanced in the set.
 **bellows can let somebody hear a microcontroller synth without owning a
 microcontroller.** The simulator runs the TypeScript implementation of the same
 DSP the C++ compiles from, and the difference between the two is measured on
-every commit: 41 parity rows, 428 value rows, 1054 preset values.
+every commit: 41 parity rows, 6349 value rows, 1059 preset values.
 
 Mozzi cannot do this. The Teensy Audio Library cannot do this. DaisySP cannot do
 this. In every one of those, the path to the first sound runs through buying a
@@ -555,7 +555,7 @@ moves explanatory passages out of `engines`, `effects`, `voices`, `theory` and
 into Explanation, then the new page on how the browser and the board stay the
 same, which is where the parity numbers belong.
 
-That last page is the one place the 41 rows, 428 value rows and 1054 preset
+That last page is the one place the 41 rows, 6349 value rows and 1054 preset
 values become interesting rather than defensive, because there the reader is
 asking the question they answer. Moving the parity prose claim out of
 `getting-started.ts` **does** move a `check-docs` registration, and that is the

@@ -496,6 +496,13 @@ class Rng
     uint32_t NextU32()
     real Next()
     real Bipolar()
+    int32_t Int(int32_t n)
+    template <class T> const T* Pick(const T* arr, int32_t len)
+    real Range(real lo, real hi)
+    bool Chance(real p)
+    template <class T> void Shuffle(T* arr, int32_t len)
+    real Gauss()
+    template <class W> int32_t Weighted(const W* w, int32_t len)
 
 ## dsp
 
@@ -545,6 +552,7 @@ class Adsr
     void Release()
     void Reset()
     real Process()
+    void Fill(float* out, int from, int to)
     bool Active() const
     real Level() const
 
@@ -753,7 +761,7 @@ class AntiResonator
     void Reset()
 
 ### bellows/dsp/stft.h
-Transcription of StftProcessor and colaNorm from src/dsp/stft.ts.
+Transcription of src/dsp/stft.ts: StftProcessor, Stft, Istft and
 
 functions:
   void ColaNorm(const float* win_a, const float* win_s, uint32_t n, uint32_t hop, float* norm)
@@ -761,7 +769,7 @@ functions:
 class StftCommon
   public:
     public: static constexpr uint32_t Samples(uint32_t n, uint32_t hop)
-    bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len)
+    bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, const float* window = nullptr)
     uint32_t Size() const
     uint32_t Hop() const
     uint32_t Bins() const
@@ -772,6 +780,30 @@ class StftProcessorExt
     bool Init(StftCommon* common, float* buf, uint32_t len)
     uint32_t Latency() const
     template <class F> real Tick(real x, F&& spectral)
+    void Reset()
+
+class StftExt
+  public:
+    public: static constexpr uint32_t Samples(uint32_t n, uint32_t queue = 0)
+    bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, uint32_t queue = 0, const float* window = nullptr)
+    uint32_t Size() const
+    uint32_t Hop() const
+    uint32_t Bins() const
+    uint32_t Latency() const
+    uint32_t Dropped() const
+    uint32_t Queued() const
+    template <class F> void Push(const float* x, int from, int to, F&& on_frame)
+    void Push(const float* x, int from, int to)
+    bool NextFrame(const float** re, const float** im)
+    void Reset()
+
+class IstftExt
+  public:
+    public: static constexpr uint32_t Samples(uint32_t n, uint32_t hop)
+    bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, const float* window = nullptr, const float* analysis = nullptr)
+    uint32_t Size() const
+    uint32_t Hop() const
+    void PushFrame(const float* re, const float* im, float* out, int at)
     void Reset()
 
 ### bellows/dsp/waveshaper.h
@@ -803,12 +835,34 @@ class WavetableOsc
   public:
     public: void Init(real sample_rate)
     void Init(real sample_rate, const WavetableMip& table)
+    void Init(real sample_rate, const WavetableMip& table, real table_rate)
+    void SetTable(const WavetableMip& t, real table_rate)
     void SetTable(const WavetableMip& t)
-    void SetFreq(real hz)
-    void SetPosition(real pos)
-    void Reset(real phase = 0.0_r)
-    real Process()
-    int Level() const
+
+### bellows/dsp/wavetable_build.h
+Transcription of the building half of src/dsp/wavetable.ts:
+
+enum class ClassicWave: kSaw, kSquare, kTriangle
+
+constants:
+  int kClassicWavetableLength = 2048
+
+functions:
+  int WavetableLevels(int length)
+  void ClassicWavetableFrame(ClassicWave shape, float* out, real* scratch)
+  bool ClassicWavetable(ClassicWave shape, real sample_rate, WavetableSetExt* set, float* buf, uint32_t len, real* scratch, uint32_t scratch_len)
+
+class WavetableSetExt
+  public:
+    uint32_t Samples(int frame_count, int length)
+    uint32_t Scratch(int length)
+    bool FromFrames(const float* frames, int frame_count, int length, real sample_rate, float* buf, uint32_t len, real* scratch, uint32_t scratch_len)
+    const WavetableMip& Mip() const
+    bool Ready() const
+    real SampleRate() const
+    int FrameCount() const
+    int TableLength() const
+    int LevelFor(real hz) const
 
 ### bellows/dsp/wavetable_tables.h
 Generated from src/dsp/wavetable.ts and src/engines/wavetable.ts. Do not edit.
@@ -1131,14 +1185,19 @@ Transcription of src/engines/sampler.ts: sample playback over zones of
 
 enum class LoopMode: kNone, kLoop, kLoopRelease
 
+functions:
+  real VelCrossfadeGain(const SampleZone& z, real vel, real width)
+
 class SampleZoneEnv
 
 class SampleZone
 
 class SamplerBank
   public:
-    public: void Init(const SampleZone* zones, int count)
+    public: void Init(const SampleZone* zones, int count, real vel_xfade = 0.0_r)
     int Count() const
+    real VelXfade() const
+    real VelGain(const SampleZone& z, real vel) const
     uint32_t NextRoundRobin()
     int ZonesFor(int key, int vel, uint32_t rr, const SampleZone** out, int max) const
 
@@ -1296,6 +1355,7 @@ class Wavetable
     void Init(real sample_rate)
     void Init(real sample_rate, const Params& p)
     void Init(real sample_rate, const WavetableMip& table, const Params& p)
+    void Init(real sample_rate, const WavetableMip& table, real table_rate, const Params& p)
     void SetParams(const Params& p)
     void NoteOn(real freq, real vel)
     void NoteOff()
@@ -1806,6 +1866,19 @@ class SpectralOwned
     bool Init(real sample_rate)
     bool Init(real sample_rate, const typename Ext::Params& p)
 
+### bellows/fx/timestretch.h
+Transcription of timeStretch and pitchShiftOffline from
+
+functions:
+  real TimeStretchRatio(real ratio)
+  uint32_t TimeStretchLength(uint32_t in_len, real ratio)
+  real PitchShiftOfflineRatio(real semitones)
+  uint32_t PitchShiftOfflineLength(uint32_t in_len, real semitones)
+  uint32_t PitchShiftOfflineScratch(uint32_t in_len, real semitones)
+  bool PitchShiftOffline(const float* in, uint32_t in_len, real sample_rate, real semitones, float* out, uint32_t out_cap, float* scratch, uint32_t scratch_len)
+
+class TimeStretchOptions
+
 ## analysis
 
 ### bellows/analysis/chroma.h
@@ -1851,7 +1924,7 @@ class MfccOptions
 Transcription of src/analysis/formants.ts.
 
 functions:
-  uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14)
+  uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14, uint32_t len = 0xffffffffu)
   int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, FormantEstimate* out, uint32_t cap, real* scratch, uint32_t scratch_len, real win_sec = 0.04_r, int decim = 4, int order = 14)
 
 class FormantEstimate
@@ -1947,9 +2020,9 @@ class Arp
     void Init()
     void Init(const Params& p)
     void SetParams(const Params& p)
-    bool SetNotes(const float* midis, int count)
-    float Next()
-    float Next(Rng& rng)
+    bool SetNotes(const real* midis, int count)
+    real Next()
+    real Next(Rng& rng)
     void Reset()
     int Count() const
     int CycleLength() const
@@ -1978,6 +2051,9 @@ class ElementaryCa
 
 ### bellows/seq/euclid.h
 Transcription of src/seq/euclid.ts.
+
+functions:
+  int Rotate(const T* arr, int len, int n, T* out)
 
 template <int kMaxSteps = 32>
 class Euclid
@@ -2010,7 +2086,7 @@ class LSystem
     void Init()
     bool SetAxiom(const char* axiom)
     bool AddRule(char sym, const char* replacement)
-    bool AddRule(char sym, const char* const* outs, const float* weights, int count)
+    bool AddRule(char sym, const char* const* outs, const real* weights, int count)
     bool Grow(int generations)
     bool Grow(int generations, Rng& rng)
     const char* Result() const
@@ -2025,6 +2101,8 @@ Rewrite of src/seq/markov.ts, which is the one seq module that could not
 
 functions:
   bool MarkovKeyFitsU32(int alphabet, int max_order)
+  bool BuildStepwiseMatrix(int n, Rng& rng, real* matrix, real leap_chance = 0.25_r, real repeat_penalty = 0.5_r)
+  int WeightedWalk(const real* matrix, int n, int state, Rng& rng, const int* gravity = nullptr, int gravity_count = 0, real gravity_gain = 2.0_r)
 
 template <int kAlphabet = 8, int kMaxContexts = 32, int kMaxOrder = 2>
 class Markov
@@ -2032,10 +2110,10 @@ class Markov
     public: static_assert(kAlphabet >= 2 && kAlphabet <= 256, "Markov needs an alphabet of at least 2: at 1 the packed key " "cannot carry the context length")
     void Init(int order = 1)
     bool Train(const uint8_t* sequence, int n)
-    bool AddTransition(const uint8_t* from, int len, uint8_t to, float weight = 1.0f)
+    bool AddTransition(const uint8_t* from, int len, uint8_t to, real weight = 1.0_r)
     bool Seed(const uint8_t* context, int n)
     bool Next(Rng& rng, uint8_t* out)
-    bool NextWith(float r, uint8_t* out)
+    bool NextWith(real r, uint8_t* out)
     int Steps(Rng& rng, uint8_t* out, int n)
     int Order() const
     int Contexts() const
@@ -2140,7 +2218,7 @@ class TempoMap
   public:
     public: static_assert(kMaxPoints >= 1, "TempoMap needs room for the tempo at beat 0")
     void Init()
-    void Init(TempoScalar bpm)
+    bool Init(TempoScalar bpm)
     bool SetBpm(TempoScalar beat, TempoScalar bpm)
     bool RampTo(TempoScalar beat, TempoScalar bpm)
     TempoScalar BpmAt(TempoScalar beat) const
@@ -2194,6 +2272,7 @@ constants:
   int8_t kChordSteps[] = { 0, 4, 7, 0, 3, 7, 0, 4, 7, 10, 0, 4, 7, 11, 0, 3, 7, 10, 0
   uint8_t kChordOffset[kChordCount + 1] = { 0, 3, 6, 10, 14, 18, 21, 24, 27, 30, 34, 38, 42, 46, 50, 5
   ChordType kChordDetectOrder[kChordCount] = { kChordMaj6, kChordDom7, kChordDom9, kChordDom11, kChordDom
+  int kRomanMaxLength = 8
 
 functions:
   const int8_t* ChordTypeSteps(ChordType t)
@@ -2212,6 +2291,7 @@ functions:
   int ChordName(const Chord& ch, char* out, int cap, bool prefer_flats = false)
   int DetectChordName(const int* pitch_classes, int count, char* out, int cap, bool prefer_flats = false)
   bool ParseChord(const char* symbol, Chord* out)
+  int RomanNumeral(int n, char* out, int cap)
   const char* RomanSuffix(ChordType t)
   int ChordToRoman(const Chord& ch, const Scale& scale, char* out, int cap)
   bool RomanSuffixType(const char* suffix, bool lower, ChordType* out)
@@ -2674,7 +2754,7 @@ constants:
   ChorusPresetParams kChorusPresetParams[] = { {0.80_r, 0.35_r, 0.55_r, 0.0_r}, {0.50_r, 0.30_r, 0.40_r, 
   TremoloPresetParams kTremoloPresetParams[] = { {4.50_r, 0.40_r}, }
   PlatePresetParams kPlatePresetParams[] = { {0.42_r, 0.020_r, 0.14_r}, {0.42_r, 0.020_r, 0.14_r}, {0.4
-  TapeDelayPresetParams kTapeDelayPresetParams[] = { {0.115_r, 0.12_r, 0.22_r}, }
+  TapeDelayPresetParams kTapeDelayPresetParams[] = { {0.115_r, 0.12_r, 0.06_r, 0.08_r, 0.30_r, 5500.0_r, 0.0_r,
   InstrumentPreset kInstrumentPresets[] = { {"nylon-guitar", "NYLON GUITAR", kFamilyGuitars, kEnginePl
   int kInstrumentPresetCount = static_cast<int>(sizeof(kInstrumentPresets) / sizeof(kInstru
   int kEnginePresetCount[kPresetEngineCount] = { static_cast<int>(sizeof(kPluckPresetParams) / sizeof(kPluc
@@ -2715,6 +2795,7 @@ functions:
   void ApplyPreset(const ChorusPresetParams& src, P* dst)
   void ApplyPreset(const TremoloPresetParams& src, P* dst)
   void ApplyPreset(const PlatePresetParams& src, P* dst)
+  void ApplyPreset(const TapeDelayPresetParams& src, P* dst)
   const char* FamilyName(InstrumentFamily f)
   const char* PresetEngineName(PresetEngine e)
   bool FamilyFromName(const char* name, InstrumentFamily* out)

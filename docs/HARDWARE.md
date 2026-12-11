@@ -849,12 +849,19 @@ because integers have no rounding excuse:
 
 ```
 group         rows   bad  result        group         rows   bad  result
-euclid         152     0  pass          ca              32     0  pass
-euclidrot        7     0  pass          arp              5     0  pass
-scale           34     0  pass          tempo           17     0  pass
-chord           25     0  pass          tempoinv         9     0  pass
-parsenote        8     0  pass          midi            10     0  pass
-notename        19     0  pass
+euclid         152     0  pass          scalecount       1     0  pass
+euclidrot        7     0  pass          scaleinfo      172     0  pass
+scale           34     0  pass          scaledeg       148     0  pass
+chord           25     0  pass          scaleoct       148     0  pass
+parsenote        8     0  pass          scalein        148     0  pass
+notename        19     0  pass          scaleq         148     0  pass
+ca              32     0  pass          scaledegs      148     0  pass
+arp              5     0  pass          scalename        7     0  pass
+lsys            29     0  pass          temposet        24     0  pass
+lsysdeg          1     0  pass          tempo          420     0  pass
+mkvinfo          6     0  pass          tempoinv       480     0  pass
+mkvtab          26     0  pass          midi          4113     0  pass
+mkvwalk         48     0  pass
 ```
 
 Two rows in the audio table carry most of the meaning.
