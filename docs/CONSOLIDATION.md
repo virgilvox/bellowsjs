@@ -113,7 +113,7 @@ built yet: the browser entry. Analysis runs on arrays on the main thread, so it 
 small WebAssembly module, not the worklet module; today only the gate's harness
 (`bellows-wasm/test/analysis.cpp`) compiles it.
 
-### 4. WebAssembly by default, without breaking the API. bellowsjs DONE (2026-12-10, 0e9651b); the voice in progress
+### 4. WebAssembly by default, without breaking the API. DONE but for the analysis entry (2026-12-10: bellowsjs 0e9651b, bellows-voice 6f2213d)
 
 **What was built.** bellowsjs ships the module (`dist/bellows.wasm`, exported as
 `bellowsjs/bellows.wasm`) and plays its kernel by default:
@@ -156,8 +156,14 @@ small WebAssembly module, not the worklet module; today only the gate's harness
 - **Size.** The module is 607 KiB, 216 KiB with brotli, fetched only by a boot that uses it. The
   worklet grew by 7.6 KB gzipped for the glue.
 
+**The voice (bellows-voice 6f2213d, unreleased).** `voiceWasm` from `bellows-voice/wasm` plays the
+C++ voice's double build as a plugin engine, identical to the TypeScript engine under musl (the
+voice ledger below). Listed after `voice`, it hands a rate it cannot serve to the TypeScript engine.
+The module is about 207 KB inline in its worklet script. On a heavily loaded machine it ran two
+singers 2.75 times as fast as the TypeScript in Chrome; re-measure quietly. `renderSpeech` still
+uses the TypeScript.
+
 **Left for phase 4:**
-- The voice as a WebAssembly plugin (bellows-voice, in progress).
 - The analysis entry phase 3 names.
 - A version for the release. This changes the default path, so 0.6.0 fits. bellows-wasm 0.3.0
   and bellows-voice 0.8.0 declare `bellowsjs <0.6.0` as a peer.
@@ -241,18 +247,25 @@ peer-depends on bellowsjs. Conventions and the harness: `bellows-voice/cpp/PORTI
 | TypeScript | C++ | status | gate |
 | --- | --- | --- | --- |
 | dsp/air, dsp/area-rate | dsp/air.h, area_rate.h | DONE (2026-12-10) | exact (test/cpp/area-rate.test.ts) |
-| engines/vocal-articulators | engines/articulators.h | DONE (2026-12-10) | constants |
+| engines/vocal-articulators | engines/articulators.h | DONE (2026-12-10) | no gate of its own: covered only through the vocal lines |
 | dsp: glottal, geometric-glottis, fold-oscillator, pitch-servo, phonation-threshold | dsp/*.h | DONE (2026-12-10) | exact (test/cpp, five files) |
 | dsp: airway-tube, side-branch, junction-airway | dsp/*.h | DONE (2026-12-10) | exact, samples and internal state, nine engine lines replayed (test/cpp/junction-airway.test.ts) |
 | dsp: cascade, critdamp, pitchglide | dsp/*.h, load_constants.gen.h (generated) | DONE (2026-12-10) | exact (test/cpp) |
 | engines: vocal-tables.gen, phonemes, beats, beat-scores, settings, roof, lead, planner | engines/*.h, tables.gen.h (generated) | DONE (2026-12-10) | exact (test/cpp, gen-tables --check) |
 | engines/vocal-geometry | engines/geometry.h | DONE (2026-12-10) | exact over 11,888 frames (test/cpp/geometry.test.ts) |
-| engines/vocal-drive, engines/vocal, probe tap | engines/drive.h, vocal.h, probe/tap.h | DONE (2026-12-10) | exact: six lines through the kernel, every sample (test/cpp/vocal.test.ts); float at the same level |
+| engines/vocal-drive, engines/vocal, probe tap | engines/drive.h, vocal.h, probe/tap.h | DONE (2026-12-10) | exact: six spoken lines through the kernel, every sample (test/cpp/vocal.test.ts); float at the same level. Not replayed: beat lines (an auditor measured 3.5e-3 on V8's Math) |
+| the plugin engine (`voiceWasm`, bellows-voice/wasm) | cpp/wasm/voice.cpp | DONE (2026-12-10, bellows-voice 6f2213d) | exact on the six lines under musl, eight rates 3 to 192 kHz, after memory growth, and the worklet script against renderSpeech including probe frames (test/cpp/plugin.test.ts) |
 
 Every gate above is the double build against the TypeScript with Math's transcendentals on the
 module's musl while it runs (`withMusl`); the modules load on V8 and the C++ holds V8's load-time
-constants. On V8's own Math the whole voice sits at rel 5e-14 to 1.4e-4. CI: the `cpp` job in
-bellows-voice. Not yet: the voice as a WebAssembly plugin engine (phase 4).
+constants. On V8's own Math the six spoken lines sit at rel 5e-14 to 1.4e-4. CI: the `cpp` job in
+bellows-voice. It checks out bellowsjs's default branch unpinned, and every C++ test there skips
+when the toolchain is missing, so a green run can mean nothing ran. Pin the ref and make the skip
+fail under CI once bellowsjs is pushed.
+
+The TypeScript engine's convective-delay ring (`MOD_RING`, 512 samples) holds its 4 ms only up to
+127.5 kHz; above that its reads wrap. The C++ ring is capped at 512 to match. A 1024 ring in both
+changes output only above 127.5 kHz, and is the owner's call.
 
 Stays TypeScript: the text layer (lyrics, sing, singer, speech-line, text, voices, dict), the
 main-thread views and helpers (view, explain, engines/vowel-solver, which the view and the table

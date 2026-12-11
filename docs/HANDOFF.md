@@ -107,8 +107,12 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     in WebAssembly.
   - **The 2026-12-10 C++ review's bellows-embedded findings are fixed (`61a88fa`).** The voice's
     findings went to the voice work.
+  - **The voice as a WebAssembly plugin (bellows-voice `6f2213d`).** `voiceWasm` from
+    `bellows-voice/wasm`, unreleased; the voice repository's HANDOFF has the details. Its CI job
+    needs this repository pushed first, since it builds against `tools/wasm/host.mjs` and
+    `bellows-wasm/src/rt.c` from the default branch. The voice would like a `getEngine(id)` on the
+    worklet's kernel hook; it uses a global (`bellowsVoiceEngine`) for its fallback today.
   - **Left:**
-    - the voice as a WebAssembly plugin (in progress in bellows-voice);
     - the browser entry for analysis (a second, small WebAssembly module for the main thread;
       today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers);
     - the ledger audit's items (docs/CONSOLIDATION.md, "Found by the same audit": missing ports,
