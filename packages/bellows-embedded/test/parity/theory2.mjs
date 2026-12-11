@@ -1,7 +1,11 @@
 /*
  * Value parity for the second half of theory and sequencing: progressions,
  * Scala files, voice leading, step patterns, musical time and the
- * transport, C++ against the TypeScript.
+ * transport, C++ against the TypeScript. Then chord detection and roman
+ * numerals over every type, root and scale, and the seeded generators
+ * walked through an Rng: Markov chains, stepwise matrices and weighted
+ * walks, L-systems, the arpeggiator, the automaton, rotate, and tempo maps
+ * fed NaN and infinities.
  *
  * This script is the single list of cases. It writes them as commands, one
  * per line, runs each through the TypeScript to get the expected row, and
@@ -28,7 +32,10 @@
  *                        in the last bit of a beat into dozens of ulps of a
  *                        phase near zero.
  *   float                reals within FLOAT_REL relative (the TypeScript is
- *                        double); every integer, count and error identical.
+ *                        double); every integer, count and error identical,
+ *                        except the FLOAT_SEPARATED groups, whose streams
+ *                        were chosen to draw between a float and its double
+ *                        and are counted rather than gated.
  * Each run also prints how far the double build is from the TypeScript on
  * V8's own Math, for information.
  *
