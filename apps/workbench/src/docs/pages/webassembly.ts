@@ -53,7 +53,7 @@ A plugin kernel takes precedence over the built-in module. This site boots with 
 
 \`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, computes in double where the TypeScript does, and plays the TypeScript's samples.
 
-It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 908 KiB, because the plugin is one script that carries the module inline (the module itself is 607 KiB, 216 KiB with brotli).
+It is a plugin, like [the singing voice](/docs/singing): the module loads into the AudioWorklet beside the kernel, so a page that never asks for it never carries it. It is about 908 KiB, because the plugin is one script that carries the module inline (the module itself is 609 KiB, 217 KiB with brotli).
 
 \`\`\`js
 // npm install bellowsjs bellows-wasm

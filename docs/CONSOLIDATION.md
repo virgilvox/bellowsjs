@@ -159,7 +159,7 @@ small WebAssembly module, not the worklet module; today only the gate's harness
   render is the module's: a 1e-6 nudge to Math moves the TypeScript render and leaves the
   module's identical. bellows-wasm's headless Chrome test boots a live instance on the module
   and renders one piece both ways, rel 0.
-- **Size.** The module is 607 KiB, 216 KiB with brotli, fetched only by a boot that uses it. The
+- **Size.** The module is 609 KiB, 217 KiB with brotli, fetched only by a boot that uses it. The
   worklet grew by 7.6 KB gzipped for the glue.
 
 **The voice (bellows-voice 6f2213d, unreleased).** `voiceWasm` from `bellows-voice/wasm` plays the

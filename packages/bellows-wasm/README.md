@@ -71,9 +71,9 @@ autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, ro
 denoise. That is every unit bellowsjs 0.5.3 registers. The singing voice lives in bellows-voice
 and plays in JavaScript.
 
-The module is 607 KiB, 53 percent of it the wavetable morph table (320 KiB) at the 2048 points
+The module is 609 KiB, 53 percent of it the wavetable morph table (320 KiB) at the 2048 points
 the TypeScript plays (bellows-embedded ships 512 to fit a small part's flash), stripped of names
-at link time; 318 KiB gzipped, 216 KiB with brotli. The plugin carries it as base64, 908 KiB,
+at link time; 319 KiB gzipped, 217 KiB with brotli. The plugin carries it as base64, 908 KiB,
 because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.
