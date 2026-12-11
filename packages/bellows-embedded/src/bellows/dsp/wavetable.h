@@ -7,15 +7,15 @@
  * Nyquist for the current frequency, then interpolates linearly across
  * phase and across frames for position scanning.
  *
- * The BUILDING half of that file does not come across. WavetableSet.
- * fromFrames runs a radix-2 FFT per frame per level, in Float64Array, and
- * allocates every level: 320 KB and about 80 FFTs for the default table.
- * There is no heap here and no reason to spend the cycles at boot, so the
- * mipmap is generated into flash by tools/gen-tables.mjs (which calls the
- * library's own fromFrames, so the truncation is not a second copy of the
- * algorithm) and this file only reads it. dsp/wavetable_tables.h carries
- * the default four frame morph table, and the generator's own comment
- * carries the measured cost of each table length.
+ * The BUILDING half of that file is dsp/wavetable_build.h. The default
+ * table does not use it: WavetableSet.fromFrames runs a radix-2 FFT per
+ * frame per level, 320 KB and about 80 FFTs for the default table, and
+ * there is no reason to spend the cycles at boot, so the default mipmap is
+ * generated into flash by tools/gen-tables.mjs (which calls the library's
+ * own fromFrames) and dsp/wavetable_tables.h carries it, with the
+ * generator's comment carrying the measured cost of each table length.
+ * wavetable_build.h is for a set a program makes from its own frames, in
+ * its own storage, as makeWavetableEngine(set) takes one in the JS.
  *
  * PHASE is a uint32 counter, not a float, for the reason config.h gives:
  * a float accumulator loses part of every increment as it approaches 1.0,
@@ -25,12 +25,17 @@
  * a lookup costs a shift and a mask rather than a float multiply, a floor
  * and a subtract.
  *
- * One thing the JS has that this does not: a set carries the sample rate it
- * was built at and picks mip levels with that rate, so feeding a set to a
- * voice running at another rate shifts the switch points by the ratio. A
- * table in flash has no rate of its own, so mip selection uses the rate the
+ * MIP SELECTION RATE. A JS set carries the sample rate it was built at and
+ * picks mip levels with that rate, so feeding a set to a voice running at
+ * another rate shifts the switch points by the ratio. A table in flash has
+ * no rate of its own, so by default mip selection uses the rate the
  * oscillator was initialised with. For the default engine the two agree,
- * since the JS builds and caches one default set per sample rate.
+ * since the JS builds and caches one default set per sample rate. A table
+ * given with its rate (Init and SetTable with table_rate, as a
+ * WavetableSetExt has one) is chosen by that rate in the double build, as
+ * the JS chooses, and by the oscillator's rate in the float build, which
+ * keeps the bytes per oscillator that would hold it: a board builds its
+ * tables at the rate it plays.
  */
 #pragma once
 #include <stdint.h>
@@ -64,7 +69,31 @@ inline constexpr int WtIndexBits(int length) {
   return k;
 }
 
-class WavetableOsc {
+namespace wavetable_detail {
+
+/* The rate mip levels are chosen by: the oscillator's, or in the double
+ * build a table's own when it was given one. Empty in the float build, so
+ * as a base it costs no RAM there. */
+template <bool kDouble>
+struct TableRate {
+  void SetTableRate(bool, real) {}
+  real SelectionRate(real osc_rate) const { return osc_rate; }
+};
+
+template <>
+struct TableRate<true> {
+  real table_rate = 0.0_r;
+  bool has_table_rate = false;
+  void SetTableRate(bool has, real rate) {
+    has_table_rate = has;
+    table_rate = rate;
+  }
+  real SelectionRate(real osc_rate) const { return has_table_rate ? table_rate : osc_rate; }
+};
+
+}  // namespace wavetable_detail
+
+class WavetableOsc : private wavetable_detail::TableRate<kRealIsDouble> {
  public:
   void Init(real sample_rate) { Init(sample_rate, kWtMorph); }
 
@@ -73,7 +102,24 @@ class WavetableOsc {
     SetTable(table);
   }
 
+  /* A table built at table_rate, as a JS set is: see MIP SELECTION RATE. */
+  void Init(real sample_rate, const WavetableMip& table, real table_rate) {
+    sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
+    SetTable(table, table_rate);
+  }
+
+  void SetTable(const WavetableMip& t, real table_rate) {
+    SetTableRate(true, table_rate);
+    Take(t);
+  }
+
   void SetTable(const WavetableMip& t) {
+    SetTableRate(false, 0.0_r);
+    Take(t);
+  }
+
+ private:
+  void Take(const WavetableMip& t) {
     /*
      * The read below indexes with a shift and a mask, so a length that is
      * not a power of two would address outside the blob. The JS throws on
@@ -85,11 +131,13 @@ class WavetableOsc {
     const bool usable = t.data != nullptr && t.max_harm != nullptr && t.levels > 0 &&
                         t.frames > 0 && t.length >= 4 && (t.length & (t.length - 1)) == 0;
     t_ = usable ? t : kWtMorph;
+    if (!usable) SetTableRate(false, 0.0_r);
     index_bits_ = WtIndexBits(t_.length);
     mask_ = static_cast<uint32_t>(t_.length - 1);
     level_ = LevelFor(hz_);
   }
 
+ public:
   void SetFreq(real hz) {
     hz_ = hz;
     /* The JS clamps hz / sampleRate into 0..0.5; PhaseIncrement clamps at
@@ -153,7 +201,7 @@ class WavetableOsc {
   /** Smallest mip level whose top harmonic stays below the output Nyquist. */
   int LevelFor(real hz) const {
     if (hz <= 0.0_r) return 0;
-    const real allowed = sr_ / (2.0_r * hz);
+    const real allowed = SelectionRate(sr_) / (2.0_r * hz);
     const int last = t_.levels - 1;
     for (int l = 0; l <= last; ++l) {
       if (static_cast<real>(t_.max_harm[l]) <= allowed) return l;
