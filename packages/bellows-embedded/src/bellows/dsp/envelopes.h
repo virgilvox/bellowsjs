@@ -15,7 +15,9 @@ class Adsr {
     Set(0.01_r, 0.1_r, 0.7_r, 0.2_r);
   }
 
+  /* A call carrying any non-finite argument is ignored whole, as the TypeScript's set() is. */
   void Set(real a, real d, real s, real r) {
+    if (!isfinite(a) || !isfinite(d) || !isfinite(s) || !isfinite(r)) return;
     a_ = Coef(a, kAttackRate);
     d_ = Coef(d, kSettleRate);
     r_ = Coef(r, kSettleRate);
@@ -57,8 +59,9 @@ class Adsr {
   static constexpr real kAttackRate = kLn3;
   static constexpr real kSettleRate = kLn100;
 
+  /* Negated so NaN takes the non-positive branch, as the TypeScript's coef() does. */
   real Coef(real t, real rate) const {
-    if (t <= 0.0_r) return 1.0_r;
+    if (!(t > 0.0_r)) return 1.0_r;
     return 1.0_r - fm::Exp(-rate / (t * sr_));
   }
 

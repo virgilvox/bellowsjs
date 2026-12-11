@@ -1,10 +1,81 @@
 # HANDOFF
 
-State of the project as of 2026-11-17 for the singing voice (now its own repository, bellows-voice) and the site's voice lab, 2026-09-04 for everything else. Read this first when picking the work back up.
+State of the project as of 2026-12-10 for the WebAssembly module, the C++ port and the plan to make the C++ the one DSP codebase (the first section below), 2026-11-17 for the singing voice (now its own repository, bellows-voice) and the site's voice lab, 2026-09-04 for everything else. Read this first when picking the work back up.
 
 **Read this before anything else: as of 2026-09-13 this file is on `main`, and the branch warning it used to open with is gone.** Both outstanding branches were merged that day: the nine commits of `audit-backlog-2026-08-23`, which was pull request #2, and `esp32c3-platform`, a new ESP32-C3 adapter for the embedded library. Both went in as merge commits after the full VERIFY block in `docs/KICKOFF.md` was run against the merged tree, which is how the one defect neither branch could see on its own was found: the embedded LLM reference had gone out of sync, because one branch added a header and the other added the gate that catches exactly that. **Merging is not shipping, and the two have been confused here before.** npm still serves `bellowsjs@0.1.9` from 2026-08-21, both embedded registries still serve `Bellows@0.1.2`, and bellows.live is now BEHIND `main` rather than level with it, because the audit work touched `apps/workbench` and there is no deploy on push. The embedded source tree also now carries one header more than the published 0.1.2, so the next embedded release has to be 0.1.3 rather than a re-cut of 0.1.2.
 
 Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts, DSP formulas, packaging research), `docs/AUDIT.md` and `docs/AUDIT-2.md` and `docs/AUDIT-3.md` (findings with evidence), `docs/HARDWARE.md` (the embedded port, with the flash and RAM measurements behind it), `docs/LANDSCAPE.md` (what else exists and where this leads), `CLAUDE.md` (house rules), `docs/KICKOFF.md` (a prompt for starting a fresh session), `docs/prototype-0.html` (the original design probe).
+
+## 2026-11-22 to 2026-12-10: WebAssembly, direct I/O, and one DSP codebase (bellowsjs 0.5.1 to 0.5.3, bellows-wasm 0.1 to 0.3)
+
+**Where things stand.** npm serves `bellowsjs@0.5.2`, `bellows-wasm@0.2.0` and `bellows-voice@0.8.0`.
+`main` here is ahead of `origin` by every commit from `3f4ace2` on (nothing pushed since `9417182`,
+2026-12-04), and bellows-voice's `main` is ahead by `2522352` plus the uncommitted C++ voice (below).
+Prepared on `main` and NOT published, waiting for the owner's explicit yes:
+
+- **bellowsjs 0.5.3**: `BellowsPlugin.directIO` (a plugin kernel that routes direct inputs and outputs
+  keeps `boot({ outputs, inputs })`), the filter ladder keeping its bandpass 1/Q scale, and the
+  2026-12-06 audit fixes (CHANGELOG).
+- **bellows-wasm 0.3.0**: the `filter` effect, direct I/O in the module's kernel, and the module built
+  in double precision so it plays the TypeScript's samples bit for bit (below).
+- **Release order**: push both repositories; publish bellowsjs 0.5.3; publish bellows-wasm 0.3.0 (it
+  peers on bellowsjs `<0.6`); bump `apps/workbench`'s `bellows-wasm-npm` alias to `^0.3.0` and its
+  `bellows-voice` to `^0.8.0` (published 2026-11-23; the site still asks for `^0.7.3`, which does not
+  take it, and the lab is already ready for its `probe` param) and install; deploy (`doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`). The workbench takes the
+  module from npm under that alias because the DigitalOcean build has no clang or rust-lld.
+
+**What happened, in order.**
+
+- **11-22.** bellows-embedded builds as WebAssembly (`packages/bellows-embedded/tools/wasm/host.mjs`:
+  Homebrew clang with the wasm32 target, Rust's rust-lld, musl's libm out of Rust's wasm32
+  compiler-builtins) and its parity suites run against that build. `packages/bellows-wasm` 0.1.0
+  published: the embedded units as a worklet plugin (`wasm-` ids, or `replace: true` for the
+  TypeScript ids). The instrument page loads it from a button in the engine panel.
+- **11-23.** bellows-wasm 0.2.0 and bellowsjs 0.5.1: every engine and effect in C++ (the sampler,
+  granular, tape delay, multitap, FDN, the six spectral effects, clap, tom, the noise synth, the
+  transient shaper, the phaser and the frequency shifter were ported that day), the FFT and STFT,
+  sample banks in module memory, and a C++ port of `KernelEngine` (`bellowsWasm({ kernel: true })`;
+  a unit the module lacks plays in JavaScript at the same point in the render). bellowsjs 0.5.1 lets a
+  plugin register a kernel by name (hook version 2). `test/kernel-parity.mjs` checks the module's
+  kernel bit for bit against `KernelEngine` on scores of JavaScript units; `tools/browser-test.mjs`
+  runs it in headless Chrome.
+- **11-24.** bellowsjs 0.5.2 published: direct outputs and inputs (a channel routed out of its own
+  output, external audio played through a channel) and the `filter` effect (the Svf modes and the
+  ladder as an insert).
+- **12-04.** The filter effect in C++ and the module; direct I/O routed in the module's kernel; CI's
+  `wasm` job (Ubuntu clang, rustup's wasm32 target, Chrome with `--no-sandbox` under CI).
+- **12-06.** Audit fixes: the filter's 24 dB slope replaying stale state, a second C++ `Filter`
+  init, the C++ smoother stalling short of its target in float, ramps on module input channels
+  holding slots, false version claims. Site page `/docs/inputs-and-outputs`.
+- **12-07.** The ESP32-S3 measured without a board (`docs/HARDWARE.md`, "The ESP32-S3, measured
+  without a board"): an exact inline `fm::Floor`/`Ceil` on Xtensa and Cortex-M4, a Newton reciprocal
+  in the fast tanh on Xtensa, CI steps `fastmath:xtensa` and `memsafety:xtensa`. A real esp32s3
+  Arduino image (VA, FM and delay at 24 kHz) links at 328 KB flash and 72 KB RAM. bellows-voice's
+  `docs/ESP32-S3.md` prices the voice per sample: a straight float port needs about two S3 cores; with
+  block-rate reciprocals and a faster geometry search, about 55 to 75 percent of one core plus a
+  quarter of the other.
+- **12-10.** The consolidation: bellows-embedded's C++ becomes the single DSP codebase, not Rust and
+  not two codebases. `docs/CONSOLIDATION.md` holds the decision, the API it must not break, the two
+  profiles, five phases and the **port ledger** (every module and its C++ status: read and update it).
+  Phase 1 (`e41230a`): `BELLOWS_REAL`, the compute type, float for microcontrollers (unchanged; every
+  unit's output hashed before and after) and double for bellows-wasm (now its default). 51 of 55
+  unit rows, the kernel, the banks, the FFT and the STFT are identical to the TypeScript; the rest
+  differ only where musl's libm and V8's disagree in the last bit (the three phase vocoders, 3e-6 at
+  most). Every parity gate is exact (1e-12) and was seen to fail on a 1e-7 change to one constant.
+
+**Traps learned in this stretch.**
+
+- In C++ two `float` operands multiply in float; in JavaScript in double. Promote one first. The
+  modal engine drifted 1.6e-2 from this alone.
+- The module's libm is musl; V8's `Math` is its own (fdlibm, and glibc's sin and cos in some builds).
+  They disagree in the last bit on 0.15 to 9.9 percent of inputs depending on the function (measured
+  on 200000 each). A gate that allows for it names the call.
+- A float build of the module for the identity check leaves `packages/bellows-wasm/dist` FLOAT;
+  rebuild (`node packages/bellows-wasm/tools/build.mjs`) before running the exact gates, or every row
+  fails.
+- zsh does not word-split `$flags`; write `${=flags}`.
+- Subagents with `isolation: worktree` leave checkouts in `.claude/worktrees` (untracked). Stage files
+  by name, never `git add -A`.
 
 ## 2026-11-15 to 17: the voice grows, and the site's voice lab (bellows-voice 0.2.0 to 0.7.x)
 

@@ -117,6 +117,61 @@ across browsers, which TypeScript goldens never were), and `bellowsjs` ships the
 kernel glue and the module. The 1,466 TypeScript tests split: the facade, scheduler, theory and
 I/O tests stay; the unit tests run against the module.
 
+## Port ledger
+
+Every TypeScript module that makes, shapes or reads sound or music, and where its C++ stands.
+Update a row when its status changes; a row is DONE only when a parity gate in CI checks it.
+"Exact" means the double build equals the TypeScript bit for bit; "libm" means exact but for musl's
+last bit against V8's where a transcendental is called, gated at a measured bound.
+
+### bellowsjs (`packages/bellows/src` to `packages/bellows-embedded/src/bellows`)
+
+| TypeScript | C++ | status | gate |
+| --- | --- | --- | --- |
+| core/prng, core/voicepool | core/prng.h, voicepool.h | DONE | exact (parity.mjs, kernel-parity.mjs) |
+| dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h | DONE | exact (parity.mjs through every unit) |
+| dsp/fft, dsp/stft | dsp/fft.h, stft.h | DONE | exact (spectral-dsp.mjs) |
+| dsp/resonator | dsp/resonator.h | IN PROGRESS (2026-12-10) | |
+| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact (parity.mjs, 44.1/48/96 kHz) |
+| engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | IN PROGRESS (2026-12-10) | |
+| fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact |
+| fx/spectral | fx/spectral.h | DONE | libm: pitchshift 5e-7, freeze 1e-5, denoise 1e-15 |
+| kernel/engine | kernel.h, bellows-wasm kernel.cpp | DONE | exact (kernel-parity.mjs, 27 cases) |
+| render/banks | bank.h | DONE | exact (banks.mjs) |
+| presets/instruments | presets/instruments.h | DONE | values (presets.mjs) |
+| theory: chords, notes, scales, tuning | theory/*.h | DONE | values (tables.mjs) |
+| theory: progressions, scala, voicelead | theory/*.h | IN PROGRESS (2026-12-10) | |
+| seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | values (tables.mjs) |
+| seq: pattern, time, transport | seq/*.h | IN PROGRESS (2026-12-10) | |
+| analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | IN PROGRESS (2026-12-10) | |
+| io: wav, midifile, sf2, sfz | io/*.h | IN PROGRESS (2026-12-10) | |
+| io/webmidi (the byte parser) | io/midi_parse.h | DONE | values |
+
+Stays JavaScript, as browser integration or the facade: `bellows.ts`, `types.ts`, core/catalog,
+registry, scheduler and serialize, the kernel's glue (hook, kernels, messages, node,
+offline-context, plugin, setuplog, worklet-entry), render/offline, io/encode (WebCodecs; its Ogg
+muxer is plain code and could follow), the Web MIDI access half of io/webmidi.
+
+### bellows-voice (`src` to `cpp/src/bellows_voice`, in that repository)
+
+The voice's C++ lives with the voice, on top of bellows-embedded's headers, as the TypeScript voice
+peer-depends on bellowsjs. Conventions and the harness: `bellows-voice/cpp/PORTING.md`.
+
+| TypeScript | C++ | status | gate |
+| --- | --- | --- | --- |
+| dsp/air, dsp/area-rate | dsp/air.h, area_rate.h | DONE (2026-12-10) | exact (test/cpp/area-rate.test.ts) |
+| engines/vocal-articulators | engines/articulators.h | DONE (2026-12-10) | constants |
+| dsp: glottal, geometric-glottis, fold-oscillator, pitch-servo, phonation-threshold | dsp/*.h | IN PROGRESS (2026-12-10) | |
+| dsp: airway-tube, side-branch, junction-airway | dsp/*.h | IN PROGRESS (2026-12-10) | |
+| dsp: cascade, critdamp, pitchglide | dsp/*.h | IN PROGRESS (2026-12-10) | |
+| engines: vocal-tables.gen, phonemes, beats, beat-scores, settings, roof, lead, planner | engines/*.h, tables.gen.h (generated) | IN PROGRESS (2026-12-10) | |
+| engines/vocal-geometry | engines/geometry.h | IN PROGRESS (2026-12-10) | |
+| engines/vocal-drive, engines/vocal, probe/tap and frame | engines/drive.h, vocal.h, probe tap | TO DO, after the above | renderSpeech scores |
+
+Stays TypeScript: the text layer (lyrics, sing, singer, speech-line, text, voices, dict), the
+main-thread views and helpers (view, explain, engines/vowel-solver, which the view and the table
+generators use), the probe's main-thread half, offline.ts, and the plugin glue.
+
 ## Smaller things the research turned up
 
 - **Denormals.** WebAssembly cannot set flush-to-zero, and a subnormal can make arithmetic about
