@@ -120,7 +120,6 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     - phase 5;
     - the speed claims re-measured on a quiet machine (an auditor measured the double whole mix
       at 1.14x against the 1.4x the docs say);
-    - the byte-exact check-docs row HARDWARE.md line 146 (a whole-percent pattern against 9.615);
     - pinning bellows-voice's CI checkout of bellowsjs to a ref (it takes the default branch
       today), once bellowsjs is pushed.
 

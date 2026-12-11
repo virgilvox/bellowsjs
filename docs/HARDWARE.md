@@ -143,7 +143,7 @@ whatever is left, which is newlib.
 | --- | --- | --- |
 | residual tables, `kBlepStep` plus `kBlepRamp` | 16392 | 57 % |
 | newlib, libm and libc together | 8630 | 30 % |
-| every other `bellows::` symbol | 2760 | 9 % |
+| every other `bellows::` symbol | 2760 | 9.6 % |
 | the sketch's own `main` | 552 | 2 % |
 
 Those four sum to 28334 of the 28704 the size report prints. The 370 byte remainder is unsized

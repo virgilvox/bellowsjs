@@ -700,7 +700,7 @@ const PROSE = [
   {
     doc: 'docs/HARDWARE.md',
     after: 'Symbol breakdown of the VA voice sketch',
-    re: /\| every other `bellows::` symbol \| (\d+) \| (\d+) %/,
+    re: /\| every other `bellows::` symbol \| (\d+) \| ([\d.]+) %/,
     gets: [() => syms.s4_va.bellows, () => pct(syms.s4_va.bellows, value('s4_va', 'flash'))],
   },
   {
