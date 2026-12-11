@@ -62,9 +62,37 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
   unit rows, the kernel, the banks, the FFT and the STFT are identical to the TypeScript; the rest
   differ only where musl's libm and V8's disagree in the last bit (the three phase vocoders, 3e-6 at
   most). Every parity gate is exact (1e-12) and was seen to fail on a 1e-7 change to one constant.
+- **12-10, later.** Phases 2 and 3, and the phase 1 audits, all on main, nothing pushed:
+  - Three audits of phase 1 found 19 places the module still parted from the TypeScript (clamps,
+    NaN, rates above 192 kHz, capacity options, float-form formulas, `boundedHighFreq` unported,
+    the `pow(2, x)` to `exp2` rewrite); all fixed (merge `7f3c358`): 79 of 83 unit rows identical,
+    the other four within 1e-12 and identical on musl. Rates above 192 kHz fall back to the
+    TypeScript. `boundedHighFreq` is behind `BELLOWS_BOUNDED_HIGH_FREQ` (on in bellows-wasm, off for
+    boards, where it cost 4.7 KB of flash unused). The float build has a committed guard
+    (`npm run test:float -w packages/bellows-wasm`, every unit row hashed against a baseline).
+  - The voice's engine is C++ in bellows-voice `cpp/` (`2c66fed`): every sample of six spoken lines
+    identical to `vocalEngine` through the kernel. Its HANDOFF has the figures.
+  - Ported and exact in the double WebAssembly build (`3ec3aa0`): analysis (pitch, onsets, chroma,
+    loudness, descriptors, formants), the resonator, progressions, voice leading, Scala, patterns,
+    time, the transport, and the WAV, MIDI file, SF2 and SFZ readers with the SoundFont bridge.
+    Gates: `bellows-wasm/test/analysis.mjs`, `npm run theory2:check|theory2:wasm|io:check|io:wasm|io:asan`
+    in bellows-embedded, all in CI.
+  - `packages/bellows-wasm/test/musl.mjs` (`withMusl`) runs the TypeScript on the module's libm, so
+    a gate can be exact through transcendentals: use it for every new port.
+  - Left: phase 4 (the module by default in the browser, and the voice as a WebAssembly plugin
+    engine), phase 5, `theory/tuning.h` to `real` (its frequency tail is still float), the speed
+    claims re-measured on a quiet machine (an auditor measured the double whole mix at 1.14x
+    against the 1.4x the docs say), and the byte-exact check-docs row HARDWARE.md line 146 (a
+    whole-percent pattern against 9.615).
 
 **Traps learned in this stretch.**
 
+- clang rewrites `pow(2.0, x)` as `exp2(x)` (and `pow(10.0, x)` likewise), which rounds the last
+  bit differently. The wasm builds pass `-fno-builtin-pow`; bellows-voice reads the base through a
+  volatile (`Pow2`).
+- A constant the TypeScript computes with a transcendental at module load is held in the C++ as
+  V8's double, never computed at static initialisation; tests load the TypeScript on V8 and swap in
+  musl only while running.
 - In C++ two `float` operands multiply in float; in JavaScript in double. Promote one first. The
   modal engine drifted 1.6e-2 from this alone.
 - The module's libm is musl; V8's `Math` is its own (fdlibm, and glibc's sin and cos in some builds).
