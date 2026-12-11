@@ -144,9 +144,16 @@ here. bellows-wasm goes to 1.0.0 with it, with the peer `bellowsjs ^1.0.0`, and 
   through a feedback delay network), and more only in a ladder filter driven hard enough to be
   chaotic, where that last bit grows. Every one of them is identical with the TypeScript
   computing through musl. Its parity gates are exact. Modal went from 1.6e-2 to identical, west
-  coast from 1.1e-2, the VA from 2.5e-3. The module is about 610 KiB, stripped of names at link
-  time. Through the kernel a whole mix ran 1.4 to 1.6 times as fast as the TypeScript on one
+  coast from 1.1e-2, the VA from 2.5e-3. The module is about 293 KiB (97 KiB with brotli),
+  stripped of names at link time. Through the kernel a whole mix ran 1.4 to 1.6 times as fast as the TypeScript on one
   Apple machine (the bellows-wasm README has the figures).
+- **`BELLOWS_WT_RUNTIME`: the wavetable table built, not carried.** Off by default, so a board
+  keeps the wavetable engine's morph table as a constant in flash (512 points), at no RAM and no
+  boot time. On, the library builds the table the first time the engine plays, at the
+  TypeScript's 2048 points with the TypeScript's construction, into about 420 KB of static
+  storage (double build only). The shipped module turns it on: it dropped from 610 KiB to 293 KiB,
+  and from 217 KiB to 97 KiB with brotli, and every one of the 81,920 values it builds is the
+  TypeScript's (`test/wavetable-table.mjs`).
 - **Every pow is musl's pow.** clang at -O2 turned `pow(2, x)` into `exp2(x)`, which differs from
   pow in the last bit on about one argument in ten, so the double build's PowTwo, CentsRatio and
   SemisRatio did not compute what Math.pow computes. The wasm build passes `-fno-builtin-pow`.

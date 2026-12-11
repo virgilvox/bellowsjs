@@ -88,6 +88,15 @@ function decomment(text) {
 }
 
 /**
+ * The reference describes the build a board compiles, so the BELLOWS_WT_RUNTIME branches (the
+ * shipped WebAssembly module's, which builds the wavetable table on first use) are dropped and
+ * their #else kept. None of them nests another #if.
+ */
+function boardBuild(text) {
+  return text.replace(/#if BELLOWS_WT_RUNTIME\b[\s\S]*?(#else|#endif)/g, '');
+}
+
+/**
  * Namespaces of internals (time_detail, scala_detail and the like) removed whole: the
  * reference is the surface a sketch calls, and helpers named there teach an LLM to call them. A
  * detail namespace the header re-exports by an alias (`using CyclePhase = phase_detail::...`) is
@@ -252,7 +261,7 @@ const gaps = [];
 for (const file of files) {
   const rel = relative(src, file);
   const raw = readFileSync(file, 'utf8');
-  const body = stripInternals(decomment(raw));
+  const body = stripInternals(boardBuild(decomment(raw)));
   const dir = dirname(relative(root, file));
   const key = dir === '.' ? '(top level)' : dir;
 
@@ -384,6 +393,11 @@ include rewritten. Everything else is the same file.
                           bounded_high_freq in the VA, snare, hat, west
                           coast and formant Params). Costs every oscillator
                           36 bytes of RAM and a sketch 1 to 5 KB of flash.
+    BELLOWS_WT_RUNTIME    default 0: the wavetable engine's morph table is
+                          a constant in flash, 512 points. 1 (double only)
+                          builds it on first use at 2048 points into about
+                          420 KB of RAM, as bellows-wasm's module does. A
+                          board leaves it 0.
 
 In PlatformIO put them in build_flags. In the Arduino IDE edit
 src/bellows/config.h, or define them before including any bellows header.

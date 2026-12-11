@@ -41,7 +41,17 @@
 #include <stdint.h>
 
 #include "bellows/config.h"
+#if BELLOWS_WT_RUNTIME
+namespace bellows {
+/* The default morph table's shape when it is built on first use (config.h, BELLOWS_WT_RUNTIME):
+ * the TypeScript's, four frames of 2048 points in ten levels. */
+inline constexpr int kWtMorphFrames = 4;
+inline constexpr int kWtMorphLength = 2048;
+inline constexpr int kWtMorphLevels = 10;
+}  // namespace bellows
+#else
 #include "bellows/dsp/wavetable_tables.h"
+#endif
 
 namespace bellows {
 
@@ -56,9 +66,16 @@ struct WavetableMip {
   int length;
 };
 
-/* The default morph table: sine, triangle, saw, square. */
+/* The default morph table: sine, triangle, saw, square. WtMorph() is it in either build: the
+ * constant out of flash, or, with BELLOWS_WT_RUNTIME, the table dsp/wavetable_build.h builds the
+ * first time it is asked for (that header is included at the end of this one). */
+#if BELLOWS_WT_RUNTIME
+inline const WavetableMip& WtMorph();
+#else
 inline constexpr WavetableMip kWtMorph = {&kWtMorphData[0][0][0], kWtMorphMaxHarm, kWtMorphLevels,
                                           kWtMorphFrames, kWtMorphLength};
+inline const WavetableMip& WtMorph() { return kWtMorph; }
+#endif
 
 /* Index bits of a power of two length. Shifting a uint32 by 32 is
  * undefined, so this is also what keeps an oscillator that was never
@@ -95,7 +112,7 @@ struct TableRate<true> {
 
 class WavetableOsc : private wavetable_detail::TableRate<kRealIsDouble> {
  public:
-  void Init(real sample_rate) { Init(sample_rate, kWtMorph); }
+  void Init(real sample_rate) { Init(sample_rate, WtMorph()); }
 
   void Init(real sample_rate, const WavetableMip& table) {
     sr_ = SafeRate(sample_rate, static_cast<real>(BELLOWS_SAMPLE_RATE));
@@ -130,7 +147,7 @@ class WavetableOsc : private wavetable_detail::TableRate<kRealIsDouble> {
      */
     const bool usable = t.data != nullptr && t.max_harm != nullptr && t.levels > 0 &&
                         t.frames > 0 && t.length >= 4 && (t.length & (t.length - 1)) == 0;
-    t_ = usable ? t : kWtMorph;
+    t_ = usable ? t : WtMorph();
     if (!usable) SetTableRate(false, 0.0_r);
     index_bits_ = WtIndexBits(t_.length);
     mask_ = static_cast<uint32_t>(t_.length - 1);
@@ -213,7 +230,7 @@ class WavetableOsc : private wavetable_detail::TableRate<kRealIsDouble> {
     return last;
   }
 
-  WavetableMip t_ = kWtMorph;
+  WavetableMip t_ = WtMorph();
   real sr_ = 48000.0_r;
   real hz_ = 0.0_r, pos_ = 0.0_r;
   CyclePhase phase_;
@@ -222,3 +239,7 @@ class WavetableOsc : private wavetable_detail::TableRate<kRealIsDouble> {
 };
 
 }  // namespace bellows
+
+#if BELLOWS_WT_RUNTIME
+#include "bellows/dsp/wavetable_build.h"
+#endif

@@ -11,7 +11,9 @@
 # BELLOWS_REAL picks the compute type (bellows/config.h): float, the default
 # and what a board runs, or double, what bellows-wasm builds. Both have to
 # compile, so CI runs every header through each. BELLOWS_BOUNDED_HIGH_FREQ=1
-# compiles the oscillators' bounded path in, as bellows-wasm does.
+# compiles the oscillators' bounded path in, as bellows-wasm does, and
+# BELLOWS_WT_RUNTIME=1 (double only) builds the wavetable table on first use
+# instead of carrying it, as bellows-wasm's shipped module does.
 #
 # Exit code is the compiler's, so it doubles as a syntax check.
 set -u
@@ -30,6 +32,7 @@ SIZE="$(find_tool arm-none-eabi-size)"
 REAL_FLAG=()
 [ -n "${BELLOWS_REAL:-}" ] && REAL_FLAG+=("-DBELLOWS_REAL=$BELLOWS_REAL")
 [ -n "${BELLOWS_BOUNDED_HIGH_FREQ:-}" ] && REAL_FLAG+=("-DBELLOWS_BOUNDED_HIGH_FREQ=$BELLOWS_BOUNDED_HIGH_FREQ")
+[ -n "${BELLOWS_WT_RUNTIME:-}" ] && REAL_FLAG+=("-DBELLOWS_WT_RUNTIME=$BELLOWS_WT_RUNTIME")
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

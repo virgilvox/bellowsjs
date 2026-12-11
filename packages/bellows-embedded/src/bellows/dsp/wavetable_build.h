@@ -269,4 +269,55 @@ inline bool ClassicWavetable(ClassicWave shape, real sample_rate, WavetableSetEx
   return set->FromFrames(frame, 1, n, sample_rate, buf, len, scratch, scratch_len);
 }
 
+#if BELLOWS_WT_RUNTIME
+/* ------------------------------------------------------------------ */
+/* The default morph table, built on first use                         */
+/* ------------------------------------------------------------------ */
+
+static_assert(kRealIsDouble, "BELLOWS_WT_RUNTIME builds the TypeScript's table, in the double build");
+
+namespace wavetable_build_detail {
+/* Zero-initialised statics: in WebAssembly they take memory, not bytes of the module. */
+inline float g_morph_frames[kWtMorphFrames * kWtMorphLength];
+inline float g_morph_data[kWtMorphLevels * kWtMorphFrames * kWtMorphLength];
+inline real g_morph_scratch[4 * kWtMorphLength];
+inline WavetableSetExt g_morph;
+
+/* buildMorphFrames from src/engines/wavetable.ts: sine, triangle, saw and square at t = i / n,
+ * each value computed in double and stored as a float, as the TypeScript's Float32Array does. */
+inline void BuildMorphFrames(float* out) {
+  const int n = kWtMorphLength;
+  float* sine = out;
+  float* tri = out + n;
+  float* saw = out + 2 * n;
+  float* square = out + 3 * n;
+  for (int i = 0; i < n; ++i) {
+    const real t = static_cast<real>(i) / static_cast<real>(n);
+    sine[i] = static_cast<float>(fm::Sin(2.0_r * kPi * t));
+    tri[i] = static_cast<float>(t < 0.5_r ? 4.0_r * t - 1.0_r : 3.0_r - 4.0_r * t);
+    saw[i] = static_cast<float>(2.0_r * t - 1.0_r);
+    square[i] = t < 0.5_r ? 1.0f : -1.0f;
+  }
+}
+}  // namespace wavetable_build_detail
+
+/*
+ * The TypeScript's defaultSet(): WavetableSet.fromFrames(buildMorphFrames(), sampleRate). Its
+ * samples do not depend on the rate (the rate only picks levels, and a WavetableMip carries none),
+ * so one table serves every rate. Built the first time an oscillator or the engine asks for it,
+ * about 80 FFTs of 2048 points; every later call returns the same table.
+ */
+inline const WavetableMip& WtMorph() {
+  namespace wb = wavetable_build_detail;
+  if (!wb::g_morph.Ready()) {
+    wb::BuildMorphFrames(wb::g_morph_frames);
+    wb::g_morph.FromFrames(wb::g_morph_frames, kWtMorphFrames, kWtMorphLength, static_cast<real>(BELLOWS_SAMPLE_RATE),
+                           wb::g_morph_data, static_cast<uint32_t>(kWtMorphLevels * kWtMorphFrames * kWtMorphLength),
+                           wb::g_morph_scratch, static_cast<uint32_t>(4 * kWtMorphLength));
+  }
+  return wb::g_morph.Mip();
+}
+static_assert(WavetableLevels(kWtMorphLength) == kWtMorphLevels, "kWtMorphLevels is the level count of kWtMorphLength");
+#endif
+
 }  // namespace bellows

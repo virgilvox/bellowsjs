@@ -9,6 +9,8 @@
  */
 #include "unit.h"
 
+#include "bellows/dsp/wavetable.h"
+
 void* operator new(__SIZE_TYPE__ n) { return malloc(n); }
 void operator delete(void* p) noexcept { free(p); }
 void operator delete(void* p, __SIZE_TYPE__) noexcept { free(p); }
@@ -32,6 +34,14 @@ BW_EXPORT(bw_real_bytes) int bw_real_bytes() { return static_cast<int>(sizeof(re
 
 BW_EXPORT(bw_init) void bw_init() { __wasm_call_ctors(); }
 BW_EXPORT(bw_io) float* bw_io() { return bwasm::g_io; }
+/* The wavetable engine's default morph table, [level][frame][sample], for test/wavetable-table.mjs
+ * to compare with the TypeScript's: built on first call in the shipped double build
+ * (BELLOWS_WT_RUNTIME), the generated constant in the float build. */
+BW_EXPORT(bw_wt_morph) const float* bw_wt_morph() { return bellows::WtMorph().data; }
+BW_EXPORT(bw_wt_morph_floats) int bw_wt_morph_floats() {
+  const bellows::WavetableMip& m = bellows::WtMorph();
+  return m.levels * m.frames * m.length;
+}
 BW_EXPORT(bw_io_frames) int bw_io_frames() { return bwasm::kIoFrames; }
 BW_EXPORT(bw_unit_count) int bw_unit_count() { return bwasm::kUnitCount; }
 /* What the JavaScript half checks before it drives a module it did not ship with (bellowsjs's

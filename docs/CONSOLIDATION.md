@@ -159,8 +159,10 @@ small WebAssembly module, not the worklet module; today only the gate's harness
   render is the module's: a 1e-6 nudge to Math moves the TypeScript render and leaves the
   module's identical. bellows-wasm's headless Chrome test boots a live instance on the module
   and renders one piece both ways, rel 0.
-- **Size.** The module is 610 KiB, 217 KiB with brotli, fetched only by a boot that uses it. The
-  worklet grew by 7.6 KB gzipped for the glue.
+- **Size.** The module is 293 KiB, 97 KiB with brotli, fetched only by a boot that uses it. The
+  worklet grew by 7.6 KB gzipped for the glue. It was 610 KiB (217 KiB with brotli) until
+  2026-12-11, when it stopped carrying the wavetable engine's 2048-point morph table and began
+  building it on first use (`BELLOWS_WT_RUNTIME`), value for value the TypeScript's.
 
 **The voice (bellows-voice 6f2213d, unreleased).** `voiceWasm` from `bellows-voice/wasm` plays the
 C++ voice's double build as a plugin engine, identical to the TypeScript engine under musl (the
@@ -199,7 +201,7 @@ and this.
    - **The engine and effect defs** (`vaEngine`, `fmEngine` and so on). They are exported, and a
      page can register or wrap them.
    - **`renderOffline` and the analysis functions.** They are synchronous on the calling thread.
-     Chrome 150 compiles the 607 KiB module synchronously on the main thread (measured;
+     Chrome 150 compiled the module of 2026-12-10 (607 KiB) synchronously on the main thread (measured;
      the old 4 KB limit is gone), but the bytes must already be in memory, and fetching them is
      asynchronous. These can use a module that `boot()` or a new `await` helper has already
      loaded, and must fall back to the TypeScript otherwise.

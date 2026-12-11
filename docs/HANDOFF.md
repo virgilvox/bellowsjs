@@ -68,6 +68,15 @@ Prepared on `main` and NOT published or pushed, waiting for the owner's explicit
   (timestretch, wavetable_build, presets, the tools), the wasm build README's suites and counts
   (tables 428 to 6349 rows, theory2 and io added), the changelog's parity counts (145 of 151 unit
   rows), the site's PlatformIO pin, and `voiceWasm` on the site's singing page.
+- **The module halved: the wavetable table is built, not carried.** The module carried the
+  wavetable engine's 2048-point morph table, 320 KiB of its 610. `BELLOWS_WT_RUNTIME`
+  (bellows-embedded's config.h, off by default) builds it on first use with the C++ port of the
+  TypeScript's `buildMorphFrames` and `fromFrames`; bellows-wasm's double build turns it on, the
+  float build and every board keep the constant (512 points in flash). The module went to
+  300,382 bytes (293 KiB, 97 KiB with brotli, 118 KiB gzipped) and the plugin script from 918 to
+  496 KiB. `test/wavetable-table.mjs` compares all 81,920 values in the shipped module with the
+  TypeScript's set on V8's own Math: identical. The full verify passed after it, board sizes
+  unchanged (check-docs), and CI compiles the wavetable headers in the module's configuration.
 - **The monorepo git URL installs in PlatformIO.** `lib_deps =
   https://github.com/virgilvox/bellowsjs.git#main` found `packages/bellows-embedded/library.json`
   and installed (tried 2026-12-11), so the README and site advice holds.

@@ -84,6 +84,11 @@ include rewritten. Everything else is the same file.
                           bounded_high_freq in the VA, snare, hat, west
                           coast and formant Params). Costs every oscillator
                           36 bytes of RAM and a sketch 1 to 5 KB of flash.
+    BELLOWS_WT_RUNTIME    default 0: the wavetable engine's morph table is
+                          a constant in flash, 512 points. 1 (double only)
+                          builds it on first use at 2048 points into about
+                          420 KB of RAM, as bellows-wasm's module does. A
+                          board leaves it 0.
 
 In PlatformIO put them in build_flags. In the Arduino IDE edit
 src/bellows/config.h, or define them before including any bellows header.
@@ -827,6 +832,7 @@ constants:
   WavetableMip kWtMorph = {&kWtMorphData[0][0][0], kWtMorphMaxHarm, kWtMorphLevels, kW
 
 functions:
+  const WavetableMip& WtMorph()
   int WtIndexBits(int length)
 
 class WavetableMip

@@ -213,6 +213,10 @@ jobs:
               BELLOWS_REAL=${cfg%:*} BELLOWS_BOUNDED_HIGH_FREQ=${cfg#*:} ./tools/check-header.sh "$h"
             done
           done
+          # the module's own configuration: the wavetable table built on first use
+          for h in bellows/dsp/wavetable.h bellows/dsp/wavetable_build.h bellows/engines/wavetable.h Bellows.h; do
+            BELLOWS_REAL=double BELLOWS_BOUNDED_HIGH_FREQ=1 BELLOWS_WT_RUNTIME=1 ./tools/check-header.sh "$h"
+          done
       - name: documented figures match the size report
         # cortex-m7 only, because that is the target docs/HARDWARE.md quotes.
         # Four separate times in one working session a change moved a sketch

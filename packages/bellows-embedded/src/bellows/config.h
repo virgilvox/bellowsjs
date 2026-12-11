@@ -42,6 +42,15 @@
  *   (the response table, and sinf and cosf where nothing else links them;
  *   measured on Cortex-M4 at -Os), so a board that does not ask for it does
  *   not carry it. bellows-wasm builds 1, in float and double.
+ *
+ * BELLOWS_WT_RUNTIME
+ *   0 (default) plays the wavetable engine's default morph table out of
+ *   dsp/wavetable_tables.h, generated at 512 points into flash: a constant
+ *   costs a board no RAM and no boot time. 1 builds it on first use instead,
+ *   at the TypeScript's 2048 points with the TypeScript's own fromFrames
+ *   (dsp/wavetable_build.h), into about 420 KB of static storage, so a build where
+ *   flash and RAM are the same memory does not ship 320 KB of table. Double
+ *   build only. bellows-wasm's shipped module builds 1; a board leaves it 0.
  */
 #pragma once
 
@@ -66,6 +75,10 @@
 
 #ifndef BELLOWS_BOUNDED_HIGH_FREQ
 #define BELLOWS_BOUNDED_HIGH_FREQ 0
+#endif
+
+#ifndef BELLOWS_WT_RUNTIME
+#define BELLOWS_WT_RUNTIME 0
 #endif
 
 namespace bellows {

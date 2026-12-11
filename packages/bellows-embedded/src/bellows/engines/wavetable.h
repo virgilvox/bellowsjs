@@ -83,10 +83,10 @@ class Wavetable {
 
   void Init(real sample_rate) {
     Params d;
-    Init(sample_rate, kWtMorph, d);
+    Init(sample_rate, WtMorph(), d);
   }
 
-  void Init(real sample_rate, const Params& p) { Init(sample_rate, kWtMorph, p); }
+  void Init(real sample_rate, const Params& p) { Init(sample_rate, WtMorph(), p); }
 
   /* Any table the generator emits, so a project can ship its own frames
    * instead of the morph set. This is what makeWavetableEngine() is for in

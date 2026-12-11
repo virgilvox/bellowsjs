@@ -4,10 +4,12 @@
  *
  *   build/bellows.wasm  src/*.cpp and the bellows-embedded headers, compiled by tools/module.mjs
  *                       with BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
- *   build/include/      the wavetable morph table at 2048 points, the length the TypeScript
- *                       engine builds (tools/module.mjs). The embedded header ships 512 to fit a
- *                       small part's flash; the 2048-point table is 327,680 bytes, 53 percent of
- *                       the stripped module (621,255 bytes on 2026-12-10).
+ *                       The wavetable engine's 2048-point morph table is built on first use
+ *                       (BELLOWS_WT_RUNTIME), not carried: carried, its 327,680 bytes were 52
+ *                       percent of the module (624,618 bytes on 2026-12-11, 300,382 without).
+ *   build/include/      for the float build only (test/float-identity.mjs), the same table as a
+ *                       constant at 2048 points; the embedded header ships 512 to fit a small
+ *                       part's flash.
  *   dist/index.js       the plugin: the module as base64, the manifest, src/install.js once as
  *                       code for the calling thread and once as the text of the worklet script
  *   dist/index.d.ts     its types

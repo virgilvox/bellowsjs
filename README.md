@@ -241,7 +241,7 @@ const b = await Bellows.boot({ wasm });
 ```
 
 The standalone IIFE build looks for `bellows.wasm` beside its own script. The module is about
-610 KiB, 217 KiB with brotli, and is fetched only by a boot that uses it. `b.render()` renders
+293 KiB, 97 KiB with brotli, and is fetched only by a boot that uses it. `b.render()` renders
 with the same module as live playback. `renderOffline` on the calling thread, in Node for example,
 keeps the TypeScript unless it is given a kernel.
 

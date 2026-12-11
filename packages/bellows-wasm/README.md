@@ -70,10 +70,13 @@ autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, ro
 denoise. That is every unit bellowsjs 1.0 registers. The singing voice lives in bellows-voice
 and plays in JavaScript.
 
-The module is 610 KiB, 52 percent of it the wavetable morph table (320 KiB) at the 2048 points
-the TypeScript plays (bellows-embedded ships 512 to fit a small part's flash), stripped of names
-at link time; 319 KiB gzipped, 217 KiB with brotli. The plugin carries it as base64, 918 KiB,
-because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
+The module is 293 KiB, stripped of names at link time; 118 KiB gzipped, 97 KiB with brotli. It
+does not carry the wavetable engine's morph table: it builds it the first time the engine plays,
+at the 2048 points the TypeScript plays, with the TypeScript's own construction
+(`BELLOWS_WT_RUNTIME` in bellows-embedded's config.h), and `test/wavetable-table.mjs` holds every
+one of its 81,920 values to the TypeScript's. Carried, that table was 320 KiB, more than half the
+module. A microcontroller keeps it as a constant in flash, at 512 points. The plugin carries the
+module as base64, 496 KiB, because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.
 
@@ -146,6 +149,8 @@ module yourself, pass `wasmImports()`: the kernel's six callbacks, unused withou
 npm test -w packages/bellows-wasm     build, then every unit and the kernel against the TypeScript
 npm run test:float -w packages/bellows-wasm   the float build against its baseline hashes
 cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
+  wavetable-table.mjs the module's runtime-built wavetable table against the TypeScript's, value
+                      by value
   parity.mjs          every unit through the TypeScript kernel, 151 rows at 44.1, 48 and 96 kHz,
                       and the units at 384 kHz, above the module's rate
   kernel-parity.mjs   the module's kernel against KernelEngine on whole scores
