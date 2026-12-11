@@ -31,11 +31,18 @@
  * forms (arm-none-eabi-g++ 11.3.1, the size report's flags). Nothing per
  * sample is double.
  *
- * Not carried over: the bank's velocity crossfade (SamplerBankOptions
- * velXfade). The kernel builds registered banks with the default of 0, a
- * hard switch, which is what ZonesFor does. A zone with no frames matches
- * and takes its layer slot as in the TypeScript but stays silent, where the
- * TypeScript reads an empty array once and emits one NaN sample. */
+ * VELOCITY CROSSFADE is the bank's, as in the TypeScript (SamplerBankOptions
+ * velXfade): a width in velocity units, 0 for the hard switch at each
+ * zone's velocity range. Above 0 a zone also sounds within half the width
+ * of its range's edges, at the equal power weight VelCrossfadeGain gives,
+ * centred on the half step between adjacent layers so the two sum to
+ * constant power. The kernel builds registered banks at 0, so a bank
+ * played through the kernel never fades; a program that builds its own
+ * bank sets it in Init.
+ *
+ * A zone with no frames matches and takes its layer slot as in the
+ * TypeScript but stays silent, where the TypeScript reads an empty array
+ * once and emits one NaN sample. */
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -79,18 +86,47 @@ struct SampleZone {
   real seq_position = 1.0_r; /* 1-based slot in the cycle */
 };
 
+/*
+ * velCrossfadeGain: one zone's equal power weight at a velocity, with the
+ * fade `width` velocity units wide and centred on the half step past each
+ * edge of the zone's range. Edges at 0 and 127 never fade. A width at or
+ * below 0 is the hard switch, 1 inside the range and 0 outside; a NaN width
+ * takes the fading path, as in the TypeScript, where it silences a zone
+ * whose range starts above 0.
+ */
+inline real VelCrossfadeGain(const SampleZone& z, real vel, real width) {
+  if (width <= 0.0_r) return vel >= z.vel_lo && vel <= z.vel_hi ? 1.0_r : 0.0_r;
+  real g = 1.0_r;
+  if (z.vel_lo > 0.0_r) {
+    const real t = Clamp((vel - (z.vel_lo - 0.5_r - width / 2.0_r)) / width, 0.0_r, 1.0_r);
+    g *= fm::Sin((t * kPi) / 2.0_r);
+  }
+  if (z.vel_hi < 127.0_r) {
+    const real t = Clamp((vel - (z.vel_hi + 0.5_r - width / 2.0_r)) / width, 0.0_r, 1.0_r);
+    g *= fm::Cos((t * kPi) / 2.0_r);
+  }
+  return g;
+}
+
 /* The zones of one instrument and the round robin counter every voice
  * playing them shares. A view: the zones and their audio stay the
  * caller's, and must outlive every voice given this bank. */
 class SamplerBank {
  public:
-  void Init(const SampleZone* zones, int count) {
+  /* vel_xfade is SamplerBankOptions.velXfade: the crossfade width in
+   * velocity units, 0 (the default) for the hard switch. */
+  void Init(const SampleZone* zones, int count, real vel_xfade = 0.0_r) {
     zones_ = zones;
     count_ = zones ? count : 0;
     rr_ = 0;
+    vel_xfade_ = vel_xfade;
   }
 
   int Count() const { return count_; }
+  real VelXfade() const { return vel_xfade_; }
+
+  /* velGain: a zone's crossfade weight at a velocity, at this bank's width. */
+  real VelGain(const SampleZone& z, real vel) const { return VelCrossfadeGain(z, vel, vel_xfade_); }
 
   /* The counter value for the next note, advanced as the TypeScript's
    * `this.rr.count++` is: once per note on, whatever it matches. */
@@ -130,13 +166,17 @@ class SamplerBank {
   }
 
  private:
-  static bool Matches(const SampleZone& z, int key, int vel) {
+  /* zonesFor's test: the key range, then the velocity range, or with a
+   * crossfade a weight above 1e-6. */
+  bool Matches(const SampleZone& z, int key, int vel) const {
     const real k = static_cast<real>(key);
     const real v = static_cast<real>(vel);
-    return !(k < z.key_lo || k > z.key_hi) && !(v < z.vel_lo || v > z.vel_hi);
+    if (k < z.key_lo || k > z.key_hi) return false;
+    if (vel_xfade_ > 0.0_r) return !(VelCrossfadeGain(z, v, vel_xfade_) <= 1e-6_r);
+    return !(v < z.vel_lo || v > z.vel_hi);
   }
 
-  static bool InGroup(const SampleZone& z, real group, int key, int vel) {
+  bool InGroup(const SampleZone& z, real group, int key, int vel) const {
     return z.has_round_robin && z.round_robin_group == group && Matches(z, key, vel);
   }
 
@@ -165,6 +205,7 @@ class SamplerBank {
   const SampleZone* zones_ = nullptr;
   int count_ = 0;
   uint32_t rr_ = 0;
+  real vel_xfade_ = 0.0_r;
 };
 
 /* Adsr plus a hold stage, HoldAdsr in the TypeScript: once the attack
@@ -297,7 +338,7 @@ class Sampler {
         lay.playing = false;
         continue;
       }
-      StartLayer(lay, *lay.zone, played, engine_gain);
+      StartLayer(lay, *lay.zone, played, engine_gain, static_cast<real>(vel127));
     }
   }
 
@@ -447,7 +488,7 @@ class Sampler {
 
   static int64_t Edge(int64_t i, int64_t last) { return i < 0 ? 0 : (i > last ? last : i); }
 
-  void StartLayer(Layer& lay, const SampleZone& zone, double played, real engine_gain) {
+  void StartLayer(Layer& lay, const SampleZone& zone, double played, real engine_gain, real vel127) {
     if (!zone.data || zone.frames == 0) {
       lay.playing = false;
       return;
@@ -460,7 +501,7 @@ class Sampler {
     const double data_len = static_cast<double>(zone.frames);
     lay.end_pos = ToPos(data_len - 1.0);
 
-    const real total = fm::DbToGain(zone.gain_db) * engine_gain;
+    const real total = fm::DbToGain(zone.gain_db) * engine_gain * bank_->VelGain(zone, vel127);
     const real pan = Clamp(zone.pan + p_.pan, -1.0_r, 1.0_r);
     if (lay.stereo) {
       /* stereo zones keep unity per channel at center; pan is a balance */
