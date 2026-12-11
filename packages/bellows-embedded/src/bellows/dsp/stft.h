@@ -1,12 +1,14 @@
-/* Transcription of StftProcessor and colaNorm from src/dsp/stft.ts.
+/* Transcription of src/dsp/stft.ts: StftProcessor, Stft, Istft and
+ * colaNorm.
  *
- * Streaming analysis, modify, resynthesis: one sample in, one sample out,
- * and every hop samples a windowed frame goes through the forward
- * transform, a spectral callback that edits the size/2 + 1 bins in place,
- * the inverse transform and overlap-add. Synthesis divides by the exact
- * per-position sum of analysis window times synthesis window (ColaNorm),
- * so an unmodified frame reconstructs at unity gain. Hann on both sides,
- * as the JS defaults to and as every spectral effect uses.
+ * StftProcessor is streaming analysis, modify, resynthesis: one sample in,
+ * one sample out, and every hop samples a windowed frame goes through the
+ * forward transform, a spectral callback that edits the size/2 + 1 bins in
+ * place, the inverse transform and overlap-add. Synthesis divides by the
+ * exact per-position sum of analysis window times synthesis window
+ * (ColaNorm), so an unmodified frame reconstructs at unity gain. Hann on
+ * both sides unless the caller passes a window, as in the JS, and the
+ * window is copied into the caller's buffer, so it need not outlive Init.
  *
  * Same timing as the JS, sample for sample: latency is one full window,
  * the first frame runs after the first hop samples with the rest of the
@@ -15,16 +17,19 @@
  * without half the bins zeroed: within 3.6e-7 of full scale at every
  * sample, 1.9e-7 relative RMS (test/spectral-dsp.mjs in bellows-wasm).
  *
- * Stft and Istft, the analysis-only and synthesis-only halves in the JS,
- * are not ported: no ported unit uses them, and Stft's frame queue is a
- * growing list, which has no counterpart without an allocator.
+ * StftExt is the analysis half alone and IstftExt the synthesis half, as
+ * Stft and Istft are in the JS. Stft delivers each frame to a callback, or
+ * queues it for NextFrame; the JS queue is a list that grows, and this one
+ * is a ring of frames sized by the caller, which drops its oldest frame
+ * when a push overruns it and counts the drop (see StftExt).
  *
  * Storage is split in two. StftCommon is what any number of processors of
  * one size and hop can share: the window, the reciprocal COLA sum, the
  * transform tables and the frame scratch, safe to share because a frame
  * runs to completion inside Tick. StftProcessorExt is one channel's
  * state: the input window, the finished output and the overlap-add
- * accumulator. Both carve a caller buffer sized by their Samples(), and a
+ * accumulator. Every class carves a caller buffer sized by its Samples()
+ * (8-byte aligned in the double build, for the transform's tables), and a
  * short buffer or an impossible size and hop makes Init return false.
  */
 #pragma once
@@ -49,12 +54,45 @@ inline void ColaNorm(const float* win_a, const float* win_s, uint32_t n, uint32_
   }
 }
 
+namespace stft_detail {
+
+/* Below this the analysis contributed essentially nothing at an offset, and
+ * the JS refuses the window and hop (COLA_GUARD in stft.ts). */
+inline constexpr real kColaGuard = 1e-6_r;
+
+/* invColaNorm: the reciprocal COLA sum into inv[0 .. hop), or false where
+ * a sum is at or below the guard and the JS throws. */
+inline bool InvColaNorm(const float* win_a, const float* win_s, uint32_t n, uint32_t hop, float* inv) {
+  ColaNorm(win_a, win_s, n, hop, inv);
+  for (uint32_t j = 0; j < hop; ++j) {
+    if (!(inv[j] > kColaGuard)) return false;
+    inv[j] = 1.0_r / inv[j];
+  }
+  return true;
+}
+
+/* The JS window argument: the caller's n samples copied, or Hann. */
+inline void TakeWindow(float* dst, const float* window, uint32_t n) {
+  if (window == nullptr) {
+    Hann(dst, n);
+    return;
+  }
+  for (uint32_t i = 0; i < n; ++i) dst[i] = window[i];
+}
+
+inline bool ValidSizes(uint32_t n, uint32_t hop) {
+  return n >= 2u && fft_detail::IsPow2(n) && hop >= 1u && hop <= n;
+}
+
+}  // namespace stft_detail
+
 class StftCommon {
  public:
-  /* Window, reciprocal COLA sum, transform, frame scratch, the two bin
-   * arrays. */
+  /* Transform, window, reciprocal COLA sum, frame scratch, the two bin
+   * arrays. The transform comes first so its tables are aligned whatever
+   * the hop. */
   static constexpr uint32_t Samples(uint32_t n, uint32_t hop) {
-    return n + hop + RealFft::Samples(n) + n + 2u * (n / 2u + 1u);
+    return RealFft::Samples(n) + n + hop + n + 2u * (n / 2u + 1u);
   }
 
   /*
@@ -64,25 +102,25 @@ class StftCommon {
    * overlap-add sum at or below 1e-6 at some offset, which is where the
    * JS draws the line (COLA_GUARD in stft.ts); Hann reaches it at
    * hop = n, where the window is zero at its first sample.
+   *
+   * window, when given, is n samples used for analysis and synthesis
+   * both, as the JS StftProcessor uses its one window argument; it is
+   * copied. nullptr is Hann.
    */
-  bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len) {
+  bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, const float* window = nullptr) {
     n_ = 0;
-    if (n < 2u || !fft_detail::IsPow2(n) || hop < 1u || hop > n) return false;
+    if (!stft_detail::ValidSizes(n, hop)) return false;
     if (buf == nullptr || len < Samples(n, hop)) return false;
     const uint32_t bins = n / 2u + 1u;
-    win_ = buf;
+    float* fft_buf = buf;
+    win_ = fft_buf + RealFft::Samples(n);
     inv_norm_ = win_ + n;
-    float* fft_buf = inv_norm_ + hop;
-    scratch_ = fft_buf + RealFft::Samples(n);
+    scratch_ = inv_norm_ + hop;
     re_ = scratch_ + n;
     im_ = re_ + bins;
     if (!fft_.Init(n, fft_buf, RealFft::Samples(n))) return false;
-    Hann(win_, n);
-    ColaNorm(win_, win_, n, hop, inv_norm_);
-    for (uint32_t j = 0; j < hop; ++j) {
-      if (!(inv_norm_[j] > 1e-6_r)) return false;
-      inv_norm_[j] = 1.0_r / inv_norm_[j];
-    }
+    stft_detail::TakeWindow(win_, window, n);
+    if (!stft_detail::InvColaNorm(win_, win_, n, hop, inv_norm_)) return false;
     n_ = n;
     hop_ = hop;
     bins_ = bins;
@@ -179,6 +217,228 @@ class StftProcessorExt {
   float* out_ = nullptr;
   float* acc_ = nullptr;
   uint32_t rover_start_ = 0, rover_ = 0;
+};
+
+/* ------------------------------------------------------------------ */
+/* Analysis alone: Stft                                                 */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Push-based streaming analysis. Every hop samples, once n have arrived, a
+ * windowed frame of the last n samples is transformed and either handed to
+ * the callback given to Push or queued for NextFrame, as the JS delivers to
+ * onFrame or to its queue. Any hop in [1, n]: analysis alone has no
+ * reconstruction to protect, so no COLA test.
+ *
+ * The queue holds up to `queue` frames, set at Samples and Init. The JS
+ * queue grows without bound; this one cannot, so a frame that would
+ * overrun it pushes out the oldest queued frame and Dropped() counts it. A
+ * caller that drains after every push of at most queue * hop samples never
+ * sees a drop. Buffer reuse is the JS contract: a frame NextFrame returns,
+ * and the bins a callback sees, stay valid until the next Push.
+ */
+class StftExt {
+ public:
+  /* Transform, window, input ring, frame scratch, then frames of
+   * 2 * (n/2 + 1): the callback's, and `queue` more for the queue. */
+  static constexpr uint32_t Samples(uint32_t n, uint32_t queue = 0) {
+    return RealFft::Samples(n) + 3u * n + 2u * (n / 2u + 1u) * (queue + 1u);
+  }
+
+  /* window, when given, is n samples, copied; nullptr is Hann. False for a
+   * size or hop the JS throws on, or a short buffer. */
+  bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, uint32_t queue = 0,
+            const float* window = nullptr) {
+    n_ = 0;
+    if (!stft_detail::ValidSizes(n, hop)) return false;
+    if (buf == nullptr || len < Samples(n, queue)) return false;
+    if (!fft_.Init(n, buf, RealFft::Samples(n))) return false;
+    win_ = buf + RealFft::Samples(n);
+    ring_ = win_ + n;
+    scratch_ = ring_ + n;
+    frames_ = scratch_ + n;
+    stft_detail::TakeWindow(win_, window, n);
+    n_ = n;
+    hop_ = hop;
+    bins_ = n / 2u + 1u;
+    queue_cap_ = queue;
+    Reset();
+    return true;
+  }
+
+  uint32_t Size() const { return n_; }
+  uint32_t Hop() const { return hop_; }
+  uint32_t Bins() const { return bins_; }
+  /* Samples from the first of a frame's window to the moment it is emitted. */
+  uint32_t Latency() const { return n_; }
+  /* Frames pushed out of a full queue since Init or Reset. */
+  uint32_t Dropped() const { return dropped_; }
+  /* Frames waiting for NextFrame. */
+  uint32_t Queued() const { return queued_; }
+
+  /* Feed x[from .. to); each frame completed goes to on_frame(re, im),
+   * bins it may read but must not keep past the next Push. */
+  template <class F>
+  void Push(const float* x, int from, int to, F&& on_frame) {
+    for (int i = from; i < to; ++i) {
+      if (Feed(x[i])) {
+        float* re = frames_;
+        float* im = re + bins_;
+        Emit(re, im);
+        on_frame(static_cast<const float*>(re), static_cast<const float*>(im));
+      }
+    }
+  }
+
+  /* Feed x[from .. to) and queue the frames it completes. */
+  void Push(const float* x, int from, int to) {
+    for (int i = from; i < to; ++i) {
+      if (!Feed(x[i])) continue;
+      if (queue_cap_ == 0u) {
+        ++dropped_;
+        continue;
+      }
+      if (queued_ == queue_cap_) {
+        head_ = (head_ + 1u) % queue_cap_;
+        --queued_;
+        ++dropped_;
+      }
+      float* re = Slot((head_ + queued_) % queue_cap_);
+      Emit(re, re + bins_);
+      ++queued_;
+    }
+  }
+
+  /* The oldest queued frame, or false when there is none. */
+  bool NextFrame(const float** re, const float** im) {
+    if (queued_ == 0u) return false;
+    const float* f = Slot(head_);
+    head_ = (head_ + 1u) % queue_cap_;
+    --queued_;
+    if (re != nullptr) *re = f;
+    if (im != nullptr) *im = f + bins_;
+    return true;
+  }
+
+  void Reset() {
+    if (n_ == 0u) return;
+    for (uint32_t i = 0; i < n_; ++i) ring_[i] = 0.0_r;
+    ring_pos_ = 0;
+    until_ = n_;
+    head_ = 0;
+    queued_ = 0;
+    dropped_ = 0;
+  }
+
+ private:
+  /* One sample into the ring; true when it completes a frame. */
+  bool Feed(float v) {
+    if (n_ == 0u) return false;
+    ring_[ring_pos_] = v;
+    ring_pos_ = (ring_pos_ + 1u) & (n_ - 1u);
+    if (--until_ == 0u) {
+      until_ = hop_;
+      return true;
+    }
+    return false;
+  }
+
+  /* The window over the ring from its oldest sample, transformed. */
+  void Emit(float* re, float* im) {
+    const uint32_t mask = n_ - 1u;
+    const uint32_t start = ring_pos_;
+    for (uint32_t j = 0; j < n_; ++j) scratch_[j] = static_cast<real>(ring_[(start + j) & mask]) * win_[j];
+    fft_.Forward(scratch_, re, im);
+  }
+
+  /* Queue slot k; slot 0 of frames_ is the callback's. */
+  float* Slot(uint32_t k) const { return frames_ + 2u * bins_ * (k + 1u); }
+
+  RealFft fft_;
+  float* win_ = nullptr;
+  float* ring_ = nullptr;
+  float* scratch_ = nullptr;
+  float* frames_ = nullptr;
+  uint32_t n_ = 0, hop_ = 0, bins_ = 0;
+  uint32_t ring_pos_ = 0, until_ = 0;
+  uint32_t queue_cap_ = 0, head_ = 0, queued_ = 0, dropped_ = 0;
+};
+
+/* ------------------------------------------------------------------ */
+/* Synthesis alone: Istft                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Overlap-add synthesis. Each PushFrame takes one spectrum of n/2 + 1
+ * bins, inverse transforms it, applies the synthesis window, overlap-adds,
+ * and writes the hop samples it completes to out[at .. at + hop). Frames
+ * are taken to arrive one hop apart, as from a StftExt of the same size
+ * and hop. The COLA sum uses the analysis window (the synthesis window
+ * when none is given), so a windowed analysis frame passed through
+ * untouched reconstructs at unity gain.
+ */
+class IstftExt {
+ public:
+  /* Transform, synthesis window, reciprocal COLA sum, accumulator, scratch. */
+  static constexpr uint32_t Samples(uint32_t n, uint32_t hop) {
+    return RealFft::Samples(n) + n + hop + n + n;
+  }
+
+  /*
+   * window is the synthesis window, copied; nullptr is Hann. analysis is
+   * the analysis window the frames were made with, read here for the COLA
+   * sum and not kept; nullptr means the synthesis window. False for a size
+   * or hop the JS throws on, a pair that cannot reconstruct (an overlap-add
+   * sum at or below 1e-6, as the JS refuses), or a short buffer.
+   */
+  bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len, const float* window = nullptr,
+            const float* analysis = nullptr) {
+    n_ = 0;
+    if (!stft_detail::ValidSizes(n, hop)) return false;
+    if (buf == nullptr || len < Samples(n, hop)) return false;
+    if (!fft_.Init(n, buf, RealFft::Samples(n))) return false;
+    win_ = buf + RealFft::Samples(n);
+    inv_norm_ = win_ + n;
+    acc_ = inv_norm_ + hop;
+    scratch_ = acc_ + n;
+    stft_detail::TakeWindow(win_, window, n);
+    if (!stft_detail::InvColaNorm(analysis != nullptr ? analysis : win_, win_, n, hop, inv_norm_)) {
+      return false;
+    }
+    n_ = n;
+    hop_ = hop;
+    Reset();
+    return true;
+  }
+
+  uint32_t Size() const { return n_; }
+  uint32_t Hop() const { return hop_; }
+
+  /* One frame in, out[at .. at + hop) out. */
+  void PushFrame(const float* re, const float* im, float* out, int at) {
+    if (n_ == 0u) return;
+    const uint32_t n = n_;
+    const uint32_t hop = hop_;
+    fft_.Inverse(re, im, scratch_);
+    float* acc = acc_;
+    for (uint32_t j = 0; j < n; ++j) acc[j] += static_cast<real>(scratch_[j]) * win_[j];
+    for (uint32_t j = 0; j < hop; ++j) out[at + static_cast<int>(j)] = static_cast<real>(acc[j]) * inv_norm_[j];
+    for (uint32_t j = 0; j + hop < n; ++j) acc[j] = acc[j + hop];
+    for (uint32_t j = n - hop; j < n; ++j) acc[j] = 0.0_r;
+  }
+
+  void Reset() {
+    if (n_ == 0u) return;
+    for (uint32_t j = 0; j < n_; ++j) acc_[j] = 0.0_r;
+  }
+
+ private:
+  RealFft fft_;
+  float* win_ = nullptr;
+  float* inv_norm_ = nullptr;
+  float* acc_ = nullptr;
+  float* scratch_ = nullptr;
+  uint32_t n_ = 0, hop_ = 0;
 };
 
 }  // namespace bellows
