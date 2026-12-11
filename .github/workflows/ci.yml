@@ -338,6 +338,15 @@ jobs:
         # KernelEngine bit for bit (direct inputs and outputs included), the
         # sample banks, and the FFT and STFT.
         run: npm test -w packages/bellows-wasm
+      - name: the float build plays what it played
+        # bellows-embedded computes in BELLOWS_REAL, double for the module and
+        # float for a microcontroller. A change made for the double build can
+        # move the float one with every parity gate green, because those gates
+        # compare the double module. This builds the float library into
+        # build/float/, renders every unit row at three rates and compares the
+        # hashes with test/float-identity.json, which is regenerated only with
+        # a reason in the commit.
+        run: npm run test:float -w packages/bellows-wasm
       - name: the plugin in headless Chrome, through the worklet
         # The path a page takes: addModule, the processor choosing the kernel,
         # the processor's own arrays for the direct outputs. Each render must

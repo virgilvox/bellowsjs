@@ -34,6 +34,7 @@ import { renderOffline } from 'bellowsjs';
 import { renderWorkletInProcess } from '../../bellows/src/kernel/offline-context.ts';
 import { readFileSync } from 'node:fs';
 import { bellowsWasm, engineIds, effectIds } from '../dist/index.js';
+import { ENGINES, EFFECTS, RATES, SECONDS, changer, engineScore, fxScore, rowScore } from './rows.mjs';
 
 const REPORT = process.argv.includes('--report');
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
@@ -42,160 +43,12 @@ const DEFAULTS = process.argv.includes('--defaults');
 const SINGLE = process.argv.includes('--single');
 const DIAG = ONLY.length > 0 || NO_CHANGE || DEFAULTS || SINGLE;
 
-const SECONDS = 0.8;
-const NOTES = [
-  { t: 0.0, hz: 220, vel: 0.9, off: 0.4 },
-  { t: 0.05, hz: 277.18, vel: 0.6, off: 0.45 },
-  { t: 0.11, hz: 329.63, vel: 0.75, off: 0.5 },
-];
-const CHANGE_AT = 0.2;
-const RATES = [44100, 48000, 96000];
+const opts = { single: SINGLE };
+const P = (row) => (DEFAULTS ? {} : row.params);
+const change = (kind, row) => (NO_CHANGE ? undefined : changer(kind, row));
 
-/* Per engine: creation params off their defaults, one live change, and the gate. */
-const ENGINES = {
-  va: { params: { shape: 1, cutoff: 2400, resonance: 0.5, envAmount: 2, detune: 12, sub: 0.3 }, change: ['cutoff', 800] },
-  fm: { params: { algorithm: 3, feedback: 0.3, ratio2: 2, level2: 0.8, brightness: 0.8 }, change: ['level2', 0.4] },
-  additive: { params: { morph: 0.3, inharm: 0.004, detune2: 5, rolloff: 0.7 }, change: ['morph', 0.7] },
-  wavetable: { params: { position: 0.25, scanDepth: 0.5, scanRate: 3, filter: 1, cutoff: 1500, resonance: 0.5 }, change: ['position', 0.6] },
-  kick: { params: { decay: 0.6, drive: 4 }, change: ['decay', 0.2] },
-  snare: { params: { tone: 0.7, snap: 0.3 }, change: ['decay', 0.4] },
-  hat: { params: { decay: 0.2, tone: 1.5 }, change: ['tone', 0.8] },
-  pluck: { params: { damp: 0.5, pickPos: 0.4, decay: 3 }, change: ['damp', 0.2] },
-  string: {
-    params: { bow: 0.8, bowPressure: 0.6, body: 0.5, vibDepth: 10, polDetune: 2 },
-    change: ['bowPressure', 0.8],
-  },
-  'string/plucked': { engine: 'string', params: { damp: 0.5, dispersion: 0.2 }, change: ['damp', 0.3] },
-  /* true legato: setParam('freq') glides every sounding voice, a name outside the spec (CALLS in tools/gen-units.mjs) */
-  'string/legato': { engine: 'string', params: { bow: 0.8, glide: 0.1 }, change: ['freq', 330] },
-  'tube/legato': { engine: 'tube', params: { breath: 0.7, glide: 0.1 }, change: ['freq', 392] },
-  tube: { params: { breath: 0.7, noise: 0.2 }, change: ['breath', 0.9] },
-  modal: {
-    params: { material: 2, brightness: 0.7 },
-    change: ['decay', 1],
-  },
-  westcoast: { params: { foldAmount: 0.6, foldStages: 3 }, change: ['foldAmount', 0.2] },
-  formant: { params: { vowel: 2, breath: 0.2 }, change: ['vowel', 3.5] },
-  harmonic: { params: { brightness: 0.7, evenOdd: 0.3, noiseMix: 0.2 }, change: ['brightness', 0.3] },
-  clap: { params: { decay: 0.4, spread: 0.02, tone: 1800 }, change: ['tone', 900] },
-  tom: {
-    params: { decay: 0.5, sweep: 0.15, noise: 0.4 },
-    change: ['decay', 0.2],
-  },
-  noise: {
-    params: { color: 1, filterMode: 1, cutoff: 1500, resonance: 0.4, envAmount: 2, keyTrack: 0.5, decay: 0.3, sustain: 0.5, fDecay: 0.2, pan: 0.3 },
-    change: ['cutoff', 3000],
-  },
-  granular: { params: { grainSize: 60, density: 23, spray: 0.2, pitchJitter: 2, spread: 0.8, reverse: 0.25 }, change: ['position', 0.6] },
-};
-
-/* Per effect, the same, on a VA chord from the TypeScript. */
-const EFFECTS = {
-  delay: {
-    params: { timeL: 0.12, timeR: 0.19, feedback: 0.5, crossFeedback: 0.2, mix: 0.5 },
-    change: ['timeL', 0.08],
-  },
-  plate: { params: { decay: 0.7, predelay: 0.02, mix: 0.5 }, change: ['damping', 0.6] },
-  compressor: { params: { threshold: -30, ratio: 6, attack: 0.005, release: 0.1, makeup: 3, lookahead: 0.005 }, change: ['threshold', -20] },
-  limiter: { params: { ceiling: -6, release: 0.1 }, change: ['truePeak', 1] },
-  gate: { params: { threshold: -30 }, change: ['hold', 0.1] },
-  chorus: { params: { rate: 1.2, depth: 0.7, mix: 0.5, feedback: 0.2 }, change: ['rate', 0.4] },
-  flanger: { params: { rate: 0.5, feedback: 0.6, invert: 1 }, change: ['manual', 0.5] },
-  tremolo: { params: { rate: 6, depth: 0.9, shape: 1 }, change: ['shape', 3] },
-  autopan: { params: { rate: 2, shape: 2 }, change: ['depth', 0.5] },
-  ringmod: { params: { freq: 300, mix: 0.7 }, change: ['freq', 600] },
-  eq: { params: { b1gain: 6, b3gain: -5, b4q: 2 }, change: ['b2gain', 4] },
-  saturator: { params: { drive: 5, curve: 1, tone: 0.3, output: -3 }, change: ['curve', 2] },
-  transient: { params: { attack: 0.6, sustain: -0.4 }, change: ['sustain', 0.5] },
-  phaser: { params: { rate: 0.8, freqlo: 200, freqhi: 4000, feedback: 0.5, stages: 8, spread: 0.4, mix: 0.6 }, change: ['stages', 5] },
-  /* the same spread written again: the TypeScript realigns both Lfos on every spread write */
-  'phaser/resync': { engine: 'phaser', params: { rate: 0.8, spread: 0.4, mix: 0.6 }, change: ['spread', 0.4] },
-  freqshift: { params: { shift: 150, mix: 0.7 }, change: ['shift', -250] },
-  /* The capacity options (maxSeconds, maxSize) sit below a param they clamp, so the aux path is
-   * in the row. The /time rows change a delay time live, which glides in the Smoother. */
-  tapeDelay: {
-    params: { time: 0.15, feedback: 0.8, wow: 0.6, flutter: 0.5, saturation: 0.7, tone: 3000, hiss: 1, mix: 0.5, maxSeconds: 0.12 },
-    change: ['tone', 6000],
-  },
-  'tapeDelay/time': {
-    engine: 'tapeDelay',
-    params: { time: 0.15, feedback: 0.6, wow: 0.3, flutter: 0.2, mix: 0.5, maxSeconds: 0.2 },
-    change: ['time', 0.09],
-  },
-  multitap: {
-    params: { time1: 0.03, time2: 0.07, time3: 0.13, time4: 0.3, level1: 0.9, level3: 0.7, level4: 0.6, diffusion: 0.8, mix: 0.6, maxSeconds: 0.2 },
-    change: ['diffusion', 0.3],
-  },
-  'multitap/time': {
-    engine: 'multitap',
-    params: { time1: 0.03, time2: 0.07, time3: 0.13, time4: 0.3, diffusion: 0.5, mix: 0.6, maxSeconds: 0.4 },
-    change: ['time2', 0.11],
-  },
-  fdn: { params: { size: 0.9, decay: 3, damp: 4000, chorus: 0.6, predelay: 0.02, mix: 0.5, maxSize: 0.7 }, change: ['size', 0.5] },
-  pitchshift: { params: { semitones: 5, mix: 0.8 }, change: ['semitones', -7] },
-  freeze: { params: { mix: 0.8 }, change: ['freeze', 1] },
-  blur: { params: { amount: 0.3, seed: 7 }, change: ['amount', 0.8] },
-  robot: { params: { mix: 0.7 }, change: ['mix', 0.4] },
-  whisper: { params: { mix: 0.8, seed: 5 }, change: ['seed', 9] },
-  denoise: { params: { amount: 2, mix: 0.9 }, change: ['amount', 3] },
-  /* the cutoff change glides in the log domain, coefficients every 16 samples */
-  filter: { params: { cutoff: 600, resonance: 0.5 }, change: ['cutoff', 3000] },
-  'filter/bp24': { engine: 'filter', params: { type: 2, slope: 1, cutoff: 900, resonance: 0.6 }, change: ['resonance', 0.2] },
-  'filter/ladder': { engine: 'filter', params: { type: 9, cutoff: 800, resonance: 0.7, drive: 1.5 }, change: ['cutoff', 2000] },
-  'filter/drive': {
-    engine: 'filter',
-    params: { type: 9, cutoff: 800, resonance: 0.6, drive: 2 },
-    change: ['drive', 2.5],
-  },
-  /* a type change resets the filters */
-  'filter/shelf': { engine: 'filter', params: { type: 7, cutoff: 400, gain: 9 }, change: ['type', 8] },
-  /* bandpass to ladder: the bandpass scale must not follow */
-  'filter/switch': { engine: 'filter', params: { type: 2, resonance: 0.9, cutoff: 700 }, change: ['type', 9] },
-  'filter/bell': { engine: 'filter', params: { type: 6, cutoff: 1500, gain: -12, resonance: 0.4, mix: 0.5 }, change: ['mix', 0.8] },
-};
-
-function notes() {
-  const ev = [];
-  (SINGLE ? NOTES.slice(0, 1) : NOTES).forEach((n, i) => {
-    ev.push({ time: n.t, kind: 0, target: 1, a: i + 1, b: n.hz, c: n.vel });
-    ev.push({ time: n.off, kind: 1, target: 1, a: i + 1, b: 0, c: 0 });
-  });
-  return { type: 'events', events: ev.sort((x, y) => x.time - y.time) };
-}
-
-function engineScore(engineId, params) {
-  return [
-    { type: 'masterGain', gain: 1 },
-    { type: 'createChannel', id: 1, engineId, params, seed: 'wasm-parity' },
-    { type: 'channelGain', id: 1, gain: 1 },
-    notes(),
-  ];
-}
-
-function fxScore(effectId, params) {
-  return [
-    { type: 'masterGain', gain: 1 },
-    { type: 'createChannel', id: 1, engineId: 'va', params: { shape: 1, cutoff: 3000 }, seed: 'wasm-parity' },
-    { type: 'channelGain', id: 1, gain: 1 },
-    { type: 'channelFx', id: 1, chain: [{ effectId, params }] },
-    notes(),
-  ];
-}
-
-/* A message applied at the first block at or after `seconds`. */
-function at(seconds, msg) {
-  if (NO_CHANGE) return undefined;
-  let done = false;
-  return (engine, t) => {
-    if (!done && t + 1e-9 >= seconds) {
-      engine.apply(msg);
-      done = true;
-    }
-  };
-}
-
-function render(score, sampleRate, onBlock) {
-  return renderOffline(score, { seconds: SECONDS, sampleRate, onBlock });
+function render(score, sampleRate, onBlock, seconds = SECONDS) {
+  return renderOffline(score, { seconds, sampleRate, onBlock });
 }
 
 function relErr(a, b) {
@@ -235,30 +88,19 @@ for (const [name, row] of [...Object.entries(ENGINES), ...Object.entries(EFFECTS
 const plugin = bellowsWasm();
 plugin.register();
 const pick = (name) => !ONLY.length || ONLY.includes(name);
-const P = (row) => (DEFAULTS ? {} : row.params);
 
 const rows = [];
-function measure(kind, name, row, score, change) {
+function measure(kind, name, row) {
+  const id = row.engine ?? name;
   const figs = RATES.map((sr) => {
-    const ts = render(score(false), sr, change());
-    const wa = render(score(true), sr, change());
+    const ts = render(rowScore(kind, id, row, P(row), opts), sr, change(kind, row), row.seconds);
+    const wa = render(rowScore(kind, 'wasm-' + id, row, P(row), opts), sr, change(kind, row), row.seconds);
     return relErr(ts, wa).rel;
   });
   rows.push({ kind, name, figs, worst: Math.max(...figs), gate: row.gate, why: row.why });
 }
-for (const [name, row] of Object.entries(ENGINES)) {
-  if (!pick(name)) continue;
-  const id = row.engine ?? name;
-  measure('engine', name, row, (w) => engineScore((w ? 'wasm-' : '') + id, P(row)), () =>
-    at(CHANGE_AT, { type: 'channelParam', id: 1, name: row.change[0], value: row.change[1] }),
-  );
-}
-for (const [name, row] of Object.entries(EFFECTS)) {
-  if (!pick(name)) continue;
-  measure('effect', name, row, (w) => fxScore((w ? 'wasm-' : '') + (row.engine ?? name), P(row)), () =>
-    at(CHANGE_AT, { type: 'fxParam', channelId: 1, fxIndex: 0, name: row.change[0], value: row.change[1] }),
-  );
-}
+for (const [name, row] of Object.entries(ENGINES)) if (pick(name)) measure('engine', name, row);
+for (const [name, row] of Object.entries(EFFECTS)) if (pick(name)) measure('effect', name, row);
 
 /* A unit that only plays a registered bank (the sampler) has no plugin def to render here;
  * test/banks.mjs covers it, and the bank-backed granular, through the bank exports. */
@@ -287,10 +129,10 @@ if (missing.length) process.stdout.write(`\nnot covered: ${missing.join(', ')}\n
 const pathChecks = DIAG
   ? []
   : [
-      ['va', engineScore('wasm-va', ENGINES.va.params)],
-      ['string', engineScore('wasm-string', ENGINES.string.params)],
-      ['plate', fxScore('wasm-plate', EFFECTS.plate.params)],
-      ['limiter', fxScore('wasm-limiter', { ...EFFECTS.limiter.params, truePeak: 1 })],
+      ['va', engineScore('wasm-va', ENGINES.va)],
+      ['string', engineScore('wasm-string', ENGINES.string)],
+      ['plate', fxScore('wasm-plate', EFFECTS.plate)],
+      ['limiter', fxScore('wasm-limiter', EFFECTS.limiter, { ...EFFECTS.limiter.params, truePeak: 1 })],
     ];
 let paths = 0;
 if (pathChecks.length) process.stdout.write('\nthe worklet script against the calling thread, bit for bit\n\n');

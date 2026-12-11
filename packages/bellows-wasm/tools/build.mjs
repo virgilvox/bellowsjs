@@ -2,13 +2,11 @@
 /*
  * Build the plugin.
  *
- *   build/bellows.wasm  src/abi.cpp, voices.cpp and effects.cpp and the bellows-embedded headers, compiled by
- *                       bellows-embedded/tools/wasm/host.mjs (clang, rust-lld, musl libm) with
- *                       BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
+ *   build/bellows.wasm  src/*.cpp and the bellows-embedded headers, compiled by tools/module.mjs
+ *                       with BELLOWS_REAL=double: the arithmetic of the TypeScript, sample for sample
  *   build/include/      the wavetable morph table at 2048 points, the length the TypeScript
- *                       engine builds. The embedded header ships 512 to fit a small part's
- *                       flash; generated here, ahead of it on the include path, the module
- *                       plays the TypeScript's table and not a shorter one. 256 KB more.
+ *                       engine builds (tools/module.mjs). The embedded header ships 512 to fit a
+ *                       small part's flash; the 2048-point table is 327,680 bytes of the module.
  *   dist/index.js       the plugin: the module as base64, the manifest, src/install.js once as
  *                       code for the calling thread and once as the text of the worklet script
  *   dist/index.d.ts     its types
@@ -21,28 +19,17 @@
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWasm } from '../../bellows-embedded/tools/wasm/host.mjs';
-import { generateWavetableHeader } from '../../bellows-embedded/tools/gen-tables.mjs';
+import { buildModule } from './module.mjs';
 
 const PKG = dirname(dirname(fileURLToPath(import.meta.url)));
-const EMB = join(PKG, '..', 'bellows-embedded');
 const wasm = join(PKG, 'build', 'bellows.wasm');
-mkdirSync(dirname(wasm), { recursive: true });
 mkdirSync(join(PKG, 'dist'), { recursive: true });
 
-const tables = join(PKG, 'build', 'include', 'bellows', 'dsp', 'wavetable_tables.h');
-mkdirSync(dirname(tables), { recursive: true });
-writeFileSync(tables, await generateWavetableHeader(false, 2048));
-
-buildWasm(['abi.cpp', 'voices.cpp', 'effects.cpp', 'kernel.cpp', 'banks.cpp'].map((f) => join(PKG, 'src', f)), wasm, {
-  include: [join(PKG, 'build', 'include'), join(EMB, 'src'), join(PKG, 'src')],
-  runtime: join(PKG, 'src', 'rt.c'),
-  /* The module computes in double, as the TypeScript does, so it plays the TypeScript's samples
-   * (bellows-embedded's BELLOWS_REAL; float is what a microcontroller builds). BELLOWS_WASM_REAL=float
-   * builds the float library instead, which the parity scripts use to guard the float build. */
-  defines: ['BELLOWS_REAL=' + (process.env.BELLOWS_WASM_REAL || 'double')],
-  strip: true,
-});
+/* The module computes in double, as the TypeScript does, so it plays the TypeScript's samples
+ * (bellows-embedded's BELLOWS_REAL; float is what a microcontroller builds). The float build is
+ * guarded by test/float-identity.mjs (npm run test:float), which compiles it into build/float/
+ * and never here, so dist is always the double module. */
+await buildModule(wasm, { real: 'double' });
 
 const bytes = readFileSync(wasm);
 const manifest = JSON.parse(readFileSync(join(PKG, 'src', 'manifest.gen.json'), 'utf8'));
