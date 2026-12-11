@@ -36,7 +36,9 @@
  * harmonic 252, additive 360, wavetable 44, modal 160, va 256, fm 240,
  * tube 40, formant 48, westcoast 24, chorus 64, tremolo 8, tape delay 12,
  * plate 48. A sketch that touches all of it pays 4237 bytes of flash plus
- * the lookup code. One that only ever calls ModalParamsOf pays the 160 of
+ * the lookup code. The tape delay row has since grown from three params to
+ * eight, so its table is 32 bytes and the whole 4257 (sizeof, not
+ * measured again). One that only ever calls ModalParamsOf pays the 160 of
  * the modal table and none of the other ten, and it pays the 1000 and the
  * 1061 only if it reads the index rather than reaching for
  * kModalPresetParams by slot.
@@ -73,15 +75,13 @@
  * so a mistranscribed number is a failing check rather than a preset that
  * sounds slightly wrong.
  *
- * WHAT IS NOT HERE
+ * EVERY INSERT IS HERE
  *
- * Every preset is here. One insert effect is not: tapeDelay has no port.
- * The fx layer has StereoDelayExt, which has the time, the feedback and
- * the mix but none of the wow, flutter, saturation or tone, so
- * clean-electric keeps kFxTapeDelay and the three params that transfer,
- * and a sketch either substitutes a plain delay or leaves it dry. Nothing
- * here silently swaps one effect for another, which is why kFxTapeDelay is
- * a tag with a table and no ApplyPreset.
+ * Every preset and every insert it asks for: chorus, tremolo, the plate,
+ * and clean-electric's tapeDelay, which applies all eight of its params to
+ * TapeDelayExt::Params (fx/delay.h). The tape is sized for the longest
+ * time it will be asked for (TapeDelay<kMaxMs>, or TapeDelaySamples for
+ * the Ext form), and clean-electric asks for 0.115 s.
  *
  * GAIN AND OCTAVE ARE NOT ENGINE PARAMS
  *
@@ -137,7 +137,7 @@ enum PresetFx : uint8_t {
   kFxNone = 0,
   kFxChorus,
   kFxTremolo,
-  /* No tape delay is ported. See the header comment. */
+  /* TapeDelayExt in fx/delay.h. */
   kFxTapeDelay,
   kFxPlate
 };
@@ -503,21 +503,21 @@ inline constexpr PlatePresetParams kPlatePresetParams[] = {
     {0.42_r, 0.025_r, 0.12_r}, /* 3  double-bass */
 };
 
-/* What survives of the JS tapeDelay, which has no port. wow 0.06,
- * flutter 0.08, saturation 0.3, tone 5500 and hiss 0 have nowhere to go:
- * StereoDelayExt is a clean delay. There is no ApplyPreset for this
- * struct, because writing three of eight params into a different effect
- * and calling it the preset would be the silent substitution this table
- * exists to avoid. */
+/* The JS tapeDelay, every param, in TapeDelayExt::Params order. */
 struct TapeDelayPresetParams {
-  real time;     /* JS time, seconds */
-  real feedback; /* JS feedback */
-  real mix;      /* JS mix */
+  real time;       /* JS time, seconds */
+  real feedback;   /* JS feedback */
+  real wow;        /* JS wow */
+  real flutter;    /* JS flutter */
+  real saturation; /* JS saturation */
+  real tone;       /* JS tone, Hz */
+  real hiss;       /* JS hiss */
+  real mix;        /* JS mix */
 };
 
 inline constexpr TapeDelayPresetParams kTapeDelayPresetParams[] = {
-    /* time  feedback  mix */
-    {0.115_r, 0.12_r, 0.22_r}, /* 0  clean-electric, one slap-back */
+    /* time  feedback  wow  flutter  saturation  tone  hiss  mix */
+    {0.115_r, 0.12_r, 0.06_r, 0.08_r, 0.30_r, 5500.0_r, 0.0_r, 0.22_r}, /* 0  clean-electric, one slap-back */
 };
 
 /* ------------------------------------------------------------------ */
@@ -1057,6 +1057,19 @@ inline void ApplyPreset(const PlatePresetParams& src, P* dst) {
   dst->predelay = src.predelay;
   dst->mix = src.mix;
   /* damping, bandwidth and mod_depth stay at the engine default. */
+}
+
+template <class P>
+inline void ApplyPreset(const TapeDelayPresetParams& src, P* dst) {
+  if (dst == nullptr) return;
+  dst->time = src.time;
+  dst->feedback = src.feedback;
+  dst->wow = src.wow;
+  dst->flutter = src.flutter;
+  dst->saturation = src.saturation;
+  dst->tone = src.tone;
+  dst->hiss = src.hiss;
+  dst->mix = src.mix;
 }
 
 /* ------------------------------------------------------------------ */

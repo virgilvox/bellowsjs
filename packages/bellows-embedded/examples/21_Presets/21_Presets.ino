@@ -92,9 +92,10 @@ void loop() {
       Serial.print("  oct ");
       Serial.print(pre.octave);
     }
-    /* The one preset whose insert has no port. Saying so beats letting it
-     * sound thinner than the browser does for no stated reason. */
-    if (pre.fx == bellows::kFxTapeDelay) Serial.print("  (tape delay not ported, dry)");
+    /* The one insert this tour does not carry (presets.h says why). Saying
+     * so beats letting it sound thinner than the browser does for no
+     * stated reason. */
+    if (pre.fx == bellows::kFxTapeDelay) Serial.print("  (tape delay not in this tour, dry)");
     /* The one thing Select can get wrong, and it is silent otherwise: the
      * bank's slot order has to be PresetEngine's order. */
     if (!tour.Loaded()) Serial.print("  NOT LOADED, bank order does not match PresetEngine");

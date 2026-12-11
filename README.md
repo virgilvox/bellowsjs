@@ -216,7 +216,7 @@ or `Bellows` in the Arduino Library Manager.
 Not a rewrite and not a subset that drifted. The C++ is diffed against this
 library on every commit: 42 engine and effect rows rendered from both sides and
 compared sample by sample, 428 exactly-compared value rows for the parts that
-make no sound, and all 50 instrument presets compared value by value, 1054 of
+make no sound, and all 50 instrument presets compared value by value, 1059 of
 them, with the PRNG bit exact.
 
 Nothing allocates, nothing self-registers, and every buffer is sized from a

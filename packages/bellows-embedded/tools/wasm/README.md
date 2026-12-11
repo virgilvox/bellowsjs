@@ -50,7 +50,7 @@ Against the TypeScript, as of this writing:
 | --- | --- | --- |
 | audio parity | 42: the PRNG, tuning, 17 engine rows, 4 effect-input rows, 18 effect rows, the kernel | all pass |
 | tables | 428: euclid, scales, chords, notes, arp, automata, L-system, Markov, tempo map, MIDI | 0 mismatched |
-| presets | 50 presets, 1054 values | 0 failures |
+| presets | 50 presets, 1059 values | 0 failures |
 
 The PRNG and the four effect-input rows are exact under WebAssembly as they are natively. Most
 other rows read the same as the native build to three figures. Nine differ in the third
