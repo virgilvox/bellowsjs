@@ -43,17 +43,17 @@ against a fixed voice budget. See `00_BringUp/README.md`.
 
 | example | adds | flash | RAM |
 | --- | --- | --- | --- |
-| 06_FirstSteps | an oscillator, an envelope, a ladder, two LFOs | 23632 B | 1508 B |
+| 06_FirstSteps | an oscillator, an envelope, a ladder, two LFOs | 23848 B | 1508 B |
 | 01_OneKick | one voice, one audio callback | 3776 B | 1100 B |
-| 02_DrumMachine | a compile-time Bank, euclidean patterns | 30120 B | 1620 B |
-| 03_PolySynth | VoicePool, a swept filter | 30280 B | 3876 B |
+| 02_DrumMachine | a compile-time Bank, euclidean patterns | 30144 B | 1620 B |
+| 03_PolySynth | VoicePool, a swept filter | 30440 B | 3876 B |
 | 04_ScalesAndTuning | the theory layer, 12-EDO against 19-EDO | 8096 B | 30176 B |
-| 05_MidiInstrument | MIDI byte parsing into a voice pool | 30728 B | 3888 B |
-| 07_Workstation | five engines, a Markov melody, a send bus | 42272 B | 225508 B |
-| 16_WorkstationPiezo | 07 through the piezo voicing chain | 43120 B | 230804 B |
-| 17_WorkstationI2S | 07 summed to mono, and a composed arrangement | 42800 B | 225508 B |
-| 20_Instruments | eleven patches over eight engines, one note source | 47912 B | 49904 B |
-| 21_Presets | all 50 presets, eleven engines in one image | 137472 B | 257036 B |
+| 05_MidiInstrument | MIDI byte parsing into a voice pool | 30880 B | 3888 B |
+| 07_Workstation | five engines, a Markov melody, a send bus | 42872 B | 225516 B |
+| 16_WorkstationPiezo | 07 through the piezo voicing chain | 43624 B | 230820 B |
+| 17_WorkstationI2S | 07 summed to mono, and a composed arrangement | 43392 B | 225516 B |
+| 20_Instruments | eleven patches over eight engines, one note source | 48120 B | 49904 B |
+| 21_Presets | all 50 presets, eleven engines in one image | 137704 B | 257044 B |
 
 The output examples share one patch, `10_AudioShield/audioshield.h`, so
 that comparing them compares converters rather than programs. Its cost and
@@ -96,16 +96,16 @@ them. 04 is 8096 B of flash because a plucked string needs no such table, and it
 30176 B of RAM is the delay line that is the string. That spread is the whole
 argument for one header per concept.
 
-06 is 23632 B of flash for four primitives, which is almost all one number:
+06 is 23848 B of flash for four primitives, which is almost all one number:
 BlepOsc's band-limited step tables. A naive saw would be a couple of hundred
 bytes and would alias audibly on every note above the middle of the keyboard.
 It is paid once, which is why 20_Instruments reaches eight engines for
-47912 B and not eight times this.
+48120 B and not eight times this.
 
-07 is the outlier in both columns and for two different reasons. Its 42272 B
+07 is the outlier in both columns and for two different reasons. Its 42872 B
 of flash is what reaching almost everything costs: the drums, a VA, a
 plucked string, a delay, an EQ, a limiter and the theory and sequencing
-layers, in one program. Its 225508 B of RAM is one object, the 500 ms stereo
+layers, in one program. Its 225516 B of RAM is one object, the 500 ms stereo
 delay line, at 187 KB. Everything else in it, four strings, the chain, the
 patterns and the send scratch, comes to under 40 KB together.
 

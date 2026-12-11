@@ -17,14 +17,14 @@ Cortex-M7 at \`-Os\` with \`--gc-sections\`, library only: no Arduino core and n
 
 | example | adds | flash | RAM |
 | --- | --- | --- | --- |
-| 06_FirstSteps | an oscillator, an envelope, a ladder, two LFOs | 23632 B | 1508 B |
+| 06_FirstSteps | an oscillator, an envelope, a ladder, two LFOs | 23848 B | 1508 B |
 | 01_OneKick | one voice, one audio callback | 3776 B | 1100 B |
-| 02_DrumMachine | a compile-time Bank, euclidean patterns | 30120 B | 1620 B |
-| 03_PolySynth | VoicePool, a swept filter | 30280 B | 3876 B |
+| 02_DrumMachine | a compile-time Bank, euclidean patterns | 30144 B | 1620 B |
+| 03_PolySynth | VoicePool, a swept filter | 30440 B | 3876 B |
 | 04_ScalesAndTuning | the theory layer, 12-EDO against 19-EDO | 8096 B | 30176 B |
-| 05_MidiInstrument | MIDI byte parsing into a voice pool | 30728 B | 3888 B |
-| 07_Workstation | five engines, a Markov melody, a send bus | 42272 B | 225508 B |
-| 20_Instruments | eleven patches over eight engines, one note source | 47912 B | 49904 B |
+| 05_MidiInstrument | MIDI byte parsing into a voice pool | 30880 B | 3888 B |
+| 07_Workstation | five engines, a Markov melody, a send bus | 42872 B | 225516 B |
+| 20_Instruments | eleven patches over eight engines, one note source | 48120 B | 49904 B |
 
 Reproduce them with \`./tools/size-report.sh\`, rows \`p4_\` through \`p8_\` and \`p11_\` through \`p13_\`. \`node tools/check-docs.mjs --check\` reads those eight rows back and compares them against the repository's own documents, because four of the first five had drifted before it existed.
 
@@ -32,11 +32,11 @@ Every number on this page was copied from a document that checker does reach. Th
 
 Three of these are worth reading rather than skimming.
 
-**02, 03 and 05 all sit near 30 KB** because each reaches \`BlepOsc\`, whose band-limited step tables are about 16 KB and are paid once no matter how many voices read them. That is also why \`20_Instruments\` reaches eight engines for 47912 B rather than eight times a single engine's cost.
+**02, 03 and 05 all sit near 30 KB** because each reaches \`BlepOsc\`, whose band-limited step tables are about 16 KB and are paid once no matter how many voices read them. That is also why \`20_Instruments\` reaches eight engines for 48120 B rather than eight times a single engine's cost.
 
 **04 is 8096 B of flash** because a plucked string needs no such table, and its 30176 B of RAM is the delay line that IS the string.
 
-**07 is the outlier in both columns, for two different reasons.** Its 42272 B of flash is what reaching almost everything costs: drums, a VA, a plucked string, a delay, an EQ, a limiter, plus the theory and sequencing layers, in one program. Its 225508 B of RAM is one object, a 500 ms stereo delay line at 187 KB. Everything else in it, four strings, the chain, the patterns and the send scratch, comes to under 40 KB together.
+**07 is the outlier in both columns, for two different reasons.** Its 42872 B of flash is what reaching almost everything costs: drums, a VA, a plucked string, a delay, an EQ, a limiter, plus the theory and sequencing layers, in one program. Its 225516 B of RAM is one object, a 500 ms stereo delay line at 187 KB. Everything else in it, four strings, the chain, the patterns and the send scratch, comes to under 40 KB together.
 
 Per module, for sizing your own program:
 

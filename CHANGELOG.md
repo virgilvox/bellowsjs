@@ -2,9 +2,10 @@
 
 ## 0.5.3
 
-A plugin kernel can route direct inputs and outputs, and two fixes to the filter effect: the
-ladder plays at its own level after a switch from bandpass, and 24 dB starts clean after 12.
-Nothing else in bellowsjs changes.
+A plugin kernel can route direct inputs and outputs, two fixes to the filter effect (the ladder
+plays at its own level after a switch from bandpass, and 24 dB starts clean after 12), and a
+channel created with a non-finite param takes that param's default. Nothing else in bellowsjs
+changes.
 
 ### Added
 
@@ -13,9 +14,17 @@ Nothing else in bellowsjs changes.
   `Bellows.boot({ outputs, inputs })`: `b.outputs`, `b.inputs`, `route()`, `outputNode()` and
   `inputChannel()` work as they do without a plugin kernel. bellows-wasm 0.3 declares it, so its
   WebAssembly kernel routes them. A kernel plugin without the field has none, as in 0.5.2.
+- **`KernelHook.builtinEngine` and `builtinEffect`.** The worklet's plugin hook hands a plugin the
+  TypeScript def for a builtin id, so a plugin unit that cannot serve a request (bellows-wasm at a
+  rate above its 192 kHz) gives the TypeScript's voice or effect instead.
 
 ### Fixed
 
+- **A non-finite param at creation is the default.** `createChannel` (`b.channel(engine, params)`)
+  passed a NaN or an infinity straight to the engine's constructor, where setParam's guard never
+  sees it; a NaN cutoff or decay played NaN from the first sample. The voice pool now drops it, as
+  setParam does, and the engine takes its default: every engine renders exactly what it renders
+  without that param.
 - **`filter`: 24 dB after 12.** Turning `slope` back on ran the second stage from the state it
   held when it was switched off, so a filter that had rung at 24 dB, played at 12 and returned
   to 24 burst on silence (a peak of 14.7 in the test). The second stage now starts clean.
@@ -29,16 +38,47 @@ Nothing else in bellowsjs changes.
   `BELLOWS_REAL` (float by default): built double, every unit computes in double where the
   TypeScript does and rounds to float exactly where the TypeScript writes a Float32Array, with the
   TypeScript's phase accumulators, tables, constants, smoother and sample positions. bellows-wasm
-  builds it double and passes every value across its ABI as f64, so 51 of its 55 unit rows, its
-  kernel, its banks, its FFT and its STFT give the TypeScript's samples bit for bit; the rest
-  differ by libm's last bit (at most 3e-6, in the phase vocoders). Its parity gates are now exact.
-  Modal went from 1.6e-2 to identical, west coast from 1.1e-2, the VA from 2.5e-3. The module is
-  602 KB, stripped of names at link time; through the kernel it is 1.0 to 6.6 times as fast as
-  the TypeScript, where the float build was 1.4 to 6.7.
+  builds it double and passes every value across its ABI as f64, so 79 of its 83 unit rows, its
+  kernel on every score but the whole-mix one, its banks and its FFT give the TypeScript's
+  samples bit for bit, and its STFT on every row but one (the 2048/512 transform with the odd
+  bins zeroed, 2.2e-19 of full scale). What is left is libm's last bit, V8's against musl's: at
+  most 1e-12 on a unit row and 3.5e-9 on the whole mix (the harmonic engine's Math.pow through a
+  feedback delay network), and every one of them is identical with the TypeScript computing
+  through musl. Its parity gates are exact. Modal went from 1.6e-2 to identical, west coast from
+  1.1e-2, the VA from 2.5e-3. The module is 607 KiB, stripped of names at link time; through the
+  kernel it is 1.0 to 6.6 times as fast as the TypeScript, where the float build was 1.4 to 6.7.
+- **Every pow is musl's pow.** clang at -O2 turned `pow(2, x)` into `exp2(x)`, which differs from
+  pow in the last bit on about one argument in ten, so the double build's PowTwo, CentsRatio and
+  SemisRatio did not compute what Math.pow computes. The wasm build passes `-fno-builtin-pow`.
+- **The module and the TypeScript agree at the edges.** Out of range delay and EQ values are
+  clamped as the TypeScript clamps them; an EQ band resets when it is enabled, not when its gain
+  leaves 0; a tremolo realigns on every phase write; `maxSeconds` and `maxSize` are clamped, not
+  ignored, when they are 0 or negative, and size the ring as the TypeScript does; a fx param that
+  is not finite reaches the effect, as in KernelEngine; the string's loop clamps at the length the
+  TypeScript's has at the rate it runs, so notes near 20 Hz play the same; a modal voice stolen
+  before its strike has played draws what the TypeScript drew; the Chebyshev saturator reads the
+  TypeScript's 2048 point table; the dynamics take their dB and gain conversions in the
+  TypeScript's forms and the limiter keeps its running sum as the TypeScript does; the west coast
+  gate takes the TypeScript's cutoff formula; pitch shift and freeze take their phase from atan2
+  of doubles. Svf, LadderFilter and OnePole ignore a non-finite setting in both builds, and the
+  double build reads a non-finite input sample as 0, as the TypeScript does.
+- **`boundedHighFreq` in C++.** The oscillators' harmonic sum above the crossover, which the VA,
+  snare, hat, west coast and formant engines take from their params record, is in `BlepOsc`
+  (`SetHighFreq`) and in the module, in both builds. A board compiles it only with
+  `BELLOWS_BOUNDED_HIGH_FREQ=1`, since it costs every oscillator 36 bytes of RAM and a sketch 1 to
+  5 KB of flash; bellows-wasm builds it on.
+- **Above 192 kHz the module declines.** Its buffers are sized for 192 kHz, and above that the
+  limiter, chorus, flanger, the compressor's longest lookahead and the string, pluck and tube low
+  notes broke. A voice or
+  effect asked for at a higher rate is now the TypeScript's, and the WebAssembly kernel declines
+  the rate so KernelEngine runs, bit for bit as without the plugin.
 - **The float build is the library as it was**, checked by hashing every unit's output at three
   rates before and after: identical, but for the BLEP tables, which the generator now writes at
   seventeen digits. Rounded through nine-digit decimals, 40 of their 4098 entries had landed one
-  float step from the TypeScript's value; they are the correctly rounded floats now.
+  float step from the TypeScript's value; they are the correctly rounded floats now. The guard is
+  now `npm run test:float -w packages/bellows-wasm`. The fixes above that apply to both builds
+  move the float build where they should and nowhere else: the 165 renders it held before hash the
+  same, and the 66 that moved are rows added for those fixes, played before and after.
 - **`bw_voice_mix`**: a voice adds into the caller's samples, so each output sample is rounded
   once, as the TypeScript's `out[i] += y` is.
 - **Delay times land.** The C++ `Smoother` held its value in float, and a glide stopped once each

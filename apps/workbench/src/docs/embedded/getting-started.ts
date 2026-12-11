@@ -34,24 +34,24 @@ Cortex-M7 at \`-Os\` with \`--gc-sections\`, library only: no Arduino core and n
 
 | example | what is in it | flash | RAM |
 | --- | --- | --- | --- |
-| \`06_FirstSteps\` | an oscillator, an envelope, a ladder, two LFOs | 23632 B | 1508 B |
+| \`06_FirstSteps\` | an oscillator, an envelope, a ladder, two LFOs | 23848 B | 1508 B |
 | \`01_OneKick\` | one voice, one audio callback | 3776 B | 1100 B |
-| \`02_DrumMachine\` | a compile-time bank, euclidean patterns | 30120 B | 1620 B |
-| \`03_PolySynth\` | a voice pool, a swept filter | 30280 B | 3876 B |
+| \`02_DrumMachine\` | a compile-time bank, euclidean patterns | 30144 B | 1620 B |
+| \`03_PolySynth\` | a voice pool, a swept filter | 30440 B | 3876 B |
 | \`04_ScalesAndTuning\` | the theory layer, 12-EDO against 19-EDO | 8096 B | 30176 B |
-| \`05_MidiInstrument\` | MIDI byte parsing into a voice pool | 30728 B | 3888 B |
-| \`07_Workstation\` | five engines, a Markov melody, a send bus | 42272 B | 225508 B |
-| \`20_Instruments\` | eleven patches over eight engines | 47912 B | 49904 B |
+| \`05_MidiInstrument\` | MIDI byte parsing into a voice pool | 30880 B | 3888 B |
+| \`07_Workstation\` | five engines, a Markov melody, a send bus | 42872 B | 225516 B |
+| \`20_Instruments\` | eleven patches over eight engines | 48120 B | 49904 B |
 
 A bare \`Kick\` with stock parameters is the floor of that table at 3760 B of flash and 1100 B of RAM. \`01_OneKick\` is 16 bytes over it, which is its wrapper class and two changed parameters.
 
 Three rows are worth reading rather than skimming.
 
-06, 02, 03 and 05 all sit above 23 KB because each one reaches \`BlepOsc\`, whose band-limited step tables are about 16 KB. That is paid once no matter how many voices read them, which is why \`20_Instruments\` reaches eight engines for 47912 B rather than eight times a single engine.
+06, 02, 03 and 05 all sit above 23 KB because each one reaches \`BlepOsc\`, whose band-limited step tables are about 16 KB. That is paid once no matter how many voices read them, which is why \`20_Instruments\` reaches eight engines for 48120 B rather than eight times a single engine.
 
 04 is only 8096 B of flash because a plucked string needs no such table, and its 30176 B of RAM is the delay line that IS the string.
 
-07 is 225508 B of RAM, and 187 KB of that is one object: a 500 ms stereo delay line. Everything else in it, four strings, the chain, the patterns and the send scratch, comes to under 40 KB together. On this part the delay line is almost always the RAM.
+07 is 225516 B of RAM, and 187 KB of that is one object: a 500 ms stereo delay line. Everything else in it, four strings, the chain, the patterns and the send scratch, comes to under 40 KB together. On this part the delay line is almost always the RAM.
 
 ## Install under PlatformIO
 
