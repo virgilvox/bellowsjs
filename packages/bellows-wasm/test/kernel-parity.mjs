@@ -14,16 +14,31 @@
  * channels replaced and removed) is compared bit for bit, apart from the units.
  *
  * Native rows play the units the module carries, under their TypeScript ids, and are gated
- * like test/parity.mjs: the RMS of the difference over the RMS of the TypeScript render. A row
- * whose units call a transcendental per sample is gated twice, as there: with V8's Math at the
- * figure measured, and on the module's libm (test/musl.mjs) at identity.
+ * like test/parity.mjs: every sample identical at 44.1, 48 and 96 kHz, with the RMS of the
+ * difference over the RMS of the TypeScript render printed as the figure. A row whose units reach
+ * a transcendental whose last bit V8 and musl differ on is gated twice, as there: with V8's Math
+ * at the figure measured, and with the Math functions it names swapped for the module's libm
+ * (test/musl.mjs), at identity.
+ *
+ * Every render by the module's kernel must be the module's kernel, not KernelEngine standing in
+ * for it, and in a native row every unit the module carries must be its own: a TypeScript unit
+ * made from a builtin def, or a bank engine from resolveBankEngine, during such a render fails the
+ * row (but for the seeds row, whose odd seeds play in JavaScript by design and must).
  *
  * The direct inputs and outputs (KernelIO) are an exact row of their own, driven block by block,
  * since renderOffline passes no io: every direct output array and the master, bit for bit, with
  * the io's shape changing between blocks.
  *
+ * The intern rows send internParam messages, as the facade does when it names a param for the
+ * first time (Bellows.paramIndex), and play Param and ParamRamp events by the indices they bind,
+ * on indices fresh to each render, since both kernels share this realm's name table. Orders the
+ * facade never sends (an event queued before its index is bound, an index bound again under a
+ * queued event) differ between the two kernels and are printed at the end as known, not gated
+ * (INTERN_EDGES).
+ *
  * Then the path: the plugin's worklet script, run in a worklet scope on this thread, must give
- * what register() and renderOffline gave, bit for bit.
+ * what register() and renderOffline gave, bit for bit. Last, above the module's top rate its
+ * kernel must decline and the render be KernelEngine's.
  *
  * Everything comes from one copy of bellowsjs (the built dist the plugin imports), because the
  * registry, the builtin defs and the interned param names are that copy's.
@@ -51,6 +66,37 @@ const ONLY = (process.argv.find((a) => a.startsWith('--only=')) ?? '').slice(7).
 registerBuiltins();
 const plugin = bellowsWasm({ kernel: true });
 plugin.register();
+
+/* TypeScript units made since the last take(): voices and effects from the builtin defs (not the
+ * js- copies, which call with themselves as this), and bank engines resolved. */
+const tsMade = { n: 0 };
+const takeMade = () => {
+  const n = tsMade.n;
+  tsMade.n = 0;
+  return n;
+};
+for (const id of engineIds) {
+  let def;
+  try {
+    def = getEngine(id);
+  } catch {
+    continue;
+  }
+  const createVoice = def.createVoice;
+  def.createVoice = function (...args) {
+    if (this === def) tsMade.n++;
+    return createVoice.apply(this, args);
+  };
+}
+for (const id of effectIds) {
+  const def = getEffect(id);
+  const create = def.create;
+  def.create = function (...args) {
+    if (this === def) tsMade.n++;
+    return create.apply(this, args);
+  };
+}
+const isModuleKernel = (k) => k?.constructor?.name === 'WasmKernel';
 
 /* JavaScript copies of builtins under new ids: the module's kernel plays these as foreign units. */
 const jsEngine = (id) => {
@@ -333,7 +379,98 @@ function exactRows() {
     seconds: 0.8,
     score: [{ type: 'createChannel', id: 0, engineId: kick, params: {}, seed: 'q0' }, { type: 'events', events: many }],
   };
+
+  rows.intern = internRow(va, pluck);
   return rows;
+}
+
+/*
+ * internParam, as the facade sends it: Bellows.paramIndex binds a name to an index the first time
+ * a param is named and posts the binding before any event that uses it. Bound in the setup and
+ * mid-render; a name no engine has; an index never bound; one name at two indices; Param and
+ * ParamRamp events on each. The indices are fresh for every render (build), because both kernels
+ * mirror into this realm's one table and a binding the first render left would answer the
+ * second's events before its own message arrived.
+ */
+let internBase = 1 << 20;
+function internRow(engine, pluck) {
+  return {
+    seconds: 1.0,
+    build() {
+      const b = (internBase += 64);
+      const I = (name, k) => ({ type: 'internParam', name, index: b + k });
+      return {
+        score: [
+          { type: 'createChannel', id: 0, engineId: engine, params: { cutoff: 900 }, seed: 'in0' },
+          { type: 'createChannel', id: 1, engineId: pluck, params: {}, seed: 'in1' },
+          I('cutoff', 0),
+          I('resonance', 1),
+          I('noSuchParamAtAll', 2),
+          I('damp', 3),
+          {
+            type: 'events',
+            events: [
+              N(0, 0, 1, 220),
+              N(0.02, 0, 2, 277),
+              N(0.05, 1, 3, 330),
+              PR(0.1, 0, b + 0, 2400),
+              RMP(0.15, 0, b + 1, 0.8, 0.2),
+              PR(0.2, 0, b + 2, 5),
+              PR(0.22, 1, b + 3, 0.8),
+              // an index nothing bound: no name, so nothing moves
+              PR(0.25, 0, b + 9, 100),
+              RMP(0.27, 0, b + 9, 100, 0.1),
+              N(0.3, 1, 4, 392),
+              O(0.8, 0, 1),
+              O(0.8, 0, 2),
+            ],
+          },
+        ],
+        timed: [
+          // bound mid-render, then used by events sent after it
+          [0.35, I('cutoff', 4)],
+          [0.35, { type: 'events', events: [RMP(0.4, 0, b + 4, 300, 0.25)] }],
+          // a second index for a name already bound: both resolve to it
+          [0.5, I('resonance', 5)],
+          [0.5, { type: 'events', events: [PR(0.55, 0, b + 5, 0.2), PR(0.6, 0, b + 1, 0.6), PR(0.62, 1, b + 3, 0.3), N(0.65, 1, 5, 440)] }],
+        ],
+      };
+    },
+  };
+}
+
+/*
+ * internParam orders the facade never sends: an event queued before its index is bound, and an
+ * index bound again to another name between an event's queueing and its time. KernelEngine reads
+ * the name when the event plays (engine.ts, paramNameOf); the module's kernel reads it when the
+ * event is pushed (src/kernel.js, the 'events' case), so the two part from the event's time.
+ * Measured on 2026-12-10 and printed below as known differences, not gated.
+ */
+const INTERN_EDGES = {
+  'late param': 'a Param event queued at 0.1 s for 0.3 s, its index bound at 0.2 s: KernelEngine sets cutoff, the module drops it',
+  'late ramp': 'the same with a ParamRamp',
+  rebind: 'an index bound to cutoff when the event is queued and to resonance when it plays: KernelEngine sets resonance, the module cutoff',
+  'rebind ramp': 'a ramp running on an index when it is bound to another name: KernelEngine follows the new name each block, the module the old',
+};
+function internEdgeRow(kind, engine) {
+  return {
+    seconds: 0.8,
+    build() {
+      const b = (internBase += 64);
+      const I = (name) => ({ type: 'internParam', name, index: b });
+      const ev = (...events) => ({ type: 'events', events });
+      const timedFor = {
+        'late param': [[0.1, ev(PR(0.3, 0, b, 3000))], [0.2, I('cutoff')]],
+        'late ramp': [[0.1, ev(RMP(0.3, 0, b, 3000, 0.2))], [0.2, I('cutoff')]],
+        rebind: [[0.05, I('cutoff')], [0.1, ev(PR(0.3, 0, b, 0.9))], [0.2, I('resonance')]],
+        'rebind ramp': [[0.05, I('cutoff')], [0.1, ev(RMP(0.15, 0, b, 300, 0.4))], [0.25, I('resonance')]],
+      };
+      return {
+        score: [{ type: 'createChannel', id: 0, engineId: engine, params: { cutoff: 900 }, seed: 'edge' }, ev(N(0, 0, 1, 220))],
+        timed: timedFor[kind],
+      };
+    },
+  };
 }
 
 /* ---------------- native rows ---------------- */
@@ -343,7 +480,6 @@ function nativeRows() {
   const sr = 44100;
   rows.banks = {
     seconds: 1.0,
-    gate: 1e-12,
     kernel: { resolveBankEngine: bankEngineResolver },
     score: [
       {
@@ -379,7 +515,6 @@ function nativeRows() {
   const rr = (hz) => ({ data: sine(6000, hz, sr), sampleRate: sr, rootKey: 60, keyLo: 0, keyHi: 127, velLo: 0, velHi: 127, loopMode: 'none', roundRobinGroup: 1 });
   rows.roundrobin = {
     seconds: 1.0,
-    gate: 1e-12,
     kernel: { resolveBankEngine: bankEngineResolver },
     score: [
       { type: 'registerBank', bankId: 'rr', zones: [{ ...rr(220), seqPosition: 1 }, { ...rr(330), seqPosition: 2 }, { ...rr(440), seqPosition: 3 }] },
@@ -395,7 +530,6 @@ function nativeRows() {
   };
   rows.golden = {
     seconds: 1.6,
-    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 900, resonance: 0.4 }, seed: 'g0' },
       { type: 'createChannel', id: 1, engineId: 'fm', params: {}, seed: 'g1' },
@@ -442,9 +576,11 @@ function nativeRows() {
   score.push({ type: 'events', events });
   rows.everything = {
     seconds: 1.2,
-    gate: 1e-8,
-    libm: true,
-    why: "harmonic's f0 is a Math.pow per sample, whose last bit V8 and musl differ on, and the fdn after it carries one",
+    libm: {
+      gate: 1e-8,
+      fns: ['pow'],
+      why: "harmonic's f0 is a Math.pow per sample, whose last bit V8 and musl differ on, and the fdn after it carries one",
+    },
     score,
     timed: [
       [0.4, { type: 'channelGain', id: 2, gain: 0.6 }],
@@ -457,7 +593,6 @@ function nativeRows() {
    * voice taken shows */
   rows.steal = {
     seconds: 1.0,
-    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'pluck', params: { decay: 4 }, seed: 'ns0', polyphony: 2 },
       { type: 'createChannel', id: 1, engineId: 'va', params: {}, seed: 'ns1', polyphony: 0 },
@@ -490,7 +625,7 @@ function nativeRows() {
    * Latin-1 one it can, natively (audit: these used to give other random streams) */
   rows.seeds = {
     seconds: 0.5,
-    gate: 1e-12,
+    foreign: true,
     why: 'the odd seeds play in JavaScript',
     score: [
       { type: 'createChannel', id: 0, engineId: 'noise', params: {}, seed: 'caf\u00e9 \u266b' },
@@ -503,7 +638,6 @@ function nativeRows() {
   /* the path check's score: module units and a tier 3 def, nothing registered on this thread only */
   rows.path = {
     seconds: 0.8,
-    gate: 1e-12,
     score: [
       { type: 'defOp', kind: 'engine', code: TIER3_ENGINE },
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 1500 }, seed: 'p0' },
@@ -520,7 +654,6 @@ function nativeRows() {
    * does, and the effect clamps it as its setParam does (a NaN lands on the low end) */
   rows.fxnonfinite = {
     seconds: 0.8,
-    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 2000 }, seed: 'f0' },
       {
@@ -547,7 +680,6 @@ function nativeRows() {
    * TypeScript pool does (core/voicepool.ts); a NaN polDetune is no second polarization */
   rows.createnonfinite = {
     seconds: 0.6,
-    gate: 1e-12,
     score: [
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: NaN, resonance: Infinity, detune: -Infinity }, seed: 'c0' },
       { type: 'createChannel', id: 1, engineId: 'string', params: { polDetune: NaN, damp: NaN }, seed: 'c1' },
@@ -559,7 +691,6 @@ function nativeRows() {
   /* units in the module and foreign units in one render */
   rows.mixed = {
     seconds: 0.8,
-    gate: 1e-12,
     score: [
       { type: 'defOp', kind: 'engine', code: TIER3_ENGINE },
       { type: 'createChannel', id: 0, engineId: 'va', params: { cutoff: 1500 }, seed: 'm0' },
@@ -569,9 +700,11 @@ function nativeRows() {
       { type: 'events', events: [N(0, 0, 1, 220), N(0.05, 1, 2, 330), N(0.1, 2, 3, 440), O(0.4, 0, 1), O(0.5, 1, 2)] },
     ],
   };
+
+  /* internParam on the module's own units, so the bound names reach its param tables */
+  rows.intern = internRow('va', 'pluck');
   return rows;
 }
-
 
 /* ---------------- direct inputs and outputs ---------------- */
 
@@ -696,19 +829,42 @@ function renderIO(row, sr, kernelName) {
     flat.set(a, at);
     at += a.length;
   }
+  flat.kernel = k;
   return flat;
 }
 
 /* ---------------- run ---------------- */
 
+/* The render, the kernel that made it, and how many TypeScript units it made (see tsMade). A row
+ * with build() makes its score afresh for every render. */
 function render(row, sr, kernelName) {
-  return renderOffline(row.score, {
+  const r = row.build ? row.build() : row;
+  const resolve = row.kernel?.resolveBankEngine;
+  const kernel = resolve ? { ...row.kernel, resolveBankEngine: (...args) => (tsMade.n++, resolve(...args)) } : row.kernel;
+  const tick = r.timed ? timed(r.timed) : undefined;
+  let k = null;
+  takeMade();
+  const out = renderOffline(r.score, {
     seconds: row.seconds,
     sampleRate: sr,
-    kernel: row.kernel,
+    kernel,
     kernelName,
-    onBlock: row.timed ? timed(row.timed) : undefined,
+    onBlock(engine, t) {
+      k = engine;
+      if (tick) tick(engine, t);
+    },
   });
+  out.kernel = k;
+  out.made = takeMade();
+  return out;
+}
+
+/* Why a render by the module's kernel is not what the row means to measure, or '' when it is. */
+function fellBack(wk, row) {
+  if (!isModuleKernel(wk.kernel)) return 'KernelEngine played in place of the module kernel';
+  if (row?.foreign) return wk.made > 0 ? '' : 'the odd seeds did not play in JavaScript';
+  if (row && wk.made > 0) return `${wk.made} TypeScript units made in place of the module's`;
+  return '';
 }
 
 function compare(a, b) {
@@ -741,8 +897,9 @@ for (const [name, row] of Object.entries(exactRows())) {
     const ts = render(row, sr);
     const wk = render(row, sr, KERNEL_NAME);
     const c = compare(ts, wk);
-    if (!c.same) failed++;
-    process.stdout.write(`  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}\n`);
+    const fell = fellBack(wk, null);
+    if (!c.same || fell) failed++;
+    process.stdout.write(`  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}${fell ? '   FAIL: ' + fell : ''}\n`);
   }
 }
 
@@ -753,24 +910,34 @@ if (pick('io')) {
     const a = renderIO(row, sr);
     const b = renderIO(row, sr, KERNEL_NAME);
     const c = compare({ left: a, right: a.subarray(0, 0) }, { left: b, right: b.subarray(0, 0) });
-    if (!c.same) failed++;
-    process.stdout.write(`  ${('io @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}   every direct output, block by block\n`);
+    const fell = isModuleKernel(b.kernel) ? '' : 'KernelEngine played in place of the module kernel';
+    if (!c.same || fell) failed++;
+    process.stdout.write(
+      `  ${('io @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}   every direct output, block by block${fell ? '   FAIL: ' + fell : ''}\n`,
+    );
   }
 }
 
-process.stdout.write('\nthe module kernel and its units against KernelEngine, rel RMS of the difference\n\n');
+process.stdout.write("\nthe module kernel and its units against KernelEngine, rel RMS of the difference ('same': every sample identical)\n\n");
 const RATES = [44100, 48000, 96000];
+const cell = (f) => (f.same ? 'same' : e2(f.rel));
 for (const [name, row] of Object.entries(nativeRows())) {
   if (EXACT || !pick(name)) continue;
-  const figs = RATES.map((sr) => compare(render(row, sr), render(row, sr, KERNEL_NAME)));
+  const pair = (sr) => {
+    const wk = render(row, sr, KERNEL_NAME);
+    return { ...compare(render(row, sr), wk), fell: fellBack(wk, row) };
+  };
+  const figs = RATES.map(pair);
   const worst = Math.max(...figs.map((f) => f.rel));
-  const musl = row.libm ? await withMusl(() => RATES.map((sr) => compare(render(row, sr), render(row, sr, KERNEL_NAME)).rel)) : null;
+  const musl = row.libm ? await withMusl(() => RATES.map(pair), row.libm.fns) : null;
+  const fell = [...figs, ...(musl ?? [])].find((f) => f.fell)?.fell;
   count++;
-  const bad = !(worst <= row.gate) || (musl && !(Math.max(...musl) <= 1e-12));
+  const bad = (row.libm ? !(worst <= row.libm.gate) || !musl.every((f) => f.same) : !figs.every((f) => f.same)) || !!fell;
   if (bad) failed++;
+  const gate = row.libm ? e2(row.libm.gate) : 'same';
   process.stdout.write(
-    `  ${name.padEnd(20)} ${figs.map((f) => e2(f.rel).padStart(8)).join('')}  gate ${e2(row.gate)}${bad ? '  FAIL' : ''}   rms ${e2(figs[0].rms)}` +
-      `${musl ? '   on musl ' + musl.map(e2).join(' ') : ''}${row.why ? '   ' + row.why : ''}\n`,
+    `  ${name.padEnd(20)} ${figs.map((f) => cell(f).padStart(8)).join('')}  gate ${gate.padStart(7)}${bad ? '  FAIL' : ''}${fell ? ': ' + fell : ''}   rms ${e2(figs[0].rms)}` +
+      `${musl ? `   with musl ${row.libm.fns.join(', ')}: ${musl.map(cell).join(' ')}` : ''}${row.libm ? '   ' + row.libm.why : row.why ? '   ' + row.why : ''}\n`,
   );
 }
 
@@ -793,10 +960,42 @@ if (!EXACT && pick('above')) {
   const sr = 384000;
   for (const name of ['everything', 'steal', 'mixed']) {
     const row = nativeRows()[name];
-    const c = compare(render(row, sr), render(row, sr, KERNEL_NAME));
+    const wk = render(row, sr, KERNEL_NAME);
+    const c = compare(render(row, sr), wk);
+    /* here the module must have declined */
+    const declined = !isModuleKernel(wk.kernel);
     count++;
-    if (!c.same) failed++;
-    process.stdout.write(`  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}\n`);
+    if (!c.same || !declined) failed++;
+    process.stdout.write(
+      `  ${(name + ' @' + sr).padEnd(20)} ${c.same ? 'identical' : 'DIFFERENT ' + e2(c.rel)}   rms ${e2(c.rms)}${declined ? '' : '   FAIL: the module kernel ran above its rate'}\n`,
+    );
+  }
+}
+
+/* INTERN_EDGES, on a foreign engine and on the module's own: printed, not gated. */
+if (!EXACT && (!ONLY.length || pick('intern-edges'))) {
+  process.stdout.write('\nknown differences, printed and not gated: internParam orders the facade never sends\n\n');
+  const sr = 48000;
+  const foreign = jsEngine('va');
+  for (const [kind, what] of Object.entries(INTERN_EDGES)) {
+    for (const engine of [foreign, 'va']) {
+      const row = internEdgeRow(kind, engine);
+      const a = render(row, sr);
+      const b = render(row, sr, KERNEL_NAME);
+      let n = 0;
+      let first = -1;
+      for (const ch of ['left', 'right']) {
+        for (let i = 0; i < a[ch].length; i++) {
+          if (Object.is(a[ch][i], b[ch][i])) continue;
+          n++;
+          if (first < 0 || i < first) first = i;
+        }
+      }
+      const label = `${kind} (${engine === 'va' ? 'module va' : 'foreign va'})`;
+      process.stdout.write(
+        `  ${label.padEnd(26)} ${n ? `${n} samples differ from ${(first / sr).toFixed(3)} s: ${what}` : 'identical now, so this entry can go'}\n`,
+      );
+    }
   }
 }
 
