@@ -26,8 +26,15 @@
  *
  * kMaxDegrees is a template parameter because the table has to be fixed
  * size on an MCU, and it is the only thing the caller has to decide.
- * Tuning<12> is 68 bytes, Tuning<31> is 144. Nothing here allocates, and
- * nothing here knows about sample rates or audio buffers.
+ * Tuning<12> is 68 bytes, Tuning<31> is 144 (float; twice the table in a
+ * double build). Nothing here allocates, and nothing here knows about
+ * sample rates or audio buffers.
+ *
+ * The scalar is `real` (config.h). A board's float build is the library as
+ * it always was: its own logarithm, fm::CentsRatio's Exp2. The double build
+ * (BELLOWS_REAL=double, the browser's) follows the JS: 1200 * log2(ratio)
+ * and refFreq * 2 ^ (cents / 1200) through pow, so every frequency is the
+ * JS's to the bit where the libms agree.
  *
  * One deliberate difference from the JS: transposition mutates in place
  * instead of returning a new tuning, since copying a table to change one
@@ -86,6 +93,12 @@ inline float Log2Ratio(float x) {
 
 /* Ratio to cents, the one conversion just intonation needs. */
 inline float RatioToCents(float ratio) { return 1200.0f * Log2Ratio(ratio); }
+/* The double build computes as the JS does, 1200 * Math.log2(ratio). */
+inline double RatioToCents(double ratio) { return 1200.0 * log2(ratio); }
+
+/* floor in the compute type: floorf on a board, as before. */
+inline float FloorReal(float x) { return floorf(x); }
+inline double FloorReal(double x) { return floor(x); }
 
 }  // namespace tuning_detail
 
@@ -101,11 +114,11 @@ class Tuning {
   /* Equal divisions of the octave. InitEdo(12) is standard MIDI tuning,
    * InitEdo(19) and InitEdo(31) are the meantone-flavoured ones worth
    * hearing. n is clamped to [1, kMaxDegrees]. */
-  void InitEdo(int n, float ref_freq = 440.0f, int ref_index = 69) {
+  void InitEdo(int n, real ref_freq = 440.0_r, int ref_index = 69) {
     n = ClampI(n, 1, kMaxDegrees);
-    for (int i = 0; i < n; ++i) degree_cents_[i] = 1200.0f * static_cast<float>(i) / static_cast<float>(n);
+    for (int i = 0; i < n; ++i) degree_cents_[i] = 1200.0_r * static_cast<real>(i) / static_cast<real>(n);
     size_ = n;
-    period_cents_ = 1200.0f;
+    period_cents_ = 1200.0_r;
     SetReference(ref_freq, ref_index);
   }
 
@@ -113,19 +126,19 @@ class Tuning {
    * base degree; period is the repetition ratio, 2 for an octave. A
    * non-positive ratio maps that degree to NaN rather than failing the
    * whole tuning, so one bad entry in a table costs one key. */
-  void InitJi(const float* ratios, int count, float base_freq = 440.0f, int base_index = 69,
-              float period = 2.0f) {
+  void InitJi(const real* ratios, int count, real base_freq = 440.0_r, int base_index = 69,
+              real period = 2.0_r) {
     if (ratios == nullptr || count < 1) {
       InitEdo(kMaxDegrees < 12 ? kMaxDegrees : 12, base_freq, base_index);
       return;
     }
     count = ClampI(count, 1, kMaxDegrees);
     for (int i = 0; i < count; ++i) {
-      const float r = ratios[i];
-      degree_cents_[i] = (r > 0.0f) ? tuning_detail::RatioToCents(r) : NAN;
+      const real r = ratios[i];
+      degree_cents_[i] = (r > 0.0_r) ? tuning_detail::RatioToCents(r) : static_cast<real>(NAN);
     }
     size_ = count;
-    period_cents_ = (period > 1.0f) ? tuning_detail::RatioToCents(period) : 1200.0f;
+    period_cents_ = (period > 1.0_r) ? tuning_detail::RatioToCents(period) : 1200.0_r;
     SetReference(base_freq, base_index);
   }
 
@@ -133,7 +146,7 @@ class Tuning {
    * the offset of degree i above the reference index and period is the
    * width of one repetition in cents. NaN entries mark unmapped keys and
    * are passed through untouched. */
-  void InitCents(const float* cents, int count, float period = 1200.0f, float ref_freq = 440.0f,
+  void InitCents(const real* cents, int count, real period = 1200.0_r, real ref_freq = 440.0_r,
                  int ref_index = 69) {
     if (cents == nullptr || count < 1) {
       InitEdo(kMaxDegrees < 12 ? kMaxDegrees : 12, ref_freq, ref_index);
@@ -142,76 +155,76 @@ class Tuning {
     count = ClampI(count, 1, kMaxDegrees);
     for (int i = 0; i < count; ++i) degree_cents_[i] = cents[i];
     size_ = count;
-    period_cents_ = (period > 0.0f) ? period : 1200.0f;
+    period_cents_ = (period > 0.0_r) ? period : 1200.0_r;
     SetReference(ref_freq, ref_index);
   }
 
   /* Value-returning factories, for the one-liner at the top of a sketch.
    * They cost a copy of the table, so prefer the Init forms inside a
    * loop or a constructor. */
-  static Tuning Edo(int n, float ref_freq = 440.0f, int ref_index = 69) {
+  static Tuning Edo(int n, real ref_freq = 440.0_r, int ref_index = 69) {
     Tuning t;
     t.InitEdo(n, ref_freq, ref_index);
     return t;
   }
 
-  static Tuning Ji(const float* ratios, int count, float base_freq = 440.0f, int base_index = 69,
-                   float period = 2.0f) {
+  static Tuning Ji(const real* ratios, int count, real base_freq = 440.0_r, int base_index = 69,
+                   real period = 2.0_r) {
     Tuning t;
     t.InitJi(ratios, count, base_freq, base_index, period);
     return t;
   }
 
-  static Tuning FromCents(const float* cents, int count, float period = 1200.0f,
-                          float ref_freq = 440.0f, int ref_index = 69) {
+  static Tuning FromCents(const real* cents, int count, real period = 1200.0_r,
+                          real ref_freq = 440.0_r, int ref_index = 69) {
     Tuning t;
     t.InitCents(cents, count, period, ref_freq, ref_index);
     return t;
   }
 
   int Size() const { return size_; }
-  float PeriodCents() const { return period_cents_; }
-  float RefFreq() const { return ref_freq_; }
+  real PeriodCents() const { return period_cents_; }
+  real RefFreq() const { return ref_freq_; }
   int RefIndex() const { return ref_index_; }
-  float DegreeCents(int d) const { return degree_cents_[ClampI(d, 0, size_ - 1)]; }
+  real DegreeCents(int d) const { return degree_cents_[ClampI(d, 0, size_ - 1)]; }
 
   /* Cents of a note index relative to the reference:
    * FreqOf(i) = RefFreq() * 2 ^ (CentsOf(i) / 1200). */
-  float CentsOf(int index) const { return CentsAt(index); }
+  real CentsOf(int index) const { return CentsAt(index); }
 
   /* Fractional indices interpolate linearly in cents, which is what makes
    * a pitch bend land in the right place in an unequal tuning. */
-  float CentsOf(float index) const {
-    const float fi = floorf(index);
+  real CentsOf(real index) const {
+    const real fi = tuning_detail::FloorReal(index);
     const int i0 = static_cast<int>(fi);
-    const float t = index - fi;
-    const float c0 = CentsAt(i0);
-    if (t == 0.0f) return c0;
+    const real t = index - fi;
+    const real c0 = CentsAt(i0);
+    if (t == 0.0_r) return c0;
     return c0 + t * (CentsAt(i0 + 1) - c0);
   }
 
   /* Frequency in Hz of a note index. NaN for an unmapped index. */
-  float FreqOf(int index) const { return FreqFromCents(CentsAt(index)); }
-  float FreqOf(float index) const { return FreqFromCents(CentsOf(index)); }
+  real FreqOf(int index) const { return FreqFromCents(CentsAt(index)); }
+  real FreqOf(real index) const { return FreqFromCents(CentsOf(index)); }
 
   /* Alias for FreqOf. For 12-EDO the index is the MIDI note number. */
-  float MidiToFreq(int midi) const { return FreqOf(midi); }
-  float MidiToFreq(float midi) const { return FreqOf(midi); }
+  real MidiToFreq(int midi) const { return FreqOf(midi); }
+  real MidiToFreq(real midi) const { return FreqOf(midi); }
 
   /* False when the degree this index lands on is a hole in the mapping. */
   bool IsMapped(int index) const {
-    const float c = CentsAt(index);
+    const real c = CentsAt(index);
     return c == c; /* NaN is the only value not equal to itself. */
   }
 
   /* Raise every pitch by the given cents. */
-  void TransposeCents(float cents) {
+  void TransposeCents(real cents) {
     if (cents == cents) ref_freq_ *= fm::CentsRatio(cents);
   }
 
   /* Multiply every pitch by the given ratio. */
-  void TransposeRatio(float ratio) {
-    if (ratio > 0.0f) ref_freq_ *= ratio;
+  void TransposeRatio(real ratio) {
+    if (ratio > 0.0_r) ref_freq_ *= ratio;
   }
 
   /* Make each index sound like index + steps did before, by sliding the
@@ -219,8 +232,8 @@ class Tuning {
   void TransposeSteps(int steps) { ref_index_ -= steps; }
 
  private:
-  void SetReference(float ref_freq, int ref_index) {
-    ref_freq_ = (ref_freq > 0.0f) ? ref_freq : 440.0f;
+  void SetReference(real ref_freq, int ref_index) {
+    ref_freq_ = (ref_freq > 0.0_r) ? ref_freq : 440.0_r;
     ref_index_ = ref_index;
   }
 
@@ -232,24 +245,24 @@ class Tuning {
     return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q;
   }
 
-  float CentsAt(int index) const {
+  real CentsAt(int index) const {
     const int rel = index - ref_index_;
     const int oct = FloorDivInt(rel, size_);
     const int deg = rel - oct * size_;
-    return static_cast<float>(oct) * period_cents_ + degree_cents_[deg];
+    return static_cast<real>(oct) * period_cents_ + degree_cents_[deg];
   }
 
   /* Guard the NaN before it reaches Exp2: the fast-math path converts the
    * integer part of its argument with a cast, and casting NaN to int is
    * undefined. */
-  float FreqFromCents(float cents) const {
-    if (cents != cents) return NAN;
+  real FreqFromCents(real cents) const {
+    if (cents != cents) return static_cast<real>(NAN);
     return ref_freq_ * fm::CentsRatio(cents);
   }
 
-  float degree_cents_[kMaxDegrees];
-  float period_cents_ = 1200.0f;
-  float ref_freq_ = 440.0f;
+  real degree_cents_[kMaxDegrees];
+  real period_cents_ = 1200.0_r;
+  real ref_freq_ = 440.0_r;
   int size_ = 1;
   int ref_index_ = 69;
 };
@@ -267,9 +280,9 @@ using Tuning12 = Tuning<12>;
  * Scale hands out, an int8_t table, or a plain int array, without this
  * header having to know that scales.h exists. */
 template <class TuningT, class IntervalT>
-inline float DegreeFreq(const TuningT& tuning, int root_index, const IntervalT* intervals,
-                        int count, int degree, int octave = 0) {
-  if (intervals == nullptr || count < 1) return NAN;
+inline real DegreeFreq(const TuningT& tuning, int root_index, const IntervalT* intervals,
+                       int count, int degree, int octave = 0) {
+  if (intervals == nullptr || count < 1) return static_cast<real>(NAN);
   const int q = degree / count;
   const int wrap = (degree % count != 0 && degree < 0) ? q - 1 : q;
   const int step = static_cast<int>(intervals[degree - wrap * count]);

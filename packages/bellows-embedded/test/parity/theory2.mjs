@@ -60,6 +60,7 @@ const FLOAT_REL = 2e-5;
 const { rng } = await import(join(SRC, 'core/prng.ts'));
 const { ChordWalker, FUNCTIONAL_WEIGHTS, buildProgression } = await import(join(SRC, 'theory/progressions.ts'));
 const { parseScl, parseKbm, tuningFromScala } = await import(join(SRC, 'theory/scala.ts'));
+const { Tuning, degreeFreq } = await import(join(SRC, 'theory/tuning.ts'));
 const { invert, negativeHarmony, voiceLead } = await import(join(SRC, 'theory/voicelead.ts'));
 const { CHORD_TYPES } = await import(join(SRC, 'theory/chords.ts'));
 const P = await import(join(SRC, 'seq/pattern.ts'));
@@ -759,6 +760,41 @@ function gen() {
     });
   }
 
+  /*
+   * bellows::Tuning on its own (theory/tuning.h): equal divisions at other references, just tables
+   * (each ratio through log2), transpositions by cents, ratio and steps, fractional indices and
+   * degreeFreq. Since tuning.h moved to real, every value is the TypeScript's in the double build.
+   */
+  {
+    const FRAC = [60.37, 61.5, 33.125, 99.9];
+    const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+    const DEGREES = [-9, -1, 0, 3, 7, 15];
+    const tunRow = (t) => {
+      const f = [];
+      for (let m = 0; m < 128; m += 5) f.push(R(t.freqOf(m), 'f'));
+      for (const x of FRAC) f.push(R(t.freqOf(x), 'f'));
+      f.push(R(t.centsOf(64.25), 'f'));
+      for (const d of DEGREES) f.push(R(degreeFreq(t, 60, MAJOR, d, 1), 'f'));
+      return `tun ${t.size} ${R(t.periodCents, 'f')} ${R(t.refFreq, 'f')} ${t.refIndex} : ${f.join(' ')}`;
+    };
+    const EDOS = [[12, 440, 69], [19, 432, 60], [31, 415.3, 57], [53, 440, 69], [5, 261.63, 60], [24, 440, 69]];
+    const JIS = [
+      [[1, 16 / 15, 9 / 8, 6 / 5, 5 / 4, 4 / 3, 45 / 32, 3 / 2, 8 / 5, 5 / 3, 9 / 5, 15 / 8], 2, 440, 69],
+      [[1, 9 / 8, 5 / 4, 4 / 3, 3 / 2, 5 / 3, 7 / 4], 2, 261.6255653005986, 60],
+      [[1, 27 / 25, 25 / 21, 9 / 7, 7 / 5, 75 / 49, 5 / 3, 9 / 5, 49 / 25, 15 / 7, 7 / 3, 63 / 25, 25 / 9], 3, 220, 57],
+    ];
+    const MOVES = [['none'], ['cents', 13.7], ['cents', -50.25], ['ratio', 1.5], ['steps', 3]];
+    const moved = (t, [kind, v]) =>
+      kind === 'cents' ? t.transposeCents(v) : kind === 'ratio' ? t.transposeRatio(v) : kind === 'steps' ? t.transposeSteps(v) : t;
+    const moveCmd = ([kind, v]) => (kind === 'none' ? 'none' : kind === 'steps' ? `steps ${v}` : `${kind} ${X(v)}`);
+    for (const mv of MOVES) {
+      for (const [n, ref, idx] of EDOS) add(`tun edo ${n} ${X(ref)} ${idx} ${moveCmd(mv)}`, tunRow(moved(Tuning.edo(n, ref, idx), mv)));
+      for (const [ratios, period, base, idx] of JIS) {
+        add(`tun ji ${ratios.length} ${ratios.map(X).join(' ')} ${X(period)} ${X(base)} ${idx} ${moveCmd(mv)}`, tunRow(moved(Tuning.ji(ratios, base, idx, period), mv)));
+      }
+    }
+  }
+
   return { cmds, rows };
 }
 
@@ -874,9 +910,10 @@ function compareRow(cpp, js, real, stats) {
       continue;
     }
     if (x.slice(1) === y.slice(1)) continue;
-    /* f: a frequency through bellows::Tuning, which is float in both builds
-     * (tuning.h has not moved to real), so it is compared as float. */
-    if (real === 'float' || y[0] === 'f') {
+    /* f: a frequency through bellows::Tuning. Since tuning.h moved to real (2026-12-10) the
+     * double build computes it as the TypeScript does (log2, pow), so it is held to what an m
+     * value is held to: identical in WebAssembly, within the platform libm natively. */
+    if (real === 'float') {
       const u = hexToDouble(x.slice(1));
       const v = hexToDouble(y.slice(1));
       const rel = Math.abs(u - v) / Math.max(Math.abs(v), 1e-30);
@@ -886,7 +923,7 @@ function compareRow(cpp, js, real, stats) {
       continue;
     }
     const d = ulps(x.slice(1), y.slice(1));
-    if (!WASM && y[0] === 'm') {
+    if (!WASM && (y[0] === 'm' || y[0] === 'f')) {
       const u = hexToDouble(x.slice(1));
       const v = hexToDouble(y.slice(1));
       const err = Math.abs(u - v) / Math.max(1, Math.abs(v));
@@ -922,9 +959,8 @@ for (const real of REALS) {
     const g = js.split(' ')[0];
     groups[g] ||= { rows: 0, bad: 0, exact: 0 };
     groups[g].rows++;
-    /* Exact means every value bit-identical, the frequency tail through the
-     * float Tuning aside (it is tuning.h's precision, not this port's). */
-    const norm = (r) => r.replace(/ \| ([fx][0-9a-f]{16}( |$))+.*$/, '').replace(/ [mf]([0-9a-f]{16})/g, ' x$1');
+    /* Exact means every value bit-identical, the frequency tail through bellows::Tuning included. */
+    const norm = (r) => r.replace(/ [mf]([0-9a-f]{16})/g, ' x$1');
     if (norm(c) === norm(js)) groups[g].exact++;
     const why = compareRow(c, js, real, stats);
     if (why) {
@@ -952,7 +988,7 @@ for (const real of REALS) {
   const exact = Object.values(groups).reduce((n, s) => n + s.exact, 0);
   console.log(`${total} rows, ${exact} bit-identical, ${bad.length} failing`);
   if (real === 'float') console.log(`largest relative difference of a real: ${stats.floatRel.toExponential(2)}`);
-  console.log(`frequencies through the float bellows::Tuning: largest relative difference ${stats.tuningRel.toExponential(2)} (gate ${FLOAT_REL})`);
+  if (real === 'float') console.log(`frequencies through bellows::Tuning: largest relative difference ${stats.tuningRel.toExponential(2)} (gate ${FLOAT_REL})`);
   if (real === 'double' && !WASM) {
     console.log(`libm-marked values not bit-identical: ${stats.libmTokens}, largest ${stats.maxUlp} ulp, ${stats.libmErr.toExponential(2)} of max(1, |v|)`);
   }

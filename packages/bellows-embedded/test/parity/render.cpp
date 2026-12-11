@@ -626,19 +626,21 @@ int main(int argc, char** argv) {
     for (int e = 0; e < 5; ++e) {
       auto t = bellows::Tuning<64>::Edo(kEdos[e]);
       for (int m = 21; m <= 108; ++m) {
-        float f = t.FreqOf(m);
+        float f = static_cast<float>(t.FreqOf(m));
         float z = 0.0f;
         fwrite(&f, sizeof(float), 1, stdout);
         fwrite(&z, sizeof(float), 1, stdout);
       }
     }
     /* 5-limit just intonation, the ratios the JS documents. */
-    static const float kJi[] = {1.0f,      16.0f / 15, 9.0f / 8,  6.0f / 5,  5.0f / 4,
-                                4.0f / 3,  45.0f / 32, 3.0f / 2,  8.0f / 5,  5.0f / 3,
-                                9.0f / 5,  15.0f / 8};
+    /* in the compute type, so a double build holds the JS's ratios (16 / 15 in double) */
+    using R = bellows::real;
+    static const R kJi[] = {R(1),      R(16) / 15, R(9) / 8,  R(6) / 5,  R(5) / 4,
+                            R(4) / 3,  R(45) / 32, R(3) / 2,  R(8) / 5,  R(5) / 3,
+                            R(9) / 5,  R(15) / 8};
     auto ji = bellows::Tuning<64>::Ji(kJi, 12);
     for (int m = 21; m <= 108; ++m) {
-      float f = ji.FreqOf(m);
+      float f = static_cast<float>(ji.FreqOf(m));
       float z = 0.0f;
       fwrite(&f, sizeof(float), 1, stdout);
       fwrite(&z, sizeof(float), 1, stdout);

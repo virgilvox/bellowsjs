@@ -20,6 +20,7 @@
 #include "bellows/theory/chords.h"
 #include "bellows/theory/progressions.h"
 #include "bellows/theory/scala.h"
+#include "bellows/theory/tuning.h"
 #include "bellows/theory/voicelead.h"
 
 using bellows::real;
@@ -481,6 +482,36 @@ void Run(char** a, int n) {
         }
       });
     }
+  } else if (!strcmp(c, "tun")) {
+    /* tun edo n ref idx MOVE | tun ji count r... period base idx MOVE; MOVE is none, cents c,
+     * ratio r or steps k. The TypeScript's transposes return a new tuning; these move in place. */
+    static Tuning<64> tu;
+    int k;
+    if (!strcmp(a[1], "edo")) {
+      tu.InitEdo(static_cast<int>(Int(a[2])), static_cast<real>(Num(a[3])), static_cast<int>(Int(a[4])));
+      k = 5;
+    } else {
+      const int cnt = static_cast<int>(Int(a[2]));
+      static real ratios[64];
+      for (int i = 0; i < cnt; ++i) ratios[i] = static_cast<real>(Num(a[3 + i]));
+      tu.InitJi(ratios, cnt, static_cast<real>(Num(a[4 + cnt])), static_cast<int>(Int(a[5 + cnt])),
+                static_cast<real>(Num(a[3 + cnt])));
+      k = 6 + cnt;
+    }
+    if (!strcmp(a[k], "cents")) tu.TransposeCents(static_cast<real>(Num(a[k + 1])));
+    else if (!strcmp(a[k], "ratio")) tu.TransposeRatio(static_cast<real>(Num(a[k + 1])));
+    else if (!strcmp(a[k], "steps")) tu.TransposeSteps(static_cast<int>(Int(a[k + 1])));
+    printf("tun %d", tu.Size());
+    R(tu.PeriodCents());
+    R(tu.RefFreq());
+    printf(" %d :", tu.RefIndex());
+    for (int m = 0; m < 128; m += 5) R(tu.FreqOf(m));
+    static const double kFrac[] = {60.37, 61.5, 33.125, 99.9};
+    for (double x : kFrac) R(tu.FreqOf(static_cast<real>(x)));
+    R(tu.CentsOf(static_cast<real>(64.25)));
+    static const int kMajor[] = {0, 2, 4, 5, 7, 9, 11};
+    static const int kDegrees[] = {-9, -1, 0, 3, 7, 15};
+    for (int d : kDegrees) R(DegreeFreq(tu, 60, kMajor, 7, d, 1));
   } else if (!strcmp(c, "stu")) {
     const int si = static_cast<int>(Int(a[1]));
     const int ki = static_cast<int>(Int(a[2]));
