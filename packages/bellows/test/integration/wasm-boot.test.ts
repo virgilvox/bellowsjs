@@ -195,7 +195,7 @@ describe.skipIf(!BYTES)('the module, where dist/bellows.wasm is built', () => {
     let asked = '';
     globalThis.fetch = (async (url: string | URL) => {
       asked = String(url);
-      return new Response(BYTES!, { status: 200, headers: { 'content-type': 'application/wasm' } });
+      return new Response(BYTES!.slice(), { status: 200, headers: { 'content-type': 'application/wasm' } });
     }) as typeof fetch;
     const b = await boot({ wasm: 'https://example.invalid/bellows.wasm' });
     expect(asked).toBe('https://example.invalid/bellows.wasm');
