@@ -176,6 +176,42 @@ across browsers, which TypeScript goldens never were), and `bellowsjs` ships the
 kernel glue and the module. The 1,497 TypeScript tests split: the facade, scheduler, theory and
 I/O tests stay; the unit tests run against the module.
 
+**What it takes, measured against the code on 2026-12-10.** Four things stand between phase 4
+and this.
+
+1. **Ship phases 2 to 4 and let them run.** Publish the module inside bellowsjs, bellows-wasm and
+   the voice's plugin, then hear from real pages how often the fallback fires.
+2. **Close the ledger.** Every item under "Found by the same audit" must be done, so that every
+   TypeScript unit has a twin.
+3. **The public API holds TypeScript DSP that a module cannot replace without breaking it.**
+   - **The DSP primitives** (`export * from './dsp/...'` in index.ts: oscillators, filters,
+     envelopes, FFT, STFT, delay lines, the resonator and the rest). They are what a tier 3
+     def of your own is built from, and that def runs in JavaScript inside the worklet. A call
+     into WebAssembly for every sample, or every few, costs a crossing and a copy each time (not
+     measured here), so these stay TypeScript and public.
+   - **The engine and effect defs** (`vaEngine`, `fmEngine` and so on). They are exported, and a
+     page can register or wrap them.
+   - **`renderOffline` and the analysis functions.** They are synchronous on the calling thread.
+     Chrome 150 compiles the 607 KiB module synchronously on the main thread (measured;
+     the old 4 KB limit is gone), but the bytes must already be in memory, and fetching them is
+     asynchronous. These can use a module that `boot()` or a new `await` helper has already
+     loaded, and must fall back to the TypeScript otherwise.
+4. **The fallback is the TypeScript.** It plays when there is no WebAssembly, under a CSP without
+   `'wasm-unsafe-eval'`, above 192 kHz and for a module from another build. Retiring the
+   engines and effects removes it.
+
+So "retire" has two readings, and choosing is the owner's call:
+
+- **(a) Freeze.** The TypeScript engines, effects and DSP stay in the package as the fallback,
+  the public primitives and the oracle, but stop being where new DSP is written. New units are
+  C++ first, with a TypeScript twin only where the fallback or a primitive needs one, and the
+  goldens move to the module's renders. Nothing breaks.
+- **(b) Remove.** The engine and effect implementations leave the package. A page without
+  WebAssembly, or under a strict CSP, gets no builtin sound. That is a major version: the defs
+  and any primitive removed go too.
+
+(a) is the reading that keeps "without breaking the API".
+
 ## Port ledger
 
 Every TypeScript module that makes, shapes or reads sound or music, and where its C++ stands.
