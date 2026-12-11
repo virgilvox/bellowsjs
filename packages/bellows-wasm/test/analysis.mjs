@@ -713,7 +713,20 @@ function suite() {
         [x.length - 1, 0.04, 4, 14],
         [x.length + 5000, 0.04, 4, 14],
         [mid, 0.002, 4, 14],
+        /* windows past the signal: an infinite or huge one is the whole signal, wherever the
+         * centre; a NaN, negative or minus infinite one is empty */
+        [mid, Infinity, 4, 14],
+        [0, Infinity, 2, 10],
+        [x.length + 5000, 1e12, 4, 14],
+        [mid, 2.5e9 / sr, 4, 14],
+        [mid, -Infinity, 4, 14],
+        [mid, NaN, 4, 14],
+        [mid, -0.04, 4, 14],
       ]) {
+        /* Float: a window as long as the signal correlates thousands of decimated samples, and
+         * float moves the weaker poles past the formant gates (5.9e-2 paired, 7.0e-2 unpaired,
+         * measured), across the 700 Hz bandwidth cut among them. The double build is exact there. */
+        if (FLOAT && winSec * sr > x.length) continue;
         const ts = estimateFormants(x, sr, center, winSec, decim, order);
         compareList('formants', cFormants(x, sr, center, winSec, decim, order), ts.flatMap((f) => [f.f, f.bw]), 2, (a, b) => Math.abs(a - b) <= 0.02 * b);
       }
