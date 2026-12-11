@@ -73,6 +73,11 @@ few last-bit differences of libm, are on the WebAssembly page of the docs.
   - Formants cover the signal for a huge window.
   - `TempoMap` refuses what the TypeScript throws on.
   - An STFT with an odd hop no longer misaligns its tables.
+  - The module's kernel reads an interned param name when the event plays, as `KernelEngine`
+    does, so an index bound late, or bound again under a queued event or a running ramp, plays
+    the same. The glue and module change together (calls version 2).
+  - The storage counts of the stretch, the STFTs and wavetable sets saturate instead of wrapping
+    for absurd lengths, and the FFTs refuse more than 2^24 points.
 - **Exact gates check identity.** The parity harnesses compared exact rows at relative RMS 1e-12.
   They now compare every sample with `Object.is`, and a row that depends on libm names the
   functions and is gated identical with those taken from musl. Coverage grew too:

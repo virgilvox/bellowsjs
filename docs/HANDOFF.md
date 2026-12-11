@@ -10,8 +10,21 @@ Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts,
 
 **Where things stand.** npm serves `bellowsjs@0.5.2`, `bellows-wasm@0.2.0` and `bellows-voice@0.8.0`.
 `main` here is ahead of `origin` by every commit from `3f4ace2` on (nothing pushed since `9417182`,
-2026-12-04), and bellows-voice's `main` is ahead of its `origin` by `2522352` (the S3 study) and
-`2c66fed` (the C++ voice).
+2026-12-04), and bellows-voice's `main` is ahead of its `origin` by `2522352` (the S3 study),
+`2c66fed` (the C++ voice) and `6f2213d` (the voice as a WebAssembly plugin).
+
+**Waiting on the owner, at the end of 2026-12-10.** None of these is decided:
+
+- pushing both repositories (bellowsjs first, see the release order below);
+- the version for phase 4: 0.6.0 fits, and then bellows-wasm 0.3.0 and bellows-voice 0.8.x widen
+  their `bellowsjs <0.6.0` peer ranges before they publish;
+- phase 5, freeze or remove the TypeScript DSP (docs/CONSOLIDATION.md, phase 5; freeze is
+  recommended, since removing it breaks the public dsp primitives, engine defs, synchronous
+  analysis, `renderOffline` and the fallback);
+- the voice's `MOD_RING` growing to 1024 above 127.5 kHz (bellows-voice HANDOFF);
+- pinning bellows-voice's CI checkout of bellowsjs to a ref once bellowsjs is pushed;
+- removing the agents' worktrees under `.claude/worktrees` (untracked; their branches are merged).
+
 Prepared on `main` and NOT published, waiting for the owner's explicit yes:
 
 - **bellowsjs 0.5.3**: `BellowsPlugin.directIO` (a plugin kernel that routes direct inputs and outputs
@@ -118,12 +131,22 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     needs this repository pushed first, since it builds against `tools/wasm/host.mjs` and
     `bellows-wasm/src/rt.c` from the default branch. The voice would like a `getEngine(id)` on the
     worklet's kernel hook; it uses a global (`bellowsVoiceEngine`) for its fallback today.
+  - **The audit at the end of the day.**
+    - The module's kernel now reads an interned param name when the event plays, as
+      KernelEngine does: each index has a name id of its own, rebound with the index
+      (`bw_k_name_canon`, `bw_k_clear_ramps`, calls version 2). kernel-parity gates the four
+      orders it used to print, 43 of 43.
+    - The stretch, STFT and wavetable storage counts saturate instead of wrapping, and the
+      FFTs refuse more than 2^24 points (memsafety, `CheckStorageCountsSaturate`).
+    - bellows-voice builds and passes its 662 tests against these headers (its `6f2213d` was
+      written against an older copy of them).
+    - The sampler's crossfade width is not reachable through the facade: `registerBank` builds
+      every bank at the default, so the default path is unaffected.
   - **Left:**
     - the browser entry for analysis (a second, small WebAssembly module for the main thread;
       today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers);
     - what the ledger audit left open (docs/CONSOLIDATION.md, "Found by the same audit": the
-      module kernel's internParam ordering, the sampler crossfade and offline functions in the
-      module's ABI);
+      sampler crossfade width and the offline functions in the module's ABI);
     - phase 5;
     - the speed claims re-measured on a quiet machine (an auditor measured the double whole mix
       at 1.14x against the 1.4x the docs say);
@@ -159,6 +182,17 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
 - The boot rows in the browser test render on instances of their own. A live channel created on
   the same instance shifts the channel numbering and with it the seeds, which looked like a 100
   percent difference.
+- A harness whose first TypeScript oscillator is built inside `withMusl` builds the BLEP tables on
+  musl (71 of 2049 entries differ from `blep_tables.h`). Build one on V8 first.
+- After any change to a bellows-embedded header, regenerate `llm-embedded.txt`
+  (`npm run gen:llm-embedded -w apps/workbench`); check:embedded fails otherwise.
+- The library's `tsc` covers its tests too: a test that imports an untyped `.mjs` needs a `.d.mts`
+  beside it (`bellows-wasm/test/musl.d.mts`).
+- `gen-tables --check` reads the built bundle: run `npm run build -w packages/bellows` first or it
+  reports drift that is not there.
+- Changing the module's calls (a new export the glue needs) means bumping `bw_abi_version` in
+  `src/abi.cpp`; `gen-worklet.mjs` carries it into the glue, and `check-wasm.mjs` fails on a module
+  that disagrees.
 
 ## 2026-11-15 to 17: the voice grows, and the site's voice lab (bellows-voice 0.2.0 to 0.7.x)
 

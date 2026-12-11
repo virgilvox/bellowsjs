@@ -250,10 +250,18 @@ functions taken from musl.
     TypeScript does (edge-notes.mjs, 648 renders);
   - formants cover the whole signal for a huge window;
   - TempoMap refuses what the TypeScript throws on.
+  - The module's kernel read an interned param name when an event was queued, KernelEngine when
+    it plays, so four orders the facade never sends differed. Each interned index now has a name
+    id of its own that the glue rebinds with the index (calls version 2), and kernel-parity.mjs
+    gates the four orders on a foreign and a module engine.
+  - The stretch, STFT and wavetable storage counts wrapped a uint32_t for absurd lengths and let
+    a short buffer pass; they saturate now, and the FFTs refuse more than 2^24 points (memsafety's
+    CheckStorageCountsSaturate).
 - **Still open:**
-  - The module's kernel reads an interned param name when an event is queued, KernelEngine when
-    it plays. Four orders the facade never sends differ, printed by kernel-parity.mjs.
-  - The sampler's crossfade width is not in the module's bank ABI.
+  - The sampler's crossfade width is not in the module's bank ABI. The facade never sends one
+    (`registerBank` builds its banks at the default, a hard switch), so the default path plays the
+    TypeScript's samples; a page that builds `new SamplerBank({ velXfade })` itself registers a
+    JavaScript engine, which the module kernel plays in JavaScript.
   - The ABI for the offline functions (stretch, STFT, wavetable sets) is sketched, not built.
   - A harness whose first TypeScript oscillator is built inside `withMusl` gets BLEP tables built
     on musl, 71 of 2049 entries apart from blep_tables.h. Build one on V8 first.
@@ -271,7 +279,7 @@ functions taken from musl.
 | engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
 | fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact, every param off its default somewhere and reset() mid-stream (parity.mjs; dynamics-dsp.mjs, filters-dsp.mjs); the ladder driven hard is chaotic on V8's Math.tanh, printed not gated, identical on musl |
 | fx/spectral, timeStretch, pitchShiftOffline | fx/spectral.h, fx/timestretch.h | DONE | exact: pitchshift, the offline pair on musl (5e-9 on V8); libm: freeze and denoise, Math.cos and Math.sin, gated 1e-17 (identical on musl) |
-| kernel/engine | bellows-wasm kernel.cpp; kernel.h | DONE in kernel.cpp; kernel.h is a subset | kernel.cpp exact (kernel-parity.mjs, 35 cases including internParam; the whole mix libm 3.5e-9, gated 1e-8; four internParam orders the facade never sends differ and are printed). kernel.h is the microcontroller's kernel, with no fx, buses, sends, gains or master, gated only through parity.mjs's float kernel row at 4.4e-4 |
+| kernel/engine | bellows-wasm kernel.cpp; kernel.h | DONE in kernel.cpp; kernel.h is a subset | kernel.cpp exact (kernel-parity.mjs, 43 cases including internParam and the four orders of it the facade never sends; the whole mix libm 3.5e-9, gated 1e-8). kernel.h is the microcontroller's kernel, with no fx, buses, sends, gains or master, gated only through parity.mjs's float kernel row at 4.4e-4 |
 | render/banks | bellows-wasm banks.cpp | DONE | exact (banks.mjs). bank.h is unrelated: the compile-time `Bank<Ts...>` dispatcher |
 | presets/instruments | presets/instruments.h | DONE | 1,059 values within 1e-6 relative (presets.mjs, native and --wasm); clean-electric carries its tape delay |
 | theory: chords, notes, scales | theory/*.h | DONE | values: the interval tables, parseNote, noteName and 920 Scale method rows (tables.mjs); DetectChord, chordToRoman, romanToChord and the diatonic stacks exact in every build (theory2.mjs `det`, `ctr`, `ctrd`, `rtc`); parseChord and chordName have no row yet |
