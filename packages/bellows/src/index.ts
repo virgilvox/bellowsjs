@@ -9,6 +9,8 @@
 
 /* tiers 1 and 2 */
 export { play, instrument, quickBellows } from './quick';
+/* what BootOptions.wasm takes: a URL, a Response, bytes or a compiled module */
+export type { WasmSource } from './kernel/wasm';
 export {
   Bellows,
   Instrument,

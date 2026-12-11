@@ -34,7 +34,7 @@ here. bellows-wasm goes to 1.0.0 with it, with the peer `bellowsjs ^1.0.0`, and 
     - `'js'` never fetches it;
     - `'wasm'` rejects instead of falling back.
   - `wasm` takes a URL, a Response, bytes or a compiled `WebAssembly.Module`, for hosts that serve
-    the file elsewhere. Under Vite, `import wasm from 'bellowsjs/bellows.wasm?url'`.
+    the file elsewhere. Its type is exported as `WasmSource`. Under Vite, `import wasm from 'bellowsjs/bellows.wasm?url'`.
 - **`b.dsp`** reads `'wasm'`, `'js'` or `'plugin'`.
 - **`BellowsPlugin.directIO`.** A kernel plugin that routes direct inputs and outputs as
   KernelEngine does says so with `directIO: true`, and an instance booted with it keeps
