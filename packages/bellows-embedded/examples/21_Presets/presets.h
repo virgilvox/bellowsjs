@@ -57,9 +57,11 @@
  * master limiter keeps the peaks in bounds and nothing here pretends to
  * fix the rest.
  *
- * clean-electric asks for a tape delay, which is not ported, so it plays
- * dry. The table says so through kFxTapeDelay rather than quietly
- * substituting the clean delay, and this shell prints it.
+ * clean-electric asks for a tape delay. The table carries it
+ * (TapeDelayParamsOf, applied to TapeDelayExt::Params), but this tour does
+ * not instantiate one, so that preset plays dry here and the shell prints
+ * so. Adding it is a TapeDelay<120> beside the other inserts, about 23 KB
+ * of RAM per side at 48 kHz once the wow and flutter headroom is counted.
  *
  * WHERE THE RAM GOES
  *

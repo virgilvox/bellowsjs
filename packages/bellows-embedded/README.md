@@ -289,7 +289,7 @@ musical time and the transport (23,447 rows), and for the WAV, MIDI file, SF2 an
 identical to the TypeScript.
 
 `npm run presets` is the third of these, for `bellows/presets/instruments.h`: 50 presets,
-1054 values compared, 0 failures. It applies every preset through `ApplyPreset` and diffs the
+1059 values compared, 0 failures. It applies every preset through `ApplyPreset` and diffs the
 result against `packages/bellows/src/presets/instruments.ts`, mapping each JS param name onto
 its C++ field with the `c++ field` column of the generated `params.gen.h` rather than a second
 copy of the mapping. A mistranscribed preset is otherwise inaudible as wrong: the instrument

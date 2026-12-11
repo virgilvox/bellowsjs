@@ -92,14 +92,16 @@ class Wavetable {
    * instead of the morph set. This is what makeWavetableEngine() is for in
    * the JS, minus the engine registry it wraps the set in. */
   void Init(real sample_rate, const WavetableMip& table, const Params& p) {
-    p_ = p;
     osc_.Init(sample_rate, table);
-    lfo_.Init(sample_rate);
-    lfo_.SetShape(LfoShape::kSine);
-    svf_.Init(sample_rate);
-    svf_.SetMode(SvfMode::kLp);
-    env_.Init(sample_rate);
-    Apply();
+    InitRest(sample_rate, p);
+  }
+
+  /* A set built at table_rate, a WavetableSetExt's SampleRate() (see
+   * dsp/wavetable_build.h): makeWavetableEngine(set) with the set's own
+   * rate for mip selection, which the double build honours. */
+  void Init(real sample_rate, const WavetableMip& table, real table_rate, const Params& p) {
+    osc_.Init(sample_rate, table, table_rate);
+    InitRest(sample_rate, p);
   }
 
   void SetParams(const Params& p) {
@@ -140,6 +142,16 @@ class Wavetable {
   bool Active() const { return env_.Active(); }
 
  private:
+  void InitRest(real sample_rate, const Params& p) {
+    p_ = p;
+    lfo_.Init(sample_rate);
+    lfo_.SetShape(LfoShape::kSine);
+    svf_.Init(sample_rate);
+    svf_.SetMode(SvfMode::kLp);
+    env_.Init(sample_rate);
+    Apply();
+  }
+
   void Apply() {
     env_.Set(p_.attack, p_.decay, p_.sustain, p_.release);
     lfo_.SetFreq(p_.scan_rate);

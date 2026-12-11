@@ -24,10 +24,6 @@
  * where the compiler can say so. Each mirror is seeded with a poison value
  * so a field ApplyPreset forgets to write shows up as poison in the diff
  * rather than as a plausible zero.
- *
- * tapeDelay has no ApplyPreset (the port has no tape delay, see the header
- * comment in instruments.h), so its three surviving params are read out of
- * the table directly. It is the one row here that is not applied.
  */
 #include <stdio.h>
 
@@ -138,6 +134,11 @@ struct TremoloDst {
 
 struct PlateDst {
   float decay = kPoison, predelay = kPoison, mix = kPoison;
+};
+
+struct TapeDelayDst {
+  float time = kPoison, feedback = kPoison, wow = kPoison, flutter = kPoison, saturation = kPoison,
+        tone = kPoison, hiss = kPoison, mix = kPoison;
 };
 
 void DumpParams(const InstrumentPreset& p) {
@@ -320,12 +321,17 @@ void DumpFx(const InstrumentPreset& p) {
     F("mix", v.mix, true);
     printf("}}");
   } else if (const auto* t = TapeDelayParamsOf(p)) {
-    /* No ApplyPreset for this one, on purpose. Read straight from the
-     * table, which is all a caller can do with it either. */
+    TapeDelayDst v;
+    ApplyPreset(*t, &v);
     printf("{\"effectId\":\"tapeDelay\",\"params\":{");
-    F("time", t->time);
-    F("feedback", t->feedback);
-    F("mix", t->mix, true);
+    F("time", v.time);
+    F("feedback", v.feedback);
+    F("wow", v.wow);
+    F("flutter", v.flutter);
+    F("saturation", v.saturation);
+    F("tone", v.tone);
+    F("hiss", v.hiss);
+    F("mix", v.mix, true);
     printf("}}");
   } else {
     printf("null");
