@@ -14,10 +14,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bellows/seq/arp.h"
+#include "bellows/seq/automata.h"
+#include "bellows/seq/euclid.h"
+#include "bellows/seq/lsystem.h"
+#include "bellows/seq/markov.h"
 #include "bellows/seq/pattern.h"
+#include "bellows/seq/tempomap.h"
 #include "bellows/seq/time.h"
 #include "bellows/seq/transport.h"
 #include "bellows/theory/chords.h"
+#include "bellows/theory/scales.h"
 #include "bellows/theory/progressions.h"
 #include "bellows/theory/scala.h"
 #include "bellows/theory/tuning.h"
@@ -77,7 +84,7 @@ long Int(const char* tok) {
 
 /* Text, kept for the life of the run: an SclFile's description points
  * into it. */
-char g_arena[1 << 21];
+char g_arena[1 << 22];
 int g_arena_used = 0;
 
 struct Text {
@@ -599,6 +606,251 @@ void Run(char** a, int n) {
     Join(ticks, k, [](const TransportTick& t) {
       printf("x%016llx x%016llx %lld", Bits(t.beat), Bits(t.seconds), static_cast<long long>(t.step));
     });
+  } else if (!strcmp(c, "det")) {
+    /* det pf count pcs... */
+    const bool pf = Int(a[1]) != 0;
+    const int k = static_cast<int>(Int(a[2]));
+    int pcs[32];
+    for (int i = 0; i < k; ++i) pcs[i] = static_cast<int>(Int(a[3 + i]));
+    char buf[32];
+    const int len = DetectChordName(pcs, k, buf, sizeof buf, pf);
+    printf("det %s", len > 0 ? buf : "null");
+  } else if (!strcmp(c, "ctr") || !strcmp(c, "ctrd")) {
+    /* ctr scale root chordRoot typeHex | ctrd scale root degree notes */
+    Scale s;
+    s.Init(static_cast<int>(Int(a[2])), static_cast<ScaleType>(Int(a[1])));
+    Chord ch;
+    if (c[3] == 'd') {
+      ch = DiatonicChord(s, static_cast<int>(Int(a[3])), static_cast<int>(Int(a[4])));
+    } else {
+      ChordType t = kChordUnknown;
+      ChordTypeFromName(Decode(a[4]).s, &t);
+      ch = MakeChord(static_cast<int>(Int(a[3])), t);
+    }
+    char buf[32];
+    const int len = ChordToRoman(ch, s, buf, sizeof buf);
+    printf("%s ", c);
+    if (len == 0) {
+      printf("err");
+    } else {
+      PrintHexBytes(buf, len);
+    }
+  } else if (!strcmp(c, "rtc")) {
+    /* rtc scale root numeralHex */
+    Scale s;
+    s.Init(static_cast<int>(Int(a[2])), static_cast<ScaleType>(Int(a[1])));
+    Chord ch;
+    if (!RomanToChord(Decode(a[3]).s, s, &ch)) {
+      printf("rtc err");
+    } else {
+      printf("rtc %d %s", ch.root, ChordTypeName(ch.type));
+    }
+  } else if (!strcmp(c, "mkv") || !strcmp(c, "mkvx")) {
+    /* mkv label order then ops: t n s.. (train), a len c.. to w (addTransition), s n c.. (seed),
+     * n count (next, count times) */
+    static Markov<8, 512, 3> chain;
+    const Text label = Decode(a[1]);
+    Rng r;
+    r.Init(label.s);
+    chain.Init(static_cast<int>(Int(a[2])));
+    printf("%s", c);
+    uint8_t seq[128];
+    for (int i = 3; i < n;) {
+      const char op = a[i++][0];
+      if (op == 'n') {
+        const int k = static_cast<int>(Int(a[i++]));
+        for (int j = 0; j < k; ++j) {
+          uint8_t v = 0;
+          if (chain.Next(r, &v)) {
+            printf(" %d", v);
+          } else {
+            printf(" err");
+          }
+        }
+        continue;
+      }
+      const int k = static_cast<int>(Int(a[i++]));
+      for (int j = 0; j < k; ++j) seq[j] = static_cast<uint8_t>(Int(a[i++]));
+      if (op == 't') {
+        chain.Train(seq, k);
+        printf(" t");
+      } else if (op == 's') {
+        chain.Seed(seq, k);
+        printf(" s");
+      } else {
+        const uint8_t to = static_cast<uint8_t>(Int(a[i++]));
+        const real w = static_cast<real>(Num(a[i++]));
+        printf(chain.AddTransition(seq, k, to, w) ? " ok" : " err");
+      }
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "sw") || !strcmp(c, "swd")) {
+    /* sw n label leap repeat | swd n label */
+    static real m[16 * 16];
+    const int k = static_cast<int>(Int(a[1]));
+    const Text label = Decode(a[2]);
+    Rng r;
+    r.Init(label.s);
+    const bool ok = c[2] == 'd' ? BuildStepwiseMatrix(k, r, m)
+                                : BuildStepwiseMatrix(k, r, m, static_cast<real>(Num(a[3])), static_cast<real>(Num(a[4])));
+    printf("%s", c);
+    if (!ok) {
+      printf(" err");
+    } else {
+      for (int i = 0; i < k * k; ++i) R(m[i]);
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "ww") || !strcmp(c, "wwm") || !strcmp(c, "wwmx")) {
+    /* ww n label leap repeat start steps gravity gain | wwm label n cells.. start steps gravity
+     * gain; gravity is -1 for none or a count and the columns, gain is d for the default */
+    static real m[16 * 16];
+    int i = 1;
+    int k;
+    Rng r;
+    if (c[2] == '\0') {
+      k = static_cast<int>(Int(a[i++]));
+      r.Init(Decode(a[i++]).s);
+      const real leap = static_cast<real>(Num(a[i++]));
+      const real repeat = static_cast<real>(Num(a[i++]));
+      BuildStepwiseMatrix(k, r, m, leap, repeat);
+    } else {
+      r.Init(Decode(a[i++]).s);
+      k = static_cast<int>(Int(a[i++]));
+      for (int j = 0; j < k * k; ++j) m[j] = static_cast<real>(Num(a[i++]));
+    }
+    int s = static_cast<int>(Int(a[i++]));
+    const int steps = static_cast<int>(Int(a[i++]));
+    const int gc = static_cast<int>(Int(a[i++]));
+    int gravity[16];
+    for (int j = 0; j < gc; ++j) gravity[j] = static_cast<int>(Int(a[i++]));
+    const bool def = a[i][0] == 'd';
+    const real gain = def ? 2.0_r : static_cast<real>(Num(a[i]));
+    const int* g = gc < 0 ? nullptr : gravity;
+    printf("%s", c);
+    for (int j = 0; j < steps; ++j) {
+      s = def ? WeightedWalk(m, k, s, r, g, gc < 0 ? 0 : gc) : WeightedWalk(m, k, s, r, g, gc < 0 ? 0 : gc, gain);
+      if (s < 0) {
+        printf(" err");
+        break;
+      }
+      printf(" %d", s);
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "rot") || !strcmp(c, "roti")) {
+    /* rot n len values..: Rotate into a second array; roti: in place */
+    const int k = static_cast<int>(Int(a[1]));
+    const int len = static_cast<int>(Int(a[2]));
+    int in[16];
+    int out[16];
+    for (int j = 0; j < len; ++j) in[j] = static_cast<int>(Int(a[3 + j]));
+    int* dst = c[3] == 'i' ? in : out;
+    const int got = Rotate(in, len, k, dst);
+    printf("%s", c);
+    for (int j = 0; j < got; ++j) printf(" %d", dst[j]);
+  } else if (!strcmp(c, "lsys") || !strcmp(c, "lsysx")) {
+    /* lsys label gens axiomHex rules, each p symHex outHex or s symHex count (outHex w)... */
+    static LSystem<4096, 8> ls;
+    static const char* outs[8][8];
+    static real weights[8][8];
+    const Text label = Decode(a[1]);
+    Rng r;
+    r.Init(label.s);
+    const int gens = static_cast<int>(Int(a[2]));
+    ls.Init();
+    ls.SetAxiom(Decode(a[3]).s);
+    const int rules = static_cast<int>(Int(a[4]));
+    int i = 5;
+    for (int k = 0; k < rules; ++k) {
+      const char kind = a[i++][0];
+      const char sym = Decode(a[i++]).s[0];
+      if (kind == 'p') {
+        ls.AddRule(sym, Decode(a[i++]).s);
+      } else {
+        const int count = static_cast<int>(Int(a[i++]));
+        for (int j = 0; j < count; ++j) {
+          outs[k][j] = Decode(a[i++]).s;
+          weights[k][j] = static_cast<real>(Num(a[i++]));
+        }
+        ls.AddRule(sym, outs[k], weights[k], count);
+      }
+    }
+    const bool ok = ls.Grow(gens, r);
+    printf("%s ", c);
+    if (!ok) {
+      printf("trunc");
+    } else {
+      PrintHexBytes(ls.Result(), ls.Length());
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "arp") || !strcmp(c, "arpx")) {
+    /* arp mode octaves label then ops: n count notes.. (setNotes), x count (next), r (reset) */
+    static Arp<64> arp;
+    Arp<64>::Params p;
+    p.mode = static_cast<ArpMode>(Int(a[1]));
+    p.octaves = static_cast<int>(Int(a[2]));
+    arp.Init(p);
+    const Text label = Decode(a[3]);
+    Rng r;
+    r.Init(label.s);
+    printf("%s", c);
+    static real notes[64];
+    for (int i = 4; i < n;) {
+      const char op = a[i++][0];
+      if (op == 'n') {
+        const int k = static_cast<int>(Int(a[i++]));
+        for (int j = 0; j < k; ++j) notes[j] = static_cast<real>(Num(a[i++]));
+        printf(arp.SetNotes(notes, k) ? " ok" : " err");
+      } else if (op == 'x') {
+        const int k = static_cast<int>(Int(a[i++]));
+        for (int j = 0; j < k; ++j) {
+          if (arp.Empty()) {
+            printf(" err");
+          } else {
+            R(arp.Next(r));
+          }
+        }
+      } else {
+        arp.Reset();
+        printf(" r");
+      }
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "ca") || !strcmp(c, "cax")) {
+    /* ca rule label: a random first row, then five generations */
+    const Text label = Decode(a[2]);
+    Rng r;
+    r.Init(label.s);
+    ElementaryCa<32> ca;
+    ca.Init(static_cast<uint8_t>(Int(a[1])), r);
+    printf("%s", c);
+    for (int g = 0; g < 6; ++g) {
+      printf(" ");
+      for (int i = 0; i < 32; ++i) printf("%d", ca.Cell(i));
+      ca.Step();
+    }
+    printf(" | %u", U32(r));
+  } else if (!strcmp(c, "tm")) {
+    /* tm bpm then ops: s beat bpm, r beat bpm, b beat, t sec, p beat */
+    static TempoMap<16> tmap;
+    if (!tmap.Init(Num(a[1]))) {
+      printf("tm err");
+      return;
+    }
+    printf("tm ok");
+    for (int i = 2; i < n;) {
+      const char op = a[i++][0];
+      if (op == 's' || op == 'r') {
+        const double beat = Num(a[i++]);
+        const double bpm = Num(a[i++]);
+        printf((op == 's' ? tmap.SetBpm(beat, bpm) : tmap.RampTo(beat, bpm)) ? " ok" : " err");
+      } else if (op == 'b') {
+        R(tmap.BeatToSeconds(Num(a[i++])));
+      } else if (op == 't') {
+        R(tmap.SecondsToBeat(Num(a[i++])));
+      } else {
+        R(tmap.BpmAt(Num(a[i++])));
+      }
+    }
   } else {
     printf("unknown %s", c);
   }

@@ -62,7 +62,16 @@ const { ChordWalker, FUNCTIONAL_WEIGHTS, buildProgression } = await import(join(
 const { parseScl, parseKbm, tuningFromScala } = await import(join(SRC, 'theory/scala.ts'));
 const { Tuning, degreeFreq } = await import(join(SRC, 'theory/tuning.ts'));
 const { invert, negativeHarmony, voiceLead } = await import(join(SRC, 'theory/voicelead.ts'));
-const { CHORD_TYPES } = await import(join(SRC, 'theory/chords.ts'));
+const { CHORD_TYPES, chord, detectChord, chordToRoman, romanToChord, diatonicTriads, diatonicSevenths } = await import(
+  join(SRC, 'theory/chords.ts')
+);
+const { SCALES, Scale } = await import(join(SRC, 'theory/scales.ts'));
+const { Markov, buildStepwiseMatrix, weightedWalk } = await import(join(SRC, 'seq/markov.ts'));
+const { lsystem } = await import(join(SRC, 'seq/lsystem.ts'));
+const { Arpeggiator } = await import(join(SRC, 'seq/arp.ts'));
+const { ElementaryCA } = await import(join(SRC, 'seq/automata.ts'));
+const { TempoMap } = await import(join(SRC, 'seq/tempomap.ts'));
+const { rotate } = await import(join(SRC, 'seq/euclid.ts'));
 const P = await import(join(SRC, 'seq/pattern.ts'));
 const { parseTime, beatsPerBar } = await import(join(SRC, 'seq/time.ts'));
 const { Transport } = await import(join(SRC, 'seq/transport.ts'));
@@ -795,6 +804,403 @@ function gen() {
     }
   }
 
+  /* A row that prints err for any throw; the C++ answers these with false and no reason. */
+  const orErr = (group, fn) => {
+    try {
+      return `${group} ${fn()}`;
+    } catch {
+      return `${group} err`;
+    }
+  };
+  const hex = (s) => Buffer.from(s, 'utf8').toString('hex') || '-';
+  const SCALE_NAMES = Object.keys(SCALES);
+  const scaleIdx = (name) => SCALE_NAMES.indexOf(name);
+
+  /* ---------------- chord detection ---------------- */
+  {
+    /* Every type on every root in every inversion, the bass first and the rest scattered over
+     * octaves (negative notes included), half of them spelled with flats. Then the cases that
+     * decide ties, duplicates, and stacks no type names. */
+    const det = (pcs, pf) => add(`det ${pf ? 1 : 0} ${pcs.length} ${pcs.join(' ')}`, `det ${detectChord(pcs, pf) ?? 'null'}`);
+    const r = rng('det-octaves');
+    for (const iv of Object.values(CHORD_TYPES)) {
+      for (let root = 0; root < 12; root++) {
+        for (let inv = 0; inv < iv.length; inv++) {
+          const notes = iv.slice(inv).concat(iv.slice(0, inv)).map((x, k) => 48 + root + x + (k === 0 ? 0 : 12 * (r.int(5) - 2)));
+          det(notes, (root + inv) % 2 === 1);
+        }
+      }
+    }
+    for (const pcs of [[0, 4, 8, 11], [4, 8, 11, 0], [4, 7, 9, 0], [9, 0, 4, 7], [0, 0, 4, 7, 12, 19], [], [5], [0, 6], [-12, -8, -5], [0, 3, 6, 9], [3, 6, 9, 0]]) {
+      det(pcs, false);
+      det(pcs, true);
+    }
+    const q = rng('det-random');
+    for (let k = 0; k < 300; k++) {
+      const n = 1 + q.int(7);
+      det(Array.from({ length: n }, () => q.int(40) - 10), k % 2 === 1);
+    }
+  }
+
+  /* ---------------- roman numerals ---------------- */
+  {
+    const scaleOf = (si, root) => new Scale(root, SCALE_NAMES[si]);
+    /* Chord to numeral: every chord root in every scale on three roots (one a MIDI note), then
+     * every type in three scales, then the diatonic triads and sevenths of every scale. */
+    const ctr = (si, sroot, croot, type) =>
+      add(`ctr ${si} ${sroot} ${croot} ${H(type)}`, orErr('ctr', () => hex(chordToRoman(chord(croot, type), scaleOf(si, sroot)))));
+    for (let si = 0; si < SCALE_NAMES.length; si++) {
+      for (const sroot of [0, 6, 61]) {
+        for (let croot = 0; croot < 12; croot++) for (const type of ['maj', 'min']) ctr(si, sroot, croot, type);
+      }
+    }
+    for (const name of ['major', 'minor', 'harmonic minor', 'bebop dominant', 'chromatic']) {
+      for (const type of Object.keys(CHORD_TYPES)) for (let croot = 0; croot < 12; croot++) ctr(scaleIdx(name), 2, croot, type);
+    }
+    for (let si = 0; si < SCALE_NAMES.length; si++) {
+      for (const sroot of [0, 6, 61]) {
+        for (const notes of [3, 4]) {
+          const s = scaleOf(si, sroot);
+          (notes === 3 ? diatonicTriads(s) : diatonicSevenths(s)).forEach((c, d) =>
+            add(`ctrd ${si} ${sroot} ${d} ${notes}`, orErr('ctrd', () => hex(chordToRoman(c, s)))),
+          );
+        }
+      }
+    }
+
+    /* Numeral to chord. */
+    const rtc = (si, sroot, numeral) =>
+      add(
+        `rtc ${si} ${sroot} ${H(numeral)}`,
+        orErr('rtc', () => {
+          const c = romanToChord(numeral, scaleOf(si, sroot));
+          return `${c.root} ${c.type}`;
+        }),
+      );
+    const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XIX', 'XX', 'XXXIX', 'XL', 'XLIX', 'L', 'LXXXVIII', 'XC', 'XCIX'];
+    const SOME = ['major', 'minor', 'bebop dominant', 'octatonic half-whole', 'chromatic', 'minor pentatonic', 'hirajoshi'].map(scaleIdx);
+    for (const si of SOME) {
+      for (const sroot of [0, 7]) {
+        for (const n of NUMERALS) for (const c of [n, n.toLowerCase()]) for (const acc of ['', 'b', '#']) rtc(si, sroot, acc + c);
+      }
+    }
+    const SUFFIXES = ['', '7', 'o', 'o7', 'ø', 'ø7', '+', '+7', 'maj7', '9', '6', 'dim', 'dim7', 'sus4', 'add9', 'maj7#5', 'm7b5', 'x', 'M', 'maj', 'min', 'm', '13', '7#9', 'aug', 'mMaj7', 'ø77', ' 7'];
+    for (const si of [scaleIdx('major'), scaleIdx('chromatic')]) {
+      for (const n of ['I', 'ii', 'V', 'vii', 'VIII', 'ix', 'XII', 'bIII', '#iv']) for (const s of SUFFIXES) rtc(si, 0, n + s);
+    }
+    const BAD = ['IIII', 'VV', 'IL', 'IC', 'IXI', 'VX', 'LL', 'XXXX', 'XCX', 'LC', 'IIX', 'XXC', 'C', 'M', 'iV', 'Vi', 'IIi', 'xI', '', 'b', '#', 'bb', '##I', 'b#I', '#bI',
+      'LXXXVIIII', 'XCIXI', 'IVI', 'VIV', 'XLX', 'v ii', 'I\n', 'I7\n', 'iiii', 'lxxxviii', 'xcix', 'xl', 'XXXXX', 'IIIIIIIIIIII', 'VIIII', 'LXL', 'XLL', 'IVX'];
+    for (const si of [scaleIdx('major'), scaleIdx('chromatic')]) for (const n of BAD) rtc(si, 0, n);
+  }
+
+  /* ---------------- markov chains ---------------- */
+  /* Labels whose first draw rounds onto a weight boundary in float and lies past it in double
+   * (2^31 < u <= 2^31 + 128, found by search): on [1, 1] the float build picks 0, the
+   * TypeScript and the double build 1. And labels just below it (2^31 - 64 <= u < 2^31), where
+   * float rounds up to one half: rng.int(2) is 1 and `< 0.5` false in float only. Rows in a group
+   * ending in x use them and are gated in the double build only; the float build reports them. */
+  const ABOVE = ['sep-8994128', 'sep-40432902', 'sep-45195381'];
+  const BELOW = ['sep-14942031', 'sep-90899751', 'sep-193725096'];
+  {
+    const mkv = (group, label, order, ops) => {
+      const cmd = [group, H(label), order];
+      const r = rng(label);
+      const m = new Markov(order);
+      const out = [];
+      for (const op of ops) {
+        if (op[0] === 't') {
+          cmd.push('t', op[1].length, ...op[1]);
+          m.train(op[1]);
+          out.push('t');
+        } else if (op[0] === 'a') {
+          cmd.push('a', op[1].length, ...op[1], op[2], X(op[3]));
+          try {
+            m.addTransition(op[1], op[2], op[3]);
+            out.push('ok');
+          } catch {
+            out.push('err');
+          }
+        } else if (op[0] === 's') {
+          cmd.push('s', op[1].length, ...op[1]);
+          m.seed(op[1]);
+          out.push('s');
+        } else {
+          cmd.push('n', op[1]);
+          for (let i = 0; i < op[1]; i++) {
+            try {
+              out.push(String(m.next(r)));
+            } catch {
+              out.push('err');
+            }
+          }
+        }
+      }
+      add(cmd.join(' '), `${group} ${out.join(' ')} | ${u32(r)}`);
+    };
+    for (let k = 0; k < 60; k++) {
+      const d = rng('mkv-data-' + k);
+      const alphabet = 2 + (k % 7);
+      const data = Array.from({ length: 24 + d.int(41) }, () => d.int(alphabet));
+      mkv('mkv', 'mkv-walk-' + k, 1 + (k % 3), [['t', data], ['s', data.slice(0, k % 4)], ['n', 48]]);
+    }
+    /* Fractional weights, whose sums are not exact in binary. */
+    for (let k = 0; k < 40; k++) {
+      const d = rng('mkv-weights-' + k);
+      const order = 1 + (k % 2);
+      const ops = [];
+      for (let i = 0; i < 24; i++) {
+        const ctx = Array.from({ length: d.int(order + 1) }, () => d.int(4));
+        ops.push(['a', ctx, d.int(4), 0.1 * (1 + d.int(9)) + 0.01 * d.int(10)]);
+      }
+      ops.push(['s', [d.int(4), d.int(4)]], ['n', 64]);
+      mkv('mkv', 'mkv-frac-' + k, order, ops);
+    }
+    /* Where the TypeScript throws, and a chain with nothing to say. */
+    mkv('mkv', 'mkv-errors', 2, [['n', 2], ['a', [0, 1, 2], 1, 1], ['a', [0], 1, 0], ['a', [0], 1, -1], ['a', [0], 1, NaN], ['a', [0], 1, Infinity], ['a', [1], 2, 1e30], ['s', [1]], ['n', 3], ['t', [0, 1, 2, 0, 1]], ['n', 6]]);
+    mkv('mkv', 'mkv-backoff', 3, [['t', [0, 1, 2, 3, 0, 1, 2, 3, 1]], ['s', [3, 3, 3]], ['n', 32]]);
+    for (const label of ABOVE) {
+      mkv('mkvx', label, 1, [['a', [], 0, 1], ['a', [], 1, 1], ['s', []], ['n', 1]]);
+      /* the same streams on [3, 1], whose boundary is elsewhere: no separation, gated in float too */
+      mkv('mkv', label, 1, [['a', [], 0, 3], ['a', [], 1, 1], ['a', [0], 0, 1], ['a', [0], 1, 1], ['a', [1], 0, 1], ['a', [1], 1, 1], ['s', []], ['n', 24]]);
+    }
+    /* A weight past the float range: finite for the TypeScript and the double build. */
+    mkv('mkvx', 'mkv-huge', 1, [['a', [], 0, 1e300], ['a', [], 1, 3e300], ['s', []], ['n', 16]]);
+  }
+
+  /* ---------------- stepwise matrices and weighted walks ---------------- */
+  {
+    /* sw: buildStepwiseMatrix of n states, every cell, then the stream's next draw (none taken
+     * where it throws). swd: the same with the options left out, the C++ defaults. */
+    const sw = (group, n, label, leap, repeat) => {
+      const r = rng(label);
+      const opts = group === 'swd' ? {} : { leapChance: leap, repeatPenalty: repeat };
+      const cmd = group === 'swd' ? `swd ${n} ${H(label)}` : `sw ${n} ${H(label)} ${X(leap)} ${X(repeat)}`;
+      let row;
+      try {
+        row = `${group} ${buildStepwiseMatrix(new Array(n).fill(0), r, opts).flat().map((v) => R(v)).join(' ')}`;
+      } catch {
+        row = `${group} err`;
+      }
+      add(cmd, `${row} | ${u32(r)}`);
+    };
+    for (let n = 0; n <= 9; n++) sw('sw', n, 'sw-' + n, 0.25, 0.5);
+    for (const n of [1, 5, 12]) sw('swd', n, 'swd-' + n);
+    for (const [leap, repeat] of [[0, 0], [0.1, 1], [1.7, 0.3], [0.33, 0.77], [-0.01, 0.5], [0.25, -0.01], [0.25, 1.01], [NaN, 0.5], [0.25, NaN], [Infinity, 0], [0.25, -0]]) {
+      sw('sw', 7, `sw-opts-${leap}-${repeat}`, leap, repeat);
+    }
+
+    /* ww: a stepwise matrix, then a walk over it on the same stream, with an optional gravity
+     * set (count -1 for none) and gain. */
+    const ww = (n, label, leap, repeat, start, steps, gravity, gain) => {
+      const r = rng(label);
+      const m = buildStepwiseMatrix(new Array(n).fill(0), r, { leapChance: leap, repeatPenalty: repeat });
+      const set = gravity === undefined ? undefined : new Set(gravity);
+      const out = [];
+      let s = start;
+      for (let i = 0; i < steps; i++) {
+        try {
+          s = gain === undefined ? weightedWalk(m, s, r, set) : weightedWalk(m, s, r, set, gain);
+          out.push(s);
+        } catch {
+          out.push('err');
+          break;
+        }
+      }
+      const g = gravity === undefined ? '-1' : [gravity.length, ...gravity].join(' ');
+      add(`ww ${n} ${H(label)} ${X(leap)} ${X(repeat)} ${start} ${steps} ${g} ${gain === undefined ? 'd' : X(gain)}`, `ww ${out.join(' ')} | ${u32(r)}`);
+    };
+    for (let k = 0; k < 24; k++) {
+      const n = 3 + (k % 10);
+      const d = rng('ww-shape-' + k);
+      const gravity = k % 3 === 0 ? undefined : Array.from({ length: 1 + d.int(3) }, () => d.int(n + 2));
+      const gain = k % 4 === 0 ? undefined : [0.5, 1, 2, 3.7][k % 4];
+      ww(n, 'ww-' + k, 0.1 + 0.05 * (k % 7), (k % 5) / 4, d.int(n), 64, gravity, gain);
+    }
+    ww(5, 'ww-empty-set', 0.25, 0.5, 2, 32, [], 2);
+    ww(5, 'ww-gain-nan', 0.25, 0.5, 2, 8, [1, 3], NaN);
+    ww(5, 'ww-gain-zero', 0.25, 0.5, 2, 32, [0, 1, 2, 3, 4], 0);
+    for (const start of [-1, 5, 6]) ww(5, 'ww-range-' + start, 0.25, 0.5, start, 4, undefined, undefined);
+
+    /* wwm: a walk over a matrix given cell by cell. On [1, 1] (or [1, 0.5] with the second column
+     * pulled by 2) the ABOVE streams pick the second column in the TypeScript and the double
+     * build and the first in float. */
+    const wwm = (group, label, n, cells, start, steps, gravity, gain) => {
+      const r = rng(label);
+      const m = Array.from({ length: n }, (_, i) => cells.slice(i * n, i * n + n));
+      const out = [];
+      let s = start;
+      for (let i = 0; i < steps; i++) {
+        s = weightedWalk(m, s, r, gravity === undefined ? undefined : new Set(gravity), gain);
+        out.push(s);
+      }
+      const g = gravity === undefined ? '-1' : [gravity.length, ...gravity].join(' ');
+      add(`${group} ${H(label)} ${n} ${cells.map(X).join(' ')} ${start} ${steps} ${g} ${X(gain)}`, `${group} ${out.join(' ')} | ${u32(r)}`);
+    };
+    for (const label of ABOVE) {
+      wwm('wwmx', label, 2, [1, 1, 1, 1], 0, 4, undefined, 2);
+      wwm('wwmx', label, 2, [1, 0.5, 1, 0.5], 0, 4, [1], 2);
+    }
+    wwm('wwm', 'wwm-thirds', 3, [0.1, 0.2, 0.7, 1 / 3, 1 / 3, 1 / 3, 0, 0, 1], 1, 48, [2], 1.5);
+  }
+
+  /* ---------------- rotate ---------------- */
+  {
+    const rot = (n, arr) => {
+      add(`rot ${n} ${arr.length} ${arr.join(' ')}`.trimEnd(), `rot ${rotate(arr, n).join(' ')}`.trimEnd());
+      add(`roti ${n} ${arr.length} ${arr.join(' ')}`.trimEnd(), `roti ${rotate(arr, n).join(' ')}`.trimEnd());
+    };
+    for (let len = 0; len <= 9; len++) {
+      const arr = Array.from({ length: len }, (_, i) => 10 * (i + 1));
+      for (let n = -11; n <= 11; n++) rot(n, arr);
+      for (const n of [1000000007, -1000000007, 2147483647, -2147483647]) rot(n, arr);
+    }
+  }
+
+  /* ---------------- L-systems ---------------- */
+  {
+    const lsys = (group, label, axiom, rules, gens) => {
+      const r = rng(label);
+      const ts = {};
+      const parts = [];
+      for (const [sym, rule] of Object.entries(rules)) {
+        if (typeof rule === 'string') {
+          ts[sym] = rule;
+          parts.push(`p ${H(sym)} ${H(rule)}`);
+        } else {
+          ts[sym] = rule.map(([out, weight]) => ({ out, weight }));
+          parts.push(`s ${H(sym)} ${rule.length} ${rule.map(([o, w]) => `${H(o)} ${X(w)}`).join(' ')}`);
+        }
+      }
+      add(`${group} ${H(label)} ${gens} ${H(axiom)} ${parts.length} ${parts.join(' ')}`, `${group} ${hex(lsystem(axiom, ts, gens, r))} | ${u32(r)}`);
+    };
+    for (let k = 0; k < 40; k++) {
+      const d = rng('lsys-rules-' + k);
+      const opt = () => {
+        const n = 1 + d.int(3);
+        return Array.from({ length: n }, () => ['ABC'[d.int(3)] + (d.int(3) === 0 ? '' : 'ABC+-'[d.int(5)]), 0.05 + 0.1 * d.int(10) + 0.001 * d.int(7)]);
+      };
+      const rules = { A: opt(), B: k % 4 === 0 ? 'AB' : opt(), C: opt() };
+      lsys('lsys', 'lsys-walk-' + k, ['A', 'AB', 'CAB'][k % 3], rules, 3 + (k % 4));
+    }
+    lsys('lsys', 'lsys-erase', 'ABABA', { A: [['', 0.3], ['A', 0.7]], B: 'BB' }, 4);
+    for (const label of ABOVE) lsys('lsysx', label, 'A', { A: [['X', 1], ['Y', 1]] }, 1);
+  }
+
+  /* ---------------- arpeggiator ---------------- */
+  {
+    const MODES = ['up', 'down', 'updown', 'downup', 'random', 'order'];
+    const arp = (group, mode, octaves, label, ops) => {
+      const r = rng(label);
+      const a = new Arpeggiator({ mode: MODES[mode], octaves });
+      const cmd = [group, mode, octaves, H(label)];
+      const out = [];
+      for (const op of ops) {
+        if (op[0] === 'n') {
+          cmd.push('n', op[1].length, ...op[1].map(X));
+          try {
+            a.setNotes(op[1]);
+            out.push('ok');
+          } catch {
+            out.push('err');
+          }
+        } else if (op[0] === 'x') {
+          cmd.push('x', op[1]);
+          for (let i = 0; i < op[1]; i++) {
+            try {
+              out.push(R(a.next(r)));
+            } catch {
+              out.push('err');
+            }
+          }
+        } else {
+          cmd.push('r');
+          a.reset();
+          out.push('r');
+        }
+      }
+      add(cmd.join(' '), `${group} ${out.join(' ')} | ${u32(r)}`);
+    };
+    const SETS = [[60.1, 64.3, 67.7], [72, 60, 67, 64], [60], [60, 67], [61.5, 61.5, 59.25], [48.33, 55.1, 63.7, 67.9, 70.2]];
+    for (let mode = 0; mode < 6; mode++) {
+      for (let octaves = 1; octaves <= 3; octaves++) {
+        SETS.forEach((notes, i) =>
+          arp('arp', mode, octaves, `arp-${mode}-${octaves}-${i}`, [['x', 1], ['n', notes], ['x', 13], ['n', [62.2, 65.4, 69.6, 72.8]], ['x', 9], ['r'], ['x', 4], ['n', []], ['x', 1]]),
+        );
+      }
+      /* A note that is not finite throws and leaves the held notes alone. */
+      arp('arp', mode, 2, `arp-nonfinite-${mode}`, [['n', [60, 64, 67]], ['x', 2], ['n', [60, NaN, 64]], ['x', 2], ['n', [Infinity]], ['x', 2], ['n', [-Infinity, 1]], ['x', 2]]);
+    }
+    for (const label of BELOW) arp('arpx', 4, 1, label, [['n', [60, 72]], ['x', 6]]);
+  }
+
+  /* ---------------- cellular automata, random rows ---------------- */
+  {
+    const ca = (group, rule, label) => {
+      const r = rng(label);
+      const c = new ElementaryCA(rule, 32, r);
+      const gens = [];
+      for (let g = 0; g < 6; g++) {
+        gens.push(Array.from(c.row).join(''));
+        c.step();
+      }
+      add(`${group} ${rule} ${H(label)}`, `${group} ${gens.join(' ')} | ${u32(r)}`);
+    };
+    for (const rule of [30, 90, 110, 150, 184]) for (let k = 0; k < 10; k++) ca('ca', rule, `ca-${rule}-${k}`);
+    for (const label of BELOW) ca('cax', 30, label);
+  }
+
+  /* ---------------- tempo maps ---------------- */
+  {
+    /* ops: s beat bpm (setBpm), r beat bpm (rampTo), b beat (beatToSeconds), t sec (secondsToBeat),
+     * p beat (bpmAt). */
+    const tm = (bpm, ops) => {
+      const cmd = ['tm', X(bpm)];
+      for (const op of ops) cmd.push(op[0], ...op.slice(1).map(X));
+      let t;
+      try {
+        t = new TempoMap(bpm);
+      } catch {
+        add(cmd.join(' '), 'tm err');
+        return;
+      }
+      const out = ['ok'];
+      for (const [k, a, b] of ops) {
+        if (k === 's' || k === 'r') {
+          try {
+            if (k === 's') t.setBpm(a, b);
+            else t.rampTo(a, b);
+            out.push('ok');
+          } catch {
+            out.push('err');
+          }
+        } else if (k === 'b') {
+          out.push(R(t.beatToSeconds(a), 'm'));
+        } else if (k === 't') {
+          out.push(R(t.secondsToBeat(a), 'm'));
+        } else {
+          out.push(R(t.bpmAt(a)));
+        }
+      }
+      add(cmd.join(' '), `tm ${out.join(' ')}`);
+    };
+    const QUERIES = [];
+    for (let b = -2; b <= 24; b += 1.7) QUERIES.push(['b', b], ['p', b]);
+    for (let s = -1; s <= 20; s += 1.3) QUERIES.push(['t', s]);
+    for (const v of [NaN, Infinity, -Infinity]) QUERIES.push(['b', v], ['p', v]);
+    QUERIES.push(['t', Infinity], ['t', -Infinity]);
+    /* secondsToBeat(NaN) is asked of maps with two points or more only: on a map of one point the
+     * TypeScript reads points[1] and throws a TypeError, where the C++ answers NaN. */
+    const NAN_SECONDS = [['t', NaN]];
+    /* The ledger's probe: both edits throw, so two beats at 120 are one second. */
+    tm(120, [['s', NaN, 90], ['r', 4, Infinity], ['b', 2], ['b', 0], ['t', 1], ['p', 3]]);
+    for (const bpm of [NaN, 0, -0, -5, Infinity, -Infinity]) tm(bpm, [['b', 1]]);
+    tm(1e-300, [['b', 1]]);
+    const BAD_EDITS = [[NaN, 90], [Infinity, 90], [-Infinity, 90], [4, NaN], [4, Infinity], [4, -Infinity], [4, 0], [4, -0], [4, -60], [NaN, NaN]];
+    for (const k of ['s', 'r']) tm(100, [...BAD_EDITS.map(([b, v]) => [k, b, v]), ...QUERIES]);
+    tm(97.3, [['r', 8, 160], ['s', 12, 80], ['r', 20, 140], ['s', NaN, 30], ['r', -3, 70], ...QUERIES, ...NAN_SECONDS]);
+    tm(140, [['s', 4, 140], ['r', 6, 90], ['r', 6.5, 200], ['s', 0, 60], ['r', Infinity, 1], ...QUERIES, ...NAN_SECONDS]);
+  }
+
   return { cmds, rows };
 }
 
@@ -943,6 +1349,11 @@ const ref = await withMusl(() => gen());
 const v8 = gen();
 const input = ref.cmds.join('\n') + '\n';
 
+/* Rows whose draw was chosen to land between a float and its double (ABOVE and BELOW in gen()):
+ * the double builds are held to them like every other row, the float build only reports how many
+ * of them it plays differently, which should be all of them. */
+const FLOAT_SEPARATED = new Set(['mkvx', 'lsysx', 'arpx', 'cax', 'wwmx']);
+
 let failed = false;
 console.log(`value parity, theory and sequencing part 2: C++${WASM ? ' (WebAssembly)' : ''} against the TypeScript`);
 for (const real of REALS) {
@@ -953,6 +1364,8 @@ for (const real of REALS) {
   const bad = [];
   let v8Diff = 0;
   const v8Groups = {};
+  let separated = 0;
+  let separatedRows = 0;
   for (let i = 0; i < ref.rows.length; i++) {
     const js = ref.rows[i];
     const c = cpp[i] ?? '<missing>';
@@ -962,8 +1375,13 @@ for (const real of REALS) {
     /* Exact means every value bit-identical, the frequency tail through bellows::Tuning included. */
     const norm = (r) => r.replace(/ [mf]([0-9a-f]{16})/g, ' x$1');
     if (norm(c) === norm(js)) groups[g].exact++;
-    const why = compareRow(c, js, real, stats);
-    if (why) {
+    const separatedRow = real === 'float' && FLOAT_SEPARATED.has(g);
+    /* a separated row's float figures would only report the separation, so they stay out of stats */
+    const why = compareRow(c, js, real, separatedRow ? { floatRel: 0, tuningRel: 0, maxUlp: 0, libmTokens: 0, libmErr: 0 } : stats);
+    if (separatedRow) {
+      separatedRows++;
+      if (why) separated++;
+    } else if (why) {
       groups[g].bad++;
       bad.push({ i, why, cmd: ref.cmds[i], cpp: c, js });
     }
@@ -989,6 +1407,7 @@ for (const real of REALS) {
   console.log(`${total} rows, ${exact} bit-identical, ${bad.length} failing`);
   if (real === 'float') console.log(`largest relative difference of a real: ${stats.floatRel.toExponential(2)}`);
   if (real === 'float') console.log(`frequencies through bellows::Tuning: largest relative difference ${stats.tuningRel.toExponential(2)} (gate ${FLOAT_REL})`);
+  if (real === 'float') console.log(`rows drawn between a float and its double (not gated in float): ${separated} of ${separatedRows} play differently`);
   if (real === 'double' && !WASM) {
     console.log(`libm-marked values not bit-identical: ${stats.libmTokens}, largest ${stats.maxUlp} ulp, ${stats.libmErr.toExponential(2)} of max(1, |v|)`);
   }
