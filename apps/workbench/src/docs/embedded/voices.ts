@@ -85,7 +85,7 @@ Here is why it is worth a header. Measured on Cortex-M7, playing one kick:
 | --- | --- | --- |
 | \`Kick\` used directly | 3760 B | 1100 B |
 | through \`Bank<Kick>\` with a runtime index | 3760 B | 1104 B |
-| through a string-keyed registry of five engines | 30488 B | 30872 B |
+| through a string-keyed registry of five engines | 30568 B | 30872 B |
 
 8.1 times the flash and 28.1 times the RAM, for the same sound. The bank costs four bytes of RAM against using the class directly, and not one byte of flash.
 

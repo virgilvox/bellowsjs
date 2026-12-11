@@ -481,6 +481,39 @@ const OUTPUTS_ROWS = [
   { marker: '| `p10_e15_piezo` plus the piezo voicing |', sketch: 'p10_e15_piezo', cols: ['flash', 'ram'] },
 ];
 
+/* The site's embedded pages that quote the size report. All five went
+ * stale on 2026-12-10 when the parity fixes moved the sketches, while every
+ * document this file already read was brought up to date, because nothing
+ * here read them. The markers carry the backslashes the template literals
+ * escape their backticks with. */
+const WIRING_ROWS = [
+  { marker: '| the shared patch |', sketch: 'p9_e10_chord', cols: ['flash', 'ram'] },
+  { marker: '| plus the piezo voicing |', sketch: 'p10_e15_piezo', cols: ['flash', 'ram'] },
+];
+const PROGRAM_SHAPE_ROWS = [
+  { marker: '| \\`Kick\\` used directly |', sketch: 's1_kick', cols: ['flash', 'ram'] },
+  { marker: '| through \\`Bank<Kick>\\`, dispatched by runtime index |', sketch: 's9b_bank1', cols: ['flash', 'ram'] },
+  { marker: '| through a string-keyed registry of five engines |', sketch: 's6_registry', cols: ['flash', 'ram'] },
+];
+const EMBEDDED_VOICES_ROWS = [
+  { marker: '| \\`Kick\\` used directly |', sketch: 's1_kick', cols: ['flash', 'ram'] },
+  { marker: '| through \\`Bank<Kick>\\` with a runtime index |', sketch: 's9b_bank1', cols: ['flash', 'ram'] },
+  { marker: '| through a string-keyed registry of five engines |', sketch: 's6_registry', cols: ['flash', 'ram'] },
+];
+/* Two rows publish one figure of the pair, so they compare one column. */
+const ENGINES_ROWS = [
+  ['Kick', 's1_kick', ['flash', 'ram']],
+  ['Tube<80>', 's9g_tube', ['flash', 'ram']],
+  ['Fm', 's9c_fm', ['flash', 'ram']],
+  ['Modal', 's9d_modal', ['flash', 'ram']],
+  ['Pluck<20>', 's3_pluck', ['flash', 'ram']],
+  ['Pluck<80>', 's3b_pluck_small', ['ram']],
+  ['WestCoast', 's9e_westcoast', ['flash', 'ram']],
+  ['Formant', 's9f_formant', ['flash', 'ram']],
+  ['Va', 's4_va', ['flash']],
+].map(([name, sketch, cols]) => ({ marker: `| \\\`${name}\\\` | \\\`${sketch}\\\` |`, sketch, cols }));
+ENGINES_ROWS.push({ marker: '| \\`Kick\\` + \\`Snare\\` + \\`Hat\\` | \\`s2_kit\\` |', sketch: 's2_kit', cols: ['flash', 'ram'] });
+
 /* examples/README.md. Same five logic headers the p4 to p8 sketches
  * compile, and the file says so in a paragraph that was true while four of
  * its five rows had drifted anyway.
@@ -575,6 +608,12 @@ const DOCS = [
   /* A caption in the playground, which is prose a visitor reads rather than a
    * comment, and which quotes the run in full. */
   { path: join(REPO, 'apps', 'workbench', 'src', 'lib', 'sim', 'voices.ts'), label: 'apps/workbench voices.ts', rows: [], code: true },
+  /* The embedded pages with size figures, added 2026-12-10 (see WIRING_ROWS). */
+  { path: join(REPO, 'apps', 'workbench', 'src', 'docs', 'embedded', 'engines.ts'), label: 'apps/workbench engines.ts', rows: ENGINES_ROWS, code: true },
+  { path: join(REPO, 'apps', 'workbench', 'src', 'docs', 'embedded', 'effects.ts'), label: 'apps/workbench effects.ts', rows: [], code: true },
+  { path: join(REPO, 'apps', 'workbench', 'src', 'docs', 'embedded', 'voices.ts'), label: 'apps/workbench embedded voices.ts', rows: EMBEDDED_VOICES_ROWS, code: true },
+  { path: join(REPO, 'apps', 'workbench', 'src', 'docs', 'embedded', 'program-shape.ts'), label: 'apps/workbench program-shape.ts', rows: PROGRAM_SHAPE_ROWS, code: true },
+  { path: join(REPO, 'apps', 'workbench', 'src', 'docs', 'embedded', 'output-and-wiring.ts'), label: 'apps/workbench output-and-wiring.ts', rows: WIRING_ROWS, code: true },
 ];
 
 /*
@@ -1375,6 +1414,100 @@ PROSE.push({
   re: /The first read ([\d.]+) to ([\d.]+) percent with a ([\d.]+) percent maximum/,
   gets: [() => getHardwareCpu().first.lo, () => getHardwareCpu().first.hi, () => getHardwareCpu().first.max],
   exact: true,
+});
+
+/* The cost of the piezo voicing is the difference of two rows, written
+ * under the table in two places that nothing compared until 2026-12-10. */
+const piezoOver = (col) => value('p10_e15_piezo', col) - value('p9_e10_chord', col);
+PROSE.push({
+  doc: 'examples/OUTPUTS.md',
+  re: /costs (\d+) B of flash and (\d+) B of RAM on top of the patch/,
+  gets: [() => piezoOver('flash'), () => piezoOver('ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench output-and-wiring.ts',
+  re: /cost (\d+) B of flash and (\d+) B of RAM on top of the patch/,
+  gets: [() => piezoOver('flash'), () => piezoOver('ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench embedded voices.ts',
+  re: /([\d.]+) times the flash and ([\d.]+) times the RAM, for the same sound/,
+  gets: [
+    () => value('s6_registry', 'flash') / value('s1_kick', 'flash'),
+    () => value('s6_registry', 'ram') / value('s1_kick', 'ram'),
+  ],
+});
+PROSE.push({
+  doc: 'apps/workbench embedded voices.ts',
+  re: /a one-oscillator sketch goes from (\d+) bytes to (\d+)/,
+  gets: [() => value('s10a_osc_runtime', 'flash'), () => value('s10b_osc_saw', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench embedded voices.ts',
+  re: /and renders: (\d+) bytes of flash, (\d+) bytes of RAM/,
+  gets: [() => value('s9n_kernel', 'flash'), () => value('s9n_kernel', 'ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench effects.ts',
+  re: /buffer is \d+ of (\d+) bytes/,
+  gets: [() => value('s5_all', 'ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench effects.ts',
+  re: /07_Workstation\\` uses (\d+) bytes of RAM/,
+  gets: [() => value('p11_e7_workstation', 'ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /the largest engine in the library at (\d+) bytes, and (\d+) of those are the band-limited step tables/,
+  gets: [() => value('s4_va', 'flash'), () => syms.s4_va.tables],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /never touches the band-limited tables\. It is (\d+) bytes/,
+  gets: [() => value('s9c_fm', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /the whole thing is (\d+) bytes/,
+  gets: [() => value('s9d_modal', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /At (\d+) bytes this is the second most expensive engine/,
+  gets: [() => value('s9f_formant', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /residual tables are (\d+) bytes of/,
+  gets: [() => syms.s4_va.tables],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /One VA voice is (\d+) bytes and eight VA voices plus an EQ and a 250 ms delay \(\\`p2_poly8\\`\) is (\d+)/,
+  gets: [() => value('s4_va', 'flash'), () => value('p2_poly8', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /p2_poly8\\` is (\d+) bytes of RAM\. Subtract (\d+) of harness/,
+  gets: [() => value('p2_poly8', 'ram'), () => value('s0_baseline', 'ram')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /That is why \\`WestCoast\\` is (\d+) bytes and \\`Formant\\`, which chooses its shape from a parameter, is (\d+)/,
+  gets: [() => value('s9e_westcoast', 'flash'), () => value('s9f_formant', 'flash')],
+});
+PROSE.push({
+  doc: 'apps/workbench engines.ts',
+  re: /takes \\`s1_kick\\` from (\d+) to (\d+) bytes, \\`s3_pluck\\` from (\d+) to (\d+), and \\`s4_va\\` from (\d+) to (\d+)/,
+  gets: [
+    () => value('s1_kick', 'flash'),
+    () => value('s1_kick', 'flashFm'),
+    () => value('s3_pluck', 'flash'),
+    () => value('s3_pluck', 'flashFm'),
+    () => value('s4_va', 'flash'),
+    () => value('s4_va', 'flashFm'),
+  ],
 });
 
 /* This file's own figure count, quoted in two documents that tell a reader

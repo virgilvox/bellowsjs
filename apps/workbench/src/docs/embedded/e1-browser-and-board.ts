@@ -38,7 +38,7 @@ Three harnesses run on every commit.
 
 ## Why the audio is not bit-identical, and why that is fine
 
-The PRNG is bit-exact. So is the effect input, and so is every one of the 428 value rows. The audio is not, and cannot be: the browser computes in double and the board computes in float. A 32-bit float has about seven decimal digits where a double has fifteen, and every filter, every envelope and every oscillator accumulates that difference slightly differently.
+The PRNG is bit-exact. So is the effect input, and so is every one of the 428 value rows. The audio is not, and cannot be: the browser computes in double and the board computes in float. A 32-bit float has about seven decimal digits where a double has fifteen, and every filter, every envelope and every oscillator accumulates that difference slightly differently. The same headers built with \`BELLOWS_REAL=double\`, as the WebAssembly package builds them, do play the browser's samples; a board builds float because a double can cost it several times as much.
 
 What matters is the size of the difference and whether it grows. A relative RMS around 1e-4 is roughly 80 dB down, which is below the noise floor of the converter you are listening through.
 
@@ -54,7 +54,7 @@ Being exact about this, because the temptation is to let a strong measurement st
 
 **The sketch is not compared.** Codec setup, pin configuration and the audio library's scheduling are outside all of this. Only the program logic is compared.
 
-**Nothing has been compared by ear.** Forty-one rows and a thousand preset values are a strong position and they are not the same as somebody having listened to both and agreed.
+**Nothing has been compared by ear.** Forty-two rows and a thousand preset values are a strong position and they are not the same as somebody having listened to both and agreed.
 
 ## What that buys you
 

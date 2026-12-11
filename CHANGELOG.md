@@ -67,11 +67,21 @@ changes.
   (`SetHighFreq`) and in the module, in both builds. A board compiles it only with
   `BELLOWS_BOUNDED_HIGH_FREQ=1`, since it costs every oscillator 36 bytes of RAM and a sketch 1 to
   5 KB of flash; bellows-wasm builds it on.
+- **More of the library in C++.** bellows-embedded gains the analysis suite
+  (`analysis/pitch.h`, `onset.h`, `chroma.h`, `loudness.h`, `descriptors.h`, `formants.h`), the
+  resonator (`dsp/resonator.h`), progressions, voice leading and Scala (`theory/progressions.h`,
+  `voicelead.h`, `scala.h`), patterns, musical time and the transport (`seq/pattern.h`, `time.h`,
+  `transport.h`), and the WAV, MIDI file, SF2 and SFZ readers with the SoundFont bridge
+  (`io/wav.h`, `midifile.h`, `sf2.h`, `sfz.h`, `soundfont.h`), over a shared JavaScript number
+  parser (`core/jsnum.h`). Built double they give the TypeScript's values bit for bit: 23 analysis
+  rows, 23,447 theory and sequencing rows, 319,727 lines of parsed files. bellows-wasm does not
+  ship them.
 - **Above 192 kHz the module declines.** Its buffers are sized for 192 kHz, and above that the
   limiter, chorus, flanger, the compressor's longest lookahead and the string, pluck and tube low
-  notes broke. A voice or
-  effect asked for at a higher rate is now the TypeScript's, and the WebAssembly kernel declines
-  the rate so KernelEngine runs, bit for bit as without the plugin.
+  notes broke. A voice or effect asked for at a higher rate is now the TypeScript's, through the
+  hook's `builtinEngine` and `builtinEffect` (so with this bellowsjs; under 0.5.2 the per-unit
+  mode throws there), and the WebAssembly kernel declines the rate so KernelEngine runs, bit for
+  bit as without the plugin.
 - **The float build is the library as it was**, checked by hashing every unit's output at three
   rates before and after: identical, but for the BLEP tables, which the generator now writes at
   seventeen digits. Rounded through nine-digit decimals, 40 of their 4098 entries had landed one
@@ -88,6 +98,8 @@ changes.
   time lands exactly and stays within a few hundredths of a sample of the TypeScript on the way.
   About 450 bytes of flash on a sketch with a delay.
 - **`Filter` (C++): a second `Init` starts over.** It left the Svf modes and state of the first.
+- **`Adsr` (C++) ignores a call with a non-finite time**, as the TypeScript's `set()` does, and a
+  NaN time takes the instant branch as the TypeScript's `coef()` does.
 - **ESP32-S3 (and the Cortex-M4) skip two library calls.** `fm::Floor` and `fm::Ceil` floor
   through an integer conversion where the FPU has no rounding instruction, with exactly floorf's
   results (gated on 4 million inputs), and replace `floorf` in the fast sine and 2^x, the

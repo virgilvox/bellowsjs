@@ -96,7 +96,7 @@ Cortex-M7 at `-Os` with `--gc-sections`, library only, four voices with a
 | `p10_e15_piezo` plus the piezo voicing | 14448 B | 122164 B |
 
 So the piezo chain (two cascaded highpasses, a bell and a true-peak
-limiter) costs 7144 B of flash and 5292 B of RAM on top of the patch it
+limiter) costs 7632 B of flash and 5304 B of RAM on top of the patch it
 voices. Almost all of that RAM is the limiter's lookahead.
 
 ## What builds means

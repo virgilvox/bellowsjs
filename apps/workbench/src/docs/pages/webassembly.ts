@@ -55,7 +55,7 @@ const ts = b.voice('va');
 const wasm = b.voice('wasm-va');   // the same params, the same seed
 \`\`\`
 
-Without the option, each unit registers as \`wasm-\` plus its id (\`wasm-va\`, \`wasm-plate\`) and plays inside the TypeScript kernel, for listening to the two side by side. \`bellowsWasm({ replace: true })\` registers them under the TypeScript ids instead. This mode can be added after boot with \`await b.use(bellowsWasm())\`. The sampler is the exception: it plays registered banks, so it runs in the module only in kernel mode.
+Without the option, each unit registers as \`wasm-\` plus its id (\`wasm-va\`, \`wasm-plate\`) and plays inside the TypeScript kernel, for listening to the two side by side. \`bellowsWasm({ replace: true })\` registers them under the TypeScript ids instead. This mode can be added after boot with \`await b.use(bellowsWasm())\`. The sampler is the exception: it plays registered banks, so it runs in the module only in kernel mode. Above 192 kHz a unit asked for in this mode is the TypeScript's with bellowsjs 0.5.3 or later; with 0.5.2, creating it throws.
 
 ## On the calling thread
 

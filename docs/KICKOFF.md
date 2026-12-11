@@ -165,8 +165,8 @@ THE RULES THAT MATTER HERE, learned by being burned:
   engine does NOT use the fixed-point phase accumulator, every example does NOT
   call `AudioMemory()` last, and the reference DOES say what each engine is for.
 - Numbers in documents rot exactly like generated files.
-  `node tools/check-docs.mjs --check` is the control, and it now covers 547
-  figures across 14 documents. Note that only the copy of that number lower
+  `node tools/check-docs.mjs --check` is the control, and it now covers 611
+  figures across 19 documents. Note that only the copy of that number lower
   down this file is machine-checked: the gate matches per line, and this
   copy is wrapped, so it has to be edited by hand.
 - A wrong engine parameter name is silent at every layer of the browser
@@ -197,7 +197,7 @@ THE RULES THAT MATTER HERE, learned by being burned:
 VERIFY, and none of these is optional:
 
 ```
-npm test -w packages/bellows                        1402 tests in 93 files, all green
+npm test -w packages/bellows                        1485 tests in 100 files, all green
 npx tsc --noEmit -p packages/bellows                clean, and it covers the TESTS,
                                                     which the build's tsconfig does not
 npx vue-tsc --noEmit -p apps/workbench              clean
@@ -227,15 +227,28 @@ npm run build -w packages/bellows
 cd packages/bellows-embedded && npm run parity:check     42 rows, prng exactly 0
 cd packages/bellows-embedded && npm run tables:check     428 value rows
 cd packages/bellows-embedded && npm run presets:check    50 presets, 1054 values
-cd packages/bellows-embedded && npm run params:check     158 defaults, 26 units
+cd packages/bellows-embedded && npm run params:check     243 defaults, 44 units
 cd packages/bellows-embedded && npm run ratecheck        9 templates size off the macro
 cd packages/bellows-embedded && npm run fastmath         the polynomial approximations
 cd packages/bellows-embedded && npm run memsafety        ASan and UBSan, 8 rates
 cd packages/bellows-embedded && npm run memsafety:fastmath
+cd packages/bellows-embedded && npm run fastmath:xtensa  the Xtensa floor and reciprocal paths
+cd packages/bellows-embedded && npm run memsafety:xtensa
+cd packages/bellows-embedded && npm run theory2:check    23,447 theory and sequencing rows
+cd packages/bellows-embedded && npm run io:check         319,727 lines of parsed files
+cd packages/bellows-embedded && npm run io:asan          the readers under ASan and UBSan
 cd packages/bellows-embedded && node tools/gen-tables.mjs --check
 cd packages/bellows-embedded && node tools/check-docs.mjs --check
 cd packages/bellows-embedded && npm run check:package     both published artifacts
 cd packages/bellows-embedded && npm run check:esp32c3     the ESP32-C3 adapter's target guard
+
+# The WebAssembly module, built double. Needs clang with a wasm32 target and
+# runs from the repo root.
+npm run gen:check -w packages/bellows-wasm          its two generated tables match the ParamSpecs
+npm test -w packages/bellows-wasm                   83 unit rows, 32 kernel cases, 23 analysis rows
+npm run theory2:wasm -w packages/bellows-embedded   every row identical to the TypeScript
+npm run io:wasm -w packages/bellows-embedded        every line identical to the TypeScript
+npm run test:float -w packages/bellows-wasm         the float build still hashes as it did
 ```
 
 Those six embedded lines from `params:check` down to `memsafety:fastmath` were in `ci.yml`
@@ -366,9 +379,9 @@ TRAPS THAT WILL BITE YOU, in the order they are likely to
    DSP. This has already happened once. CI would catch it if CI ran.
 2. Every documented number rots. A change moves a sketch and the tables quoting it are left
    behind; that happened four times in one session, and a second audit then found sixteen more.
-   node tools/check-docs.mjs --check is the control, and it now covers 547 figures across
+   node tools/check-docs.mjs --check is the control, and it now covers 611 figures across
    docs/HARDWARE.md, the embedded README, examples/README.md, docs/HANDOFF.md, docs/ENGINEERING.md,
-   this file, both top-level READMEs and two of the site's TypeScript pages, against the size report, the sketch symbol tables, parity, tables, fastmath and
+   this file, both top-level READMEs and ten of the site's TypeScript files, against the size report, the sketch symbol tables, parity, tables, fastmath and
    vitest list.
    It does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board
    capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release
@@ -528,7 +541,7 @@ VERIFY. This short list belongs to the objective above and is NOT the full block
 current one is under "VERIFY, and none of these is optional" near the top of this file, and
 it is roughly twice as long. This one carried "34 audio rows" until 2026-08-21, a figure two
 sessions stale, which is what a second copy of a verify list is for.
-  npm test -w packages/bellows                          1402 tests in 93 files
+  npm test -w packages/bellows                          1485 tests in 100 files
   npm run typecheck -w apps/workbench                   vue-tsc
   npm run check:examples -w apps/workbench              the 49 site examples still resolve
   npm run gen:sim -w apps/workbench && git diff --exit-code -- apps/workbench/src/lib/sim/sources.gen.ts

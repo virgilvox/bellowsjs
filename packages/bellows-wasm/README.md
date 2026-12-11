@@ -115,9 +115,11 @@ registered for an id the module carries, and "foreign" otherwise.
 
 Templates sized by a sample rate are built at 192 kHz, so one module serves every rate a
 browser runs at, and each unit takes its timing from the rate it is created with. Above 192 kHz
-(`bw_max_rate`) the module declines: a voice or effect asked for there is the TypeScript's, through
-the hook's `builtinEngine` and `builtinEffect`, and the kernel throws at construction so the
-calling thread runs KernelEngine. A param that is not finite at creation is dropped, as the
+(`bw_max_rate`) the module declines. With bellowsjs 0.5.3 or later a voice or effect asked for
+there is the TypeScript's, through the hook's `builtinEngine` and `builtinEffect`; with 0.5.2 or
+earlier, in the per-unit mode, creating it throws. The module's kernel declines in every version:
+the worklet processor runs KernelEngine in its place, and on the calling thread the plugin's
+factory returns a KernelEngine. A param that is not finite at creation is dropped, as the
 TypeScript's voice pool drops it, and the unit takes its default. A sample bank
 is shared by every channel made on it, as the sampler's round-robin counter is shared in the
 TypeScript; registering an id again makes a new bank and leaves the old one to the channels
@@ -144,6 +146,8 @@ cd packages/bellows && npx vite-node ../bellows-wasm/test/<file>
   fastmath.mjs        the double build's pow shapes (PowTwo, CentsRatio, ...) against Math.pow
   westcoast-dsp.mjs   the west coast gate's cutoff and level at every control tick
   filters-dsp.mjs     the filters fed non-finite settings and samples
+  analysis.mjs        bellows-embedded's analysis headers and resonator against src/analysis and
+                      dsp/resonator.ts, 23 rows, exact with the TypeScript on musl
   float-identity.mjs  every unit row rendered by the float build, hashed
   bench.mjs           time per second of audio: TypeScript, per-unit plugin, module kernel
 node tools/browser-test.mjs           headless Chrome, through the worklet, against Node
