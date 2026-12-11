@@ -136,16 +136,17 @@ here. bellows-wasm goes to 1.0.0 with it, with the peer `bellowsjs ^1.0.0`, and 
   `BELLOWS_REAL` (float by default): built double, every unit computes in double where the
   TypeScript does and rounds to float exactly where the TypeScript writes a Float32Array, with the
   TypeScript's phase accumulators, tables, constants, smoother and sample positions. bellows-wasm
-  builds it double and passes every value across its ABI as f64, so 79 of its 83 unit rows, its
-  kernel on every score but the whole-mix one, its banks and its FFT give the TypeScript's
+  builds it double and passes every value across its ABI as f64, so 145 of its 151 unit rows,
+  its kernel on every score but the whole-mix one, its banks and its FFT give the TypeScript's
   samples bit for bit, and its STFT on every row but one (the 2048/512 transform with the odd
   bins zeroed, 2.2e-19 of full scale). What is left is libm's last bit, V8's against musl's: at
-  most 1e-12 on a unit row and 3.5e-9 on the whole mix (the harmonic engine's Math.pow through a
-  feedback delay network), and every one of them is identical with the TypeScript computing
-  through musl. Its parity gates are exact. Modal went from 1.6e-2 to identical, west coast from
-  1.1e-2, the VA from 2.5e-3. The module is about 610 KiB, stripped of names at link time. Through the
-  kernel a whole mix ran 1.4 to 1.6 times as fast as the TypeScript on one Apple machine (the
-  bellows-wasm README has the figures).
+  most 1e-12 on a gated unit row and 3.5e-9 on the whole mix (the harmonic engine's Math.pow
+  through a feedback delay network), and more only in a ladder filter driven hard enough to be
+  chaotic, where that last bit grows. Every one of them is identical with the TypeScript
+  computing through musl. Its parity gates are exact. Modal went from 1.6e-2 to identical, west
+  coast from 1.1e-2, the VA from 2.5e-3. The module is about 610 KiB, stripped of names at link
+  time. Through the kernel a whole mix ran 1.4 to 1.6 times as fast as the TypeScript on one
+  Apple machine (the bellows-wasm README has the figures).
 - **Every pow is musl's pow.** clang at -O2 turned `pow(2, x)` into `exp2(x)`, which differs from
   pow in the last bit on about one argument in ten, so the double build's PowTwo, CentsRatio and
   SemisRatio did not compute what Math.pow computes. The wasm build passes `-fno-builtin-pow`.

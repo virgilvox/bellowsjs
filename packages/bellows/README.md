@@ -4,6 +4,8 @@ A browser-native audio engine for synthesis, samples, sequencing, analysis, and 
 
 The name: a bellows is the air mover of the forge. Every forge needs one.
 
+https://bellows.live
+
 ```js
 import { play } from 'bellowsjs';
 play('pluck', 'C4');
@@ -164,7 +166,7 @@ b.inputChannel(1).fx(['filter', { type: 9, cutoff: 800, resonance: 0.6 }], 'plat
 
 ## Upgrading to 1.0.0
 
-A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" above). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
+A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" below). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
 
 ## Upgrading to 0.5.0
 
@@ -290,7 +292,7 @@ npm run dev           # the workbench app (Vue), live against library source
 npm run build         # library build including the worklet bundle
 ```
 
-The workbench app doubles as the documentation: a generative bench showing every engine swappable mid-piece, and a code mode of runnable, editable examples covering the entire API.
+The workbench app is also the documentation site, https://bellows.live: the docs, a generative bench showing every engine swappable mid-piece, an instrument page, a code mode of runnable, editable examples covering the entire API, the LLM reference, and an embedded playground that plays the microcontroller examples in the browser through the same DSP.
 
 ## Acknowledgements
 

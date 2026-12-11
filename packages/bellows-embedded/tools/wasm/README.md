@@ -7,6 +7,8 @@ parity gates the native build answers to.
 npm run parity:wasm     audio parity, every row, gated
 npm run tables:wasm     theory, sequencing and MIDI tables, exact
 npm run presets:wasm    the 50 instrument presets, every value
+npm run theory2:wasm    progressions, voice leading, Scala, patterns, musical time, the transport
+npm run io:wasm         the WAV, MIDI file, SF2 and SFZ readers, line by line
 npm run bench:wasm      time per second of audio, WebAssembly against the TypeScript
 npm run bench           the same against the native build
 ```
@@ -44,13 +46,15 @@ has nothing to run on here. `Bellows.h` and each header compile to wasm32 with
 `BELLOWS_FAST_MATH` at 0 and at 1, `Bank` instantiated, and `test/parity/fastmath_test.cpp`
 prints the same accuracy table under WebAssembly as natively.
 
-Against the TypeScript, as of this writing:
+Against the TypeScript, measured 2026-12-11:
 
 | suite | rows | result |
 | --- | --- | --- |
 | audio parity | 42: the PRNG, tuning, 17 engine rows, 4 effect-input rows, 18 effect rows, the kernel | all pass |
-| tables | 428: euclid, scales, chords, notes, arp, automata, L-system, Markov, tempo map, MIDI | 0 mismatched |
+| tables | 6349: euclid, scales and their methods, chords, notes, arp, automata, L-system, Markov, tempo map, 4113 MIDI parser rows | 0 mismatched |
 | presets | 50 presets, 1059 values | 0 failures |
+| theory2 | 33,860 rows, in the double build | every one bit-identical |
+| io | 319,727 lines of parsed files, in the double build | every one bit-identical |
 
 The PRNG and the four effect-input rows are exact under WebAssembly as they are natively. Most
 other rows read the same as the native build to three figures. Nine differ in the third

@@ -400,6 +400,21 @@ registerVoice();
 | \`bellows-voice/engine\` | \`vocalEngine\`, \`registerVoice()\`, the glottal source: the DSP on this thread | about 26 KB |
 | \`bellows-voice/view\` | \`TractModel\`: the mouth, for drawing | shares the engine's geometry |
 | \`bellows-voice/worklet.js\` | the plugin script as a file, for a host whose CSP blocks blob: URLs (\`{ ...voice, workletUrl }\`) | |
+| \`bellows-voice/wasm\` | \`voiceWasm\`: the same engine compiled to WebAssembly, a plugin that takes \`voice\`'s place | about 97 KB, the module inline |
+
+## In WebAssembly
+
+bellowsjs 1.0 plays its kernel in [WebAssembly](/docs/webassembly), and the voice plays inside it in JavaScript, at the point the TypeScript kernel would call it. From bellows-voice 0.9 the voice has a WebAssembly build of its own, \`voiceWasm\`, compiled from its C++ port. It takes \`voice\`'s place, and \`singer()\`, \`sing()\`, \`speak()\` and the mouth work unchanged:
+
+\`\`\`js
+import { voice, singer } from 'bellows-voice';
+import { voiceWasm } from 'bellows-voice/wasm';
+
+const b = await Bellows.boot({ plugins: [voice, voiceWasm] });
+singer(b, 'narrator-female').speak('Hello from WebAssembly.');
+\`\`\`
+
+Listed after \`voice\`, it hands any rate it cannot play (it plays 3 to 192 kHz) back to the TypeScript engine. On one machine it rendered two singers 2.7 times as fast as the TypeScript in Chrome. With both computing their sines and exponentials through the same library, its samples are the TypeScript engine's; in a browser, where V8's \`Math\` and the module's libm differ in the last bit of some results, they differ by 2e-13 to 1.4e-4 relative. The [bellows-voice README](https://github.com/virgilvox/bellows-voice#webassembly) has the sizes and the details.
 
 ## Measured against people
 

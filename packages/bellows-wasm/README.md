@@ -62,9 +62,9 @@ npm install bellowsjs bellows-wasm
 
 ## What it carries
 
-18 engines: va, fm, additive, wavetable, kick, snare, hat, clap, tom, noise, pluck, string, tube,
-modal, westcoast, formant, granular, harmonic, and the sampler, which plays the banks a page
-registers (`sampler:<id>`, and `granular:<id>` for grain banks). 25 effects: delay, tapeDelay,
+18 engines and the sampler. The engines: va, fm, additive, wavetable, kick, snare, hat, clap, tom,
+noise, pluck, string, tube, modal, westcoast, formant, granular, harmonic. The sampler plays the
+banks a page registers (`sampler:<id>`, and `granular:<id>` for grain banks). 25 effects: delay, tapeDelay,
 multitap, fdn, plate, compressor, limiter, gate, transient, chorus, flanger, phaser, tremolo,
 autopan, ringmod, freqshift, eq, saturator, filter, pitchshift, freeze, blur, robot, whisper,
 denoise. That is every unit bellowsjs 1.0 registers. The singing voice lives in bellows-voice
@@ -72,7 +72,7 @@ and plays in JavaScript.
 
 The module is 610 KiB, 52 percent of it the wavetable morph table (320 KiB) at the 2048 points
 the TypeScript plays (bellows-embedded ships 512 to fit a small part's flash), stripped of names
-at link time; 320 KiB gzipped, 217 KiB with brotli. The plugin carries it as base64, 918 KiB,
+at link time; 319 KiB gzipped, 217 KiB with brotli. The plugin carries it as base64, 918 KiB,
 because a plugin is one script that `addModule()` runs with no fetch. Its only imports are
 the kernel's six callbacks into JavaScript; the C library it needs is `src/rt.c`, an allocator
 with per-size free lists, and libm comes from compiler-builtins at link time.

@@ -57,6 +57,20 @@ Prepared on `main` and NOT published or pushed, waiting for the owner's explicit
   TypeScript; the docs claimed 1.8 to 6.6 times on the effects, and the measured range is about
   even to 5.8. The claims now quote what was measured.
 - The full VERIFY block (docs/KICKOFF.md, now matching CI step for step) passes on the release tree.
+- **Every code block in the docs compiles.** The 137 JavaScript blocks in the READMEs (both
+  repositories), the changelogs and the site's pages were type-checked against the 1.0.0
+  tarball, bellows-voice and bellows-wasm, with names a page defines in an earlier block stubbed.
+  Every method, option and import resolves. Nothing gates this yet (`check-examples.mjs` covers
+  only Code mode, and the harness was a scratch script); a `check:snippets` doing the same in CI
+  is a worthwhile follow-up.
+- **Docs brought to the tree**: the root README's effects list (the filter), its repository
+  layout and site description, the npm README's link to the site, the embedded README's layout
+  (timestretch, wavetable_build, presets, the tools), the wasm build README's suites and counts
+  (tables 428 to 6349 rows, theory2 and io added), the changelog's parity counts (145 of 151 unit
+  rows), the site's PlatformIO pin, and `voiceWasm` on the site's singing page.
+- **The monorepo git URL installs in PlatformIO.** `lib_deps =
+  https://github.com/virgilvox/bellowsjs.git#main` found `packages/bellows-embedded/library.json`
+  and installed (tried 2026-12-11), so the README and site advice holds.
 
 **Release order, and why it is this order.** Each step needs the one before it on npm; nothing is
 pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
@@ -72,11 +86,12 @@ pushed until step 4, so CI only ever sees a tree whose lockfile resolves.
    `npm run gen:llm -w apps/workbench`, the site checks, commit. Tag `v1.0.0`, push `main` with tags.
 5. Push bellows-voice `main` with its tag. Its `cpp` CI job builds against bellowsjs `main` from
    GitHub, which has `BELLOWS_REAL` only after step 4.
-6. Deploy the site: `doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`.
-7. The embedded release, independent of the rest: the ritual at the end of this file (mirror,
-   tag `0.2.0`, `pio pkg publish` from `packages/bellows-embedded`), then install the published
-   0.2.0 into an empty sketchbook and compile every example, as its README says was last done at
-   0.1.2.
+6. The embedded release: the ritual at the end of this file (mirror, tag `0.2.0`, `pio pkg
+   publish` from `packages/bellows-embedded`), then install the published 0.2.0 into an empty
+   sketchbook and compile every example, as its README says was last done at 0.1.2. It goes
+   before the deploy because the site's embedded guide pins `virgilvox/Bellows@0.2.0` and
+   documents headers 0.1.2 does not have.
+7. Deploy the site: `doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`.
 
 **Still waiting on the owner.**
 

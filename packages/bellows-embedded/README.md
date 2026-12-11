@@ -315,19 +315,24 @@ src/bellows/
   bank.h                   compile-time engine bank, the registry replacement
   voicepool.h              VoicePool<Voice, kPoly>
   kernel.h                 sample-accurate event queue and block splitting
+  params.gen.h             generated: every engine's and effect's params, mapped to C++ fields
   core/    prng.h fastmath.h jsnum.h
   dsp/     delayline filters envelopes noise oscillators waveshaper lfo oversample wavetable
-           hilbert fft stft resonator
+           wavetable_build hilbert fft stft resonator, and the generated blep_tables and
+           wavetable_tables
   engines/ drums pluck va fm additive wavetable waveguide tube modal westcoast formant
            harmonic noisesynth sampler granular
-  fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral filter
+  fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral filter timestretch
   theory/  notes scales chords tuning progressions voicelead scala
   seq/     euclid arp automata lsystem markov tempomap pattern time transport
   analysis/ pitch onset chroma loudness descriptors formants
   io/      midi_parse.h wav.h midifile.h sf2.h sfz.h soundfont.h
+  presets/ instruments.h
   platform/teensy.h daisy.h esp32c3.h
-tools/     size-report.sh check-header.sh gen-tables.mjs
-test/      sketches used by the size report
+tools/     gen-tables.mjs, the checks (check-header.sh, check-docs.mjs, check-package.mjs,
+           check-params.mjs, check-esp32c3.sh), size-report.sh, build-mirror.sh, and wasm/,
+           the WebAssembly build the parity suites run
+test/      sketches used by the size report, and the parity and safety harnesses
 examples/  Arduino sketches
 ```
 

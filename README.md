@@ -4,7 +4,7 @@ A browser-native audio engine for synthesis, samples, sequencing, analysis, and 
 
 The name: a bellows is the air mover of the forge. Every forge needs one.
 
-https://bellows.live 
+https://bellows.live
 
 ```js
 import { play } from 'bellowsjs';
@@ -166,7 +166,7 @@ b.inputChannel(1).fx(['filter', { type: 9, cutoff: 800, resonance: 0.6 }], 'plat
 
 ## Upgrading to 1.0.0
 
-A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" above). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
+A score needs no changes. `Bellows.boot()` now plays the kernel in WebAssembly where the module loads and the TypeScript everywhere else, and the two render the same samples but for libm's last bit in a few units (see "In WebAssembly" below). `Bellows.boot({ dsp: 'js' })` keeps the TypeScript and never fetches the module. Ten names that were the internals of other functions are no longer exported: `oggCrc`, `buildOggPage`, `opusHead`, `opusTags`, `opusPacketSamples` and `oggOpusMux` (behind `encodeAudio`), `encodeVlq` and `decodeVlq` (behind `parseMidi` and `writeMidi`), `kWeightingCoeffs` (behind `LoudnessMeter`) and `sfzNoteValue` (behind `parseSfz`). bellows-wasm 1.x and bellows-voice 0.9 or later go with bellowsjs 1.x. From 1.0.0 the exported names and their documented behaviour follow semantic versioning.
 
 ## Upgrading to 0.5.0
 
@@ -192,7 +192,7 @@ Theory and tuning: thirty plus scales, chord parsing and detection, roman numera
 
 Sequencing: a transport with exact tempo-curve integration, meter changes, and swing; Euclidean patterns (true Bjorklund), Markov chains of any order with chord-tone gravity, L-systems, elementary cellular automata, arpeggiators, and a small step-indexed pattern combinator layer.
 
-Effects: clean/tape/multitap delays, an 8-line FDN reverb (Householder feedback, modulated coprime lines), the Dattorro plate with the 1997 constants, compressor with lookahead and program-dependent release, true-peak limiter, gate, transient shaper, 6-band parametric EQ, saturator with 4x oversampling, chorus, flanger, phaser, tremolo, autopan, ring mod, Hilbert-pair frequency shifter, and a spectral suite (phase-vocoder pitch shift with identity phase locking, freeze, blur, robot, whisper, denoise, offline time stretch).
+Effects: clean/tape/multitap delays, an 8-line FDN reverb (Householder feedback, modulated coprime lines), the Dattorro plate with the 1997 constants, compressor with lookahead and program-dependent release, true-peak limiter, gate, transient shaper, 6-band parametric EQ, saturator with 4x oversampling, chorus, flanger, phaser, tremolo, autopan, ring mod, Hilbert-pair frequency shifter, a filter (the SVF modes at 12 or 24 dB, and the ladder), and a spectral suite (phase-vocoder pitch shift with identity phase locking, freeze, blur, robot, whisper, denoise, offline time stretch).
 
 Analysis: YIN and MPM pitch detection, spectral-flux onset detection, tempo estimation, chroma and key estimation, spectral descriptors, MFCC, and an EBU R128 loudness meter (momentary, short-term, gated integrated, LRA, 4x oversampled true peak) with K-weighting derived per sample rate.
 
@@ -307,8 +307,10 @@ compile-verified and numerically verified, which is not the same claim.
 - packages/bellows-embedded is the header-only C++17 port for microcontrollers
 - packages/bellows-wasm is that port, and a C++ port of the kernel, compiled to WebAssembly: the
   module bellowsjs ships as dist/bellows.wasm, and the bellows-wasm plugin on npm
-- apps/workbench is the Vue demo app: generative bench plus code mode
-- docs/ holds the PRD, the engineering brief, and prototype 0
+- apps/workbench is the Vue app behind https://bellows.live: the docs, the generative bench, the
+  instrument page, code mode, the LLM reference and the embedded playground
+- docs/ holds the PRD, the engineering brief, prototype 0, the hardware measurements, the audits,
+  and HANDOFF.md, the state of the project and its release steps
 
 ## Development
 
@@ -321,7 +323,7 @@ npm run dev           # the workbench app (Vue), live against library source
 npm run build         # library build including the worklet bundle
 ```
 
-The workbench app doubles as the documentation: a generative bench showing every engine swappable mid-piece, and a code mode of runnable, editable examples covering the entire API.
+The workbench app is also the documentation site, https://bellows.live: the docs, a generative bench showing every engine swappable mid-piece, an instrument page, a code mode of runnable, editable examples covering the entire API, the LLM reference, and an embedded playground that plays the microcontroller examples in the browser through the same DSP.
 
 ## Acknowledgements
 
