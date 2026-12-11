@@ -265,13 +265,30 @@ void FreeBus(Bus* b) {
   delete b;
 }
 
+/*
+ * name id -> the name id a channel's params record keys it under. The TypeScript pool records by
+ * name, while an event names its param by the facade's interned index, which can be bound to a
+ * name late or bound again: the glue gives each index an id of its own, rebinds its row of g_names
+ * with the index, and points it here at the plain id of the name it is bound to now. A plain name
+ * id is its own key (no entry, or -1).
+ */
+Vec<int32_t> g_canon;
+
+int Canon(int name) {
+  if (name < 0 || name >= g_canon.n) return name;
+  const int c = g_canon[name];
+  return c >= 0 ? c : name;
+}
+
 bool RecGet(const Channel* c, int name, double* out) {
+  name = Canon(name);
   if (name < 0 || name >= c->rec.n || !c->has[name]) return false;
   *out = c->rec[name];
   return true;
 }
 
 bool RecSet(Channel* c, int name, double v) {
+  name = Canon(name);
   if (name < 0) return true;
   if (name >= c->rec.n) {
     if (!c->rec.Reserve(name + 1) || !c->has.Reserve(name + 1)) return false;
@@ -880,6 +897,21 @@ BW_EXPORT(bw_k_channel_param) void bw_k_channel_param(Kernel* k, int id, int nam
   if (k->active_ramps > 0) k->ClearRamps(false, id, false, name);
   bwasm::PoolSetParam(c, name, value);
 }
+
+/* Name id `name` keys the params record as name id `canon` (see g_canon). */
+BW_EXPORT(bw_k_name_canon) int bw_k_name_canon(int name, int canon) {
+  auto& t = bwasm::g_canon;
+  if (name < 0) return 0;
+  if (name >= t.n) {
+    if (!t.Reserve(name + 1)) return 0;
+    while (t.n <= name) t.data[t.n++] = -1;
+  }
+  t[name] = canon;
+  return 1;
+}
+
+/* Cancel the ramps moving name id `name` on channel `id`. */
+BW_EXPORT(bw_k_clear_ramps) void bw_k_clear_ramps(Kernel* k, int id, int name) { k->ClearRamps(false, id, false, name); }
 
 BW_EXPORT(bw_k_channel_gain) void bw_k_channel_gain(Kernel* k, int id, double g) {
   bwasm::Channel* c = k->FindChannel(id);

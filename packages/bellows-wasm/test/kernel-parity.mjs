@@ -31,10 +31,9 @@
  *
  * The intern rows send internParam messages, as the facade does when it names a param for the
  * first time (Bellows.paramIndex), and play Param and ParamRamp events by the indices they bind,
- * on indices fresh to each render, since both kernels share this realm's name table. Orders the
+ * on indices fresh to each render, since both kernels share this realm's name table. The orders the
  * facade never sends (an event queued before its index is bound, an index bound again under a
- * queued event) differ between the two kernels and are printed at the end as known, not gated
- * (INTERN_EDGES).
+ * queued event) are gated too (INTERN_EDGES): both kernels read the name when the event plays.
  *
  * Then the path: the plugin's worklet script, run in a worklet scope on this thread, must give
  * what register() and renderOffline gave, bit for bit. Last, above the module's top rate its
@@ -442,9 +441,10 @@ function internRow(engine, pluck) {
 /*
  * internParam orders the facade never sends: an event queued before its index is bound, and an
  * index bound again to another name between an event's queueing and its time. KernelEngine reads
- * the name when the event plays (engine.ts, paramNameOf); the module's kernel reads it when the
- * event is pushed (src/kernel.js, the 'events' case), so the two part from the event's time.
- * Measured on 2026-12-10 and printed below as known differences, not gated.
+ * the name when the event plays (engine.ts, paramNameOf). Until 2026-12-10 the module's glue read
+ * it when the event was pushed and these parted from the event's time (the descriptions below are
+ * what differed); now each index has a name id of its own that is rebound with it (src/kernel.js,
+ * indexId), and the rows are gated.
  */
 const INTERN_EDGES = {
   'late param': 'a Param event queued at 0.1 s for 0.3 s, its index bound at 0.2 s: KernelEngine sets cutoff, the module drops it',
@@ -972,9 +972,9 @@ if (!EXACT && pick('above')) {
   }
 }
 
-/* INTERN_EDGES, on a foreign engine and on the module's own: printed, not gated. */
-if (!EXACT && (!ONLY.length || pick('intern-edges'))) {
-  process.stdout.write('\nknown differences, printed and not gated: internParam orders the facade never sends\n\n');
+/* INTERN_EDGES, on a foreign engine and on the module's own. */
+if (!ONLY.length || pick('intern-edges')) {
+  process.stdout.write('\ninternParam orders the facade never sends, bit for bit\n\n');
   const sr = 48000;
   const foreign = jsEngine('va');
   for (const [kind, what] of Object.entries(INTERN_EDGES)) {
@@ -992,8 +992,10 @@ if (!EXACT && (!ONLY.length || pick('intern-edges'))) {
         }
       }
       const label = `${kind} (${engine === 'va' ? 'module va' : 'foreign va'})`;
+      count++;
+      if (n) failed++;
       process.stdout.write(
-        `  ${label.padEnd(26)} ${n ? `${n} samples differ from ${(first / sr).toFixed(3)} s: ${what}` : 'identical now, so this entry can go'}\n`,
+        `  ${label.padEnd(26)} ${n ? `DIFFERENT: ${n} samples from ${(first / sr).toFixed(3)} s, as before the fix: ${what}` : 'identical'}\n`,
       );
     }
   }

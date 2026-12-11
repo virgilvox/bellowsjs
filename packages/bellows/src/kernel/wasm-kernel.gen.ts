@@ -367,6 +367,15 @@ class WasmKernel {
     });
     this.names = [];
     this.nameIds = new Map();
+    /*
+     * An event names its param by the facade's interned index, and KernelEngine reads the name at
+     * that index when the event plays, so a binding that arrives or changes after the event is
+     * queued still decides it. Each index therefore gets a name id of its own (indexIds), whose
+     * row in the module's name table is rebound when the index is; indexOfName mirrors KernelEngine's
+     * paramIndex, which a channelParam by name uses to cancel the ramps on that index.
+     */
+    this.indexIds = [];
+    this.indexOfName = new Map();
     /* channel and bus ids, any number the TypeScript Map would key on, to the int32 the module keys on */
     this.ids = new Map();
     this.held = [];
@@ -490,6 +499,32 @@ class WasmKernel {
       this.ids.set(x, i);
     }
     return i;
+  }
+
+  /* The name id of the facade's param index `index`, bound to whatever name the index has now. */
+  indexId(index) {
+    let id = this.indexIds[index];
+    if (id === undefined) {
+      id = this.names.length;
+      this.names.push('');
+      this.indexIds[index] = id;
+      const name = this.env.paramName(index);
+      if (name !== undefined) {
+        this.indexOfName.set(name, index);
+        this.bindId(id, name);
+      }
+    }
+    return id;
+  }
+
+  /* Rebind name id `id` to `name` for every engine unit, -1 where a unit has no such param. */
+  bindId(id, name) {
+    this.ex.bw_k_name_canon(id, this.nameId(name));
+    this.names[id] = name;
+    this.manifest.forEach((u, unit) => {
+      if (u.kind !== 'engine') return;
+      this.ex.bw_k_name_unit(id, unit, this.units.get('engine:' + u.id).index.get(name) ?? -1);
+    });
   }
 
   nameId(name) {
@@ -623,9 +658,16 @@ class WasmKernel {
         if (c) this.fxParam(c.chain[msg.fxIndex], msg.name, msg.value);
         break;
       }
-      case 'channelParam':
-        if (this.channels.has(msg.id)) ex.bw_k_channel_param(k, this.idOf(msg.id), this.nameId(msg.name), msg.value);
+      case 'channelParam': {
+        if (!this.channels.has(msg.id)) break;
+        /* KernelEngine cancels the ramps on the index the name is interned at */
+        const index = this.indexOfName.get(msg.name);
+        if (index !== undefined && this.indexIds[index] !== undefined) {
+          ex.bw_k_clear_ramps(k, this.idOf(msg.id), this.indexIds[index]);
+        }
+        ex.bw_k_channel_param(k, this.idOf(msg.id), this.nameId(msg.name), msg.value);
         break;
+      }
       case 'channelGain':
         ex.bw_k_channel_gain(k, this.idOf(msg.id), msg.gain);
         break;
@@ -664,13 +706,17 @@ class WasmKernel {
       case 'events':
         for (const e of msg.events) {
           let a = e.a;
-          if (e.kind === 2 || e.kind === 3) a = this.nameId(this.env.paramName(e.a) ?? '');
+          if (e.kind === 2 || e.kind === 3) a = this.indexId(e.a);
           ex.bw_k_event(k, e.time, e.kind, this.idOf(e.target), a, e.b, e.c);
         }
         break;
-      case 'internParam':
+      case 'internParam': {
         this.env.internParamAt(msg.index, msg.name);
+        this.indexOfName.set(msg.name, msg.index);
+        const id = this.indexIds[msg.index];
+        if (id !== undefined) this.bindId(id, msg.name);
         break;
+      }
       case 'registerBank':
         this.setBank('sampler:' + msg.bankId, 'sampler', this.samplerBank(msg.zones), () =>
           this.opts.resolveBankEngine?.('sampler', msg.bankId, msg.zones),
@@ -967,7 +1013,7 @@ const MANIFEST = [{"id":"va","kind":"engine","label":"Virtual Analog","polyphony
 /** The hash of the manifest above, which the module must report (bw_manifest_hash). */
 export const WASM_MANIFEST_HASH = 0xe24350b6;
 /** The version of the module's calls this file drives (bw_abi_version). */
-export const WASM_ABI_VERSION = 1;
+export const WASM_ABI_VERSION = 2;
 /** A KernelLike over the module: the module's kernel, with what it lacks played from env's registry. */
 export function createWasmKernel(module, sampleRate, opts, env) {
   return createKernel(module, MANIFEST, sampleRate, opts, env, { hash: WASM_MANIFEST_HASH, abi: WASM_ABI_VERSION });

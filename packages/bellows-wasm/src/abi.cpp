@@ -38,7 +38,7 @@ BW_EXPORT(bw_unit_count) int bw_unit_count() { return bwasm::kUnitCount; }
  * built-in module path): the hash of src/manifest.gen.json, which numbers the units and their
  * params, and the version of these calls, raised whenever an export's arguments or meaning change. */
 BW_EXPORT(bw_manifest_hash) unsigned bw_manifest_hash() { return bwasm::kManifestHash; }
-BW_EXPORT(bw_abi_version) int bw_abi_version() { return 1; }
+BW_EXPORT(bw_abi_version) int bw_abi_version() { return 2; }
 /* The highest rate the module serves (RateServed): above it every constructor returns null. */
 BW_EXPORT(bw_max_rate) double bw_max_rate() { return bwasm::kMaxRate; }
 
