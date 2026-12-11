@@ -48,10 +48,13 @@ AN_EXPORT(an_mpm) int an_mpm(const float* x, int n, double sr, double* out) {
   return ok ? 1 : 0;
 }
 
+/* The streaming analyzers below take reset_at, a block index: Reset() runs before that block is
+ * pushed when it is above 0 (a caller that leaves it out passes 0, no reset). */
+
 /* Push x in blocks, poll after each: out holds (voiced, freq, probability) per block. Returns the
  * block count, or -1 when Init refuses. */
 AN_EXPORT(an_yin_detector)
-int an_yin_detector(double sr, int size, double threshold, const float* x, int n, int block, double* out) {
+int an_yin_detector(double sr, int size, double threshold, const float* x, int n, int block, double* out, int reset_at) {
   const uint32_t len = bellows::YinDetector::Samples(size);
   float* buf = Alloc<float>(len);
   bellows::YinDetector d;
@@ -59,6 +62,7 @@ int an_yin_detector(double sr, int size, double threshold, const float* x, int n
   if (d.Init(sr, buf, len, size, threshold)) {
     polls = 0;
     for (int i = 0; i < n; i += block) {
+      if (reset_at > 0 && polls == reset_at) d.Reset();
       d.Push(x, i, i + block < n ? i + block : n);
       bellows::PitchResult r;
       const bool ok = d.Poll(&r);
@@ -88,7 +92,7 @@ static bellows::OnsetOptions OnsetOpts(const double* o) {
 /* opts: frame, hop, median, multiplier, floor, refractory. Pushes in blocks, polls after each.
  * Returns the onsets found, or -1. */
 AN_EXPORT(an_onset_detector)
-int an_onset_detector(double sr, const double* o, const float* x, int n, int block, double* out, int cap) {
+int an_onset_detector(double sr, const double* o, const float* x, int n, int block, double* out, int cap, int reset_at) {
   const bellows::OnsetOptions opts = OnsetOpts(o);
   const uint32_t len = bellows::OnsetDetector::Samples(opts);
   float* buf = Alloc<float>(len);
@@ -96,7 +100,8 @@ int an_onset_detector(double sr, const double* o, const float* x, int n, int blo
   int count = -1;
   if (d.Init(sr, buf, len, opts)) {
     count = 0;
-    for (int i = 0; i < n; i += block) {
+    for (int i = 0, b = 0; i < n; i += block, ++b) {
+      if (reset_at > 0 && b == reset_at) d.Reset();
       d.Push(x, i, i + block < n ? i + block : n);
       real t[bellows::kOnsetPending];
       const uint32_t got = d.Poll(t, bellows::kOnsetPending);
@@ -160,7 +165,7 @@ AN_EXPORT(an_key_f) void an_key_f(const float* chroma, double* out) {
 
 /* Push in blocks, poll after each: out holds (got, 12 floats) per block as 13 floats. */
 AN_EXPORT(an_chroma_analyzer)
-int an_chroma_analyzer(double sr, int frame, int hop, const float* x, int n, int block, float* out) {
+int an_chroma_analyzer(double sr, int frame, int hop, const float* x, int n, int block, float* out, int reset_at) {
   bellows::ChromaOptions opts;
   opts.frame_size = frame;
   opts.hop = hop;
@@ -171,6 +176,7 @@ int an_chroma_analyzer(double sr, int frame, int hop, const float* x, int n, int
   if (a.Init(sr, buf, len, opts)) {
     polls = 0;
     for (int i = 0; i < n; i += block) {
+      if (reset_at > 0 && polls == reset_at) a.Reset();
       a.Push(x, i, i + block < n ? i + block : n);
       float* o = out + 13 * polls;
       const bool got = a.Poll(o + 1);
@@ -242,7 +248,7 @@ AN_EXPORT(an_kweighting) void an_kweighting(double sr, double* out) {
 /* Push in blocks; after each, out gets momentary, short-term, integrated, range, true peak. right
  * is null for a mono meter. Returns the block count, or -1. */
 AN_EXPORT(an_loudness)
-int an_loudness(double sr, int channels, const float* left, const float* right, int n, int block, double* out) {
+int an_loudness(double sr, int channels, const float* left, const float* right, int n, int block, double* out, int reset_at) {
   const uint32_t blocks = static_cast<uint32_t>(n / (sr * 0.1) + 4);
   const uint32_t shorts = static_cast<uint32_t>(n / (sr * 0.75) + 4);
   const uint32_t len = bellows::LoudnessMeter::Samples(blocks, shorts);
@@ -253,6 +259,7 @@ int an_loudness(double sr, int channels, const float* left, const float* right, 
   if (m->Init(sr, channels, buf, len, blocks, shorts)) {
     polls = 0;
     for (int i = 0; i < n; i += block) {
+      if (reset_at > 0 && polls == reset_at) m->Reset();
       m->Push(left, right, i, i + block < n ? i + block : n);
       double* o = out + 5 * polls;
       o[0] = m->Momentary();
@@ -297,15 +304,20 @@ AN_EXPORT(an_hypot) double an_hypot(double a, double b) {
 /*
  * kind 0 Resonator, 1 AntiResonator. sets holds (freq, bw) per block, applied before the block;
  * x is filtered in place block by block. Resonator blocks end with Flush when flush is set.
+ * Reset() runs before block reset_at when it is above 0.
  */
 AN_EXPORT(an_resonator)
-void an_resonator(int kind, double sr, const double* sets, float* x, int n, int block, int flush) {
+void an_resonator(int kind, double sr, const double* sets, float* x, int n, int block, int flush, int reset_at) {
   bellows::Resonator r;
   bellows::AntiResonator a;
   r.Init(sr);
   a.Init(sr);
   for (int i = 0, b = 0; i < n; i += block, ++b) {
     const int end = i + block < n ? i + block : n;
+    if (reset_at > 0 && b == reset_at) {
+      r.Reset();
+      a.Reset();
+    }
     if (kind == 0) {
       r.Set(sets[2 * b], sets[2 * b + 1]);
       r.Process(x, i, end);
