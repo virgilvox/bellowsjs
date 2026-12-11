@@ -1,5 +1,6 @@
 /* Transcription of src/dsp/envelopes.ts plus the ExpDecay from
- * src/engines/drums.ts. */
+ * src/engines/drums.ts. EnvelopeFollower lives in fx/dynamics.h, the one
+ * place that uses it. */
 #pragma once
 #include <math.h>
 #include "bellows/core/fastmath.h"
@@ -49,6 +50,34 @@ class Adsr {
         return lvl_;
     }
     return 0.0_r;
+  }
+
+  /* Process() into out[from .. to), the TypeScript's fill(): the same
+   * stages in the same order, with the level and stage held in locals for
+   * the block. Idle writes 0 and leaves the level at 0, which is where Idle
+   * always has it. */
+  void Fill(float* out, int from, int to) {
+    real lvl = lvl_;
+    Stage stage = stage_;
+    for (int i = from; i < to; ++i) {
+      if (stage == Stage::kAttack) {
+        lvl += a_ * (kAttackTarget - lvl);
+        if (lvl >= 1.0_r) { lvl = 1.0_r; stage = Stage::kDecay; }
+      } else if (stage == Stage::kDecay) {
+        lvl += d_ * (sus_ - lvl);
+        if (fm::Abs(lvl - sus_) < 1e-4_r) { lvl = sus_; stage = Stage::kSustain; }
+      } else if (stage == Stage::kSustain) {
+        lvl = sus_;
+      } else if (stage == Stage::kRelease) {
+        lvl -= r_ * lvl;
+        if (lvl < 1e-4_r) { lvl = 0.0_r; stage = Stage::kIdle; }
+      } else {
+        lvl = 0.0_r;
+      }
+      out[i] = lvl;
+    }
+    lvl_ = lvl;
+    stage_ = stage;
   }
 
   bool Active() const { return stage_ != Stage::kIdle; }

@@ -99,7 +99,85 @@ class Rng {
   real Next() { return static_cast<real>(NextU32()) * 2.3283064365386963e-10_r; }
   real Bipolar() { return 2.0_r * Next() - 1.0_r; }
 
+  /*
+   * The NamedRng helpers of src/core/prng.ts, one draw each as there unless
+   * noted. The double build computes them as the JS does, so a stream gives
+   * the browser's integers, picks, shuffles and floats. The float build's
+   * Next() rounds to float and reaches 1.0 on the top 128 of the 2^32 values,
+   * so Int, Pick and Shuffle there take the index from the integer draw,
+   * floor(u * n / 2^32), which is always in range: the same integer the JS
+   * gives for every n below 2^21.
+   */
+
+  /* rng.int(n): (next() * n) | 0, uniform in [0, n) for n > 0. */
+  int32_t Int(int32_t n) {
+    if constexpr (kRealIsDouble) {
+      /* |next() * n| < 2^31, so truncation is all of ToInt32 */
+      return static_cast<int32_t>(Next() * static_cast<real>(n));
+    } else {
+      const uint64_t m = n < 0 ? static_cast<uint64_t>(-static_cast<int64_t>(n)) : static_cast<uint64_t>(n);
+      const int64_t q = static_cast<int64_t>((static_cast<uint64_t>(NextU32()) * m) >> 32);
+      return static_cast<int32_t>(n < 0 ? -q : q);
+    }
+  }
+
+  /* rng.pick(arr): arr[Int(len)]. Draws even for an empty array, as the JS
+   * does, and then returns nullptr where the JS returns undefined. */
+  template <class T>
+  const T* Pick(const T* arr, int32_t len) {
+    const int32_t i = Int(len);
+    return (arr != nullptr && len > 0) ? &arr[i] : nullptr;
+  }
+
+  /* rng.range(lo, hi): lo + next() * (hi - lo). */
+  real Range(real lo, real hi) { return lo + Next() * (hi - lo); }
+
+  /* rng.chance(p): next() < p. */
+  bool Chance(real p) { return Next() < p; }
+
+  /* rng.shuffle(arr), Fisher-Yates from the top, one draw per position
+   * above the first. In place: the JS returns a shuffled copy, so copy
+   * first to keep the original. */
+  template <class T>
+  void Shuffle(T* arr, int32_t len) {
+    for (int32_t i = len - 1; i > 0; --i) {
+      const int32_t j = Int(i + 1);
+      const T t = arr[i];
+      arr[i] = arr[j];
+      arr[j] = t;
+    }
+  }
+
+  /* rng.gauss(): four draws, (sum - 2) * SQRT2 * 0.875, so a standard
+   * deviation of about 0.714 (src/types.ts says why it is not 1). The
+   * draws are sequenced here because C++ leaves the order of a + b's
+   * operands open, and the sum depends on which draw lands where. */
+  real Gauss() {
+    const real a = Next();
+    const real b = Next();
+    const real c = Next();
+    const real d = Next();
+    return (a + b + c + d - 2.0_r) * kSqrt2 * 0.875_r;
+  }
+
+  /* rng.weighted(weights): the index where next() times the total, less
+   * each weight in turn, first reaches zero; the last index if rounding
+   * leaves it above. -1 for an empty list, after the draw, as in the JS. */
+  template <class W>
+  int32_t Weighted(const W* w, int32_t len) {
+    real total = 0.0_r;
+    for (int32_t i = 0; i < len; ++i) total += static_cast<real>(w[i]);
+    real r = Next() * total;
+    for (int32_t i = 0; i < len; ++i) {
+      r -= static_cast<real>(w[i]);
+      if (r <= 0.0_r) return i;
+    }
+    return len - 1;
+  }
+
  private:
+  /* Math.SQRT2 */
+  static constexpr real kSqrt2 = 1.4142135623730951_r;
   uint32_t a_ = 0;
 };
 
