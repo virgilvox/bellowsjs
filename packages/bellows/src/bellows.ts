@@ -71,7 +71,7 @@ export interface BootOptions {
    *   Content-Security-Policy without 'wasm-unsafe-eval', bellows.wasm not served, a sample rate
    *   above 192 kHz.
    * - 'wasm': the module, and boot() rejects when it cannot load.
-   * - 'js': the TypeScript, as before 0.6; the module is never fetched.
+   * - 'js': the TypeScript kernel; the module is never fetched.
    * A plugin that brings its own kernel (BellowsPlugin.kernel) takes precedence over either.
    */
   dsp?: 'auto' | 'wasm' | 'js';

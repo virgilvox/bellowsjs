@@ -3,7 +3,7 @@ import type { DocPage } from '../types';
 const page: DocPage = {
   slug: 'webassembly',
   title: 'WebAssembly',
-  blurb: 'Every engine and effect, and the kernel that plays them, compiled to WebAssembly in the bellows-wasm package.',
+  blurb: 'Every engine and effect, and the kernel that plays them, compiled to WebAssembly: built into bellowsjs, and in the bellows-wasm plugin.',
   prev: 'custom-dsp',
   next: null,
   body: `
@@ -11,7 +11,45 @@ By the end of this page you can render any score in WebAssembly without changing
 
 **Try it first.** On the [instrument page](/#play), the engine panel has both: a button that adds the WebAssembly engines beside the TypeScript ones, so you can switch between \`va\` and \`wasm-va\` mid-phrase, and a switch that runs the whole kernel in WebAssembly.
 
-## What it is
+## Built into bellowsjs
+
+From the release after 0.5.3, bellowsjs carries the module itself (\`dist/bellows.wasm\`, exported as \`bellowsjs/bellows.wasm\`) and plays its kernel by default, with no plugin. \`Bellows.boot()\` compiles the module on the main thread and hands it to the worklet. Anything that stops it falls back to the TypeScript kernel with a warning in the console:
+
+- no WebAssembly;
+- a Content Security Policy without \`'wasm-unsafe-eval'\`;
+- the file not served;
+- a browser that cannot pass a compiled module to an AudioWorklet;
+- a sample rate above 192 kHz;
+- a module from another bellowsjs build.
+
+\`b.dsp\` says which kernel runs.
+
+\`\`\`js
+const b = await Bellows.boot();          // the module where it loads, else the TypeScript
+b.dsp;                                   // 'wasm', 'js', or 'plugin' for a plugin's kernel
+await Bellows.boot({ dsp: 'js' });       // never fetch the module
+await Bellows.boot({ dsp: 'wasm' });     // reject rather than fall back
+await Bellows.boot({ wasm: url });       // a URL, a Response, bytes or a compiled module
+\`\`\`
+
+The module is found with \`new URL('./bellows.wasm', import.meta.url)\`, which webpack 5 and Vite's production build copy to their output. Under Vite's dev server a pre-bundled bellowsjs looks in the wrong directory, so import the URL and pass it:
+
+\`\`\`js
+import wasm from 'bellowsjs/bellows.wasm?url';
+const b = await Bellows.boot({ wasm });
+\`\`\`
+
+The standalone script build looks for \`bellows.wasm\` beside itself. \`b.render()\` renders with the same module as live playback.
+
+The bellows-wasm plugin below covers the rest:
+
+- the module's units beside the TypeScript ones;
+- its kernel on the calling thread for \`renderOffline\`;
+- the module with bellowsjs 0.5.x.
+
+A plugin kernel takes precedence over the built-in module. This site boots with \`dsp: 'js'\`, so its switch is the plugin's kernel.
+
+## The plugin
 
 \`bellows-wasm\` is its own package, beside \`bellowsjs\`. It carries every engine and effect bellowsjs registers (18 engines plus the sampler, and 25 effects, the spectral ones and the filter among them) and the kernel that plays them, compiled to WebAssembly from bellows-embedded, the C++ library that runs the same DSP on microcontrollers. Every unit takes the same params as its TypeScript twin, draws from the same seeded random streams, computes in double where the TypeScript does, and plays the TypeScript's samples.
 

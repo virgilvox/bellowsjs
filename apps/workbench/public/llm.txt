@@ -111,6 +111,7 @@ import { Transport } from './seq/transport';
 import { type Meter } from './seq/time';
 import { Scale } from './theory/scales';
 import { Tuning } from './theory/tuning';
+import { type WasmSource } from './kernel/wasm';
 import type { FxSpec, KernelMessage, MeterFrame, SamplerZoneData } from './kernel/messages';
 import type { RenderedAudio } from './render/offline';
 import { SoundFont } from './io/sf2';
@@ -145,6 +146,23 @@ export interface BootOptions {
      * inputChannel(k) makes, so any Web Audio source can go through bellows effects.
      */
     inputs?: number;
+    /**
+     * What computes the sound (b.dsp reports which did).
+     * - 'auto', the default: the WebAssembly module (the C++ engines, effects and kernel, playing the
+     *   TypeScript's samples), or the TypeScript where the module cannot load: no WebAssembly, a
+     *   Content-Security-Policy without 'wasm-unsafe-eval', bellows.wasm not served, a sample rate
+     *   above 192 kHz.
+     * - 'wasm': the module, and boot() rejects when it cannot load.
+     * - 'js': the TypeScript kernel; the module is never fetched.
+     * A plugin that brings its own kernel (BellowsPlugin.kernel) takes precedence over either.
+     */
+    dsp?: 'auto' | 'wasm' | 'js';
+    /**
+     * Where the module comes from: a URL, a compiled WebAssembly.Module, or its bytes. Default: the
+     * bellows.wasm published beside the bundle (bellowsjs/bellows.wasm), resolved against the
+     * bundle's own URL. A page whose bundler does not copy that file passes its URL here.
+     */
+    wasm?: WasmSource;
 }
 /** Most direct inputs or outputs a boot may ask for. */
 export declare const MAX_DIRECT_IO = 16;
@@ -219,6 +237,8 @@ export declare class Bellows {
     private kernelName;
     /** The plugin kernel routes direct inputs and outputs (BellowsPlugin.directIO). */
     private kernelDirectIO;
+    /** The WebAssembly module this instance renders with, live and in render(); undefined for the TypeScript. */
+    private wasmModule;
     private localDefs;
     private lastMeter;
     private gone;
@@ -333,6 +353,13 @@ export declare class Bellows {
      * C++ port can still land on the same stream by writing the full label path.
      */
     rng(label: string): NamedRng;
+    /**
+     * What renders this instance's sound: 'wasm' for the WebAssembly module (boot's default where it
+     * loads), 'js' for the TypeScript kernel, 'plugin' for a kernel a boot plugin brought. A module
+     * that declines after boot (its processor could not build its kernel) turns this to 'js', and the
+     * reason arrives through onError, or console.warn without one.
+     */
+    get dsp(): 'wasm' | 'js' | 'plugin';
     /**
      * Direct outputs this instance has (boot({ outputs })). 0 when a plugin's kernel renders that
      * does not route them (one whose plugin does not declare directIO); route() then throws and

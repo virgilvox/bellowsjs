@@ -113,31 +113,61 @@ built yet: the browser entry. Analysis runs on arrays on the main thread, so it 
 small WebAssembly module, not the worklet module; today only the gate's harness
 (`bellows-wasm/test/analysis.cpp`) compiles it.
 
-### 4. WebAssembly by default, without breaking the API
+### 4. WebAssembly by default, without breaking the API. bellowsjs DONE (2026-12-10, 0e9651b); the voice in progress
 
-The browser plays the module's units unless told otherwise:
-- `Bellows.boot()` compiles the module on the calling thread (`WebAssembly.compileStreaming`
-  from a served `.wasm`, so the browser can cache the compiled code) and hands the compiled
-  `WebAssembly.Module` to the worklet through `processorOptions`. A page with no fetch keeps
-  the inline base64 path bellows-wasm has today; the decode avoids `atob`, which a worklet scope
-  lacks.
-- Fixed, non-shared memory (initial equal to maximum), so no cross-origin isolation is needed
-  and no buffer view ever detaches mid-render.
-- The TypeScript units stay registered as the fallback, and as the oracle the parity tests
-  compare against, until phase 5.
-- `boot({ engine: 'js' })` or the absence of WebAssembly falls back to the TypeScript, so a page
-  that relied on it keeps working.
+**What was built.** bellowsjs ships the module (`dist/bellows.wasm`, exported as
+`bellowsjs/bellows.wasm`) and plays its kernel by default:
 
-Size: the module is 221 KB with brotli, the JavaScript bundle about 120 KB gzipped. Until phase
-5 a page carries both; lazy loading the module (the instrument page already does) keeps a page
-that never plays from paying.
+- **Compiling and handing over.** `Bellows.boot()` compiles the module on the calling thread. It
+  uses `WebAssembly.compileStreaming` when the file is served as `application/wasm`, so the
+  browser can cache the compiled code. The compiled `WebAssembly.Module` goes to the worklet
+  through `processorOptions`.
+  - The worklet builds the module's kernel from glue generated into
+    `src/kernel/wasm-kernel.gen.ts` (bellows-wasm's install.js, kernel.js and manifest).
+  - A page with no fetch passes bytes or a Module as `boot({ wasm })`.
+  - The bellows-wasm plugin keeps its inline base64 path.
+- **Options.** `boot({ dsp: 'js' })` never fetches. `boot({ dsp: 'wasm' })` rejects rather than
+  fall back. `b.dsp` reads `'wasm'`, `'js'` or `'plugin'`. (The plan's name was
+  `engine: 'js'`; it became `dsp` because `engine` already means a voice engine.)
+- **Fallback.** Any failure falls back to the TypeScript kernel with a warning:
+  - no WebAssembly;
+  - a CSP refusal;
+  - a 404;
+  - bad bytes;
+  - a browser whose `postMessage` cannot clone a Module;
+  - a rate above 192 kHz;
+  - a module from another build.
+  The module exports `bw_manifest_hash` and `bw_abi_version`, and the glue refuses a module whose
+  values differ from its own.
+- **Rendering and precedence.** `b.render()` hands the same module to the offline worklet. A
+  plugin kernel takes precedence.
+- **Building.** `postbuild` builds the module in the double profile; `prepack` requires it, and
+  `scripts/check-wasm.mjs` checks it against the glue. The site builds bellowsjs from source on a
+  host without clang, so it boots with `dsp: 'js'` and keeps the plugin switch.
+- **Memory.** It is non-shared, so no cross-origin isolation is needed. It is not fixed as the plan
+  said: it starts at 16 MiB and rt.c's allocator grows it. The glue makes its views again after
+  every call that can allocate, which the 2026-12-10 C++ review checked.
+- **The TypeScript units** stay registered as the fallback and as the oracle until phase 5, as
+  planned.
+- **Gates.** `test/integration/wasm-boot.test.ts` (12 tests) covers every fallback. It shows the
+  render is the module's: a 1e-6 nudge to Math moves the TypeScript render and leaves the
+  module's identical. bellows-wasm's headless Chrome test boots a live instance on the module
+  and renders one piece both ways, rel 0.
+- **Size.** The module is 607 KiB, 216 KiB with brotli, fetched only by a boot that uses it. The
+  worklet grew by 7.6 KB gzipped for the glue.
+
+**Left for phase 4:**
+- The voice as a WebAssembly plugin (bellows-voice, in progress).
+- The analysis entry phase 3 names.
+- A version for the release. This changes the default path, so 0.6.0 fits. bellows-wasm 0.3.0
+  and bellows-voice 0.8.0 declare `bellowsjs <0.6.0` as a peer.
 
 ### 5. The TypeScript DSP retires
 
 When phases 2 to 4 have shipped: the TypeScript engines, effects and DSP become a test fixture
 rather than library code, the parity tests become golden tests on WebAssembly renders (bit-exact
 across browsers, which TypeScript goldens never were), and `bellowsjs` ships the facade, the
-kernel glue and the module. The 1,485 TypeScript tests split: the facade, scheduler, theory and
+kernel glue and the module. The 1,497 TypeScript tests split: the facade, scheduler, theory and
 I/O tests stay; the unit tests run against the module.
 
 ## Port ledger
@@ -145,30 +175,58 @@ I/O tests stay; the unit tests run against the module.
 Every TypeScript module that makes, shapes or reads sound or music, and where its C++ stands.
 Update a row when its status changes; a row is DONE only when a parity gate in CI checks it.
 "Exact" means the double build equals the TypeScript bit for bit; "libm" means exact but for musl's
-last bit against V8's where a transcendental is called, gated at a measured bound.
+last bit against V8's where a transcendental is called, gated at a measured bound. The 2026-12-10
+ledger audit found that parity.mjs, banks.mjs, spectral-dsp.mjs and kernel-parity.mjs's native
+rows gate their exact rows at relative RMS 1e-12, not identity, so a row can pass while a last bit
+differs. Moving them to identity is in progress.
+
+**Found by the same audit, in progress:**
+
+- **TypeScript with no C++ twin:**
+  - `timeStretch` and `pitchShiftOffline` (fx/spectral);
+  - `Stft`, `Istft` and StftProcessor's custom windows;
+  - `WavetableSet.fromFrames` and `classicWavetables`;
+  - `Adsr.fill`;
+  - the NamedRng helpers;
+  - the sampler's velocity crossfade;
+  - markov's `buildStepwiseMatrix` and `weightedWalk`;
+  - euclid's `rotate`;
+  - the clean-electric preset's tape delay insert.
+- **C++ that answers differently, which no row exercised:**
+  - DetectChord never tries maj7#5;
+  - roman numerals spell flat first and stop at VII;
+  - markov and the stochastic L-system draw in float in the double build;
+  - a NaN note frequency or velocity reaches fm, the snare, westcoast and pluck;
+  - formants with a huge window return none;
+  - TempoMap accepts NaN where the TypeScript throws.
 
 ### bellowsjs (`packages/bellows/src` to `packages/bellows-embedded/src/bellows`)
 
 | TypeScript | C++ | status | gate |
 | --- | --- | --- | --- |
-| core/prng, core/voicepool | core/prng.h, voicepool.h | DONE | exact (parity.mjs, kernel-parity.mjs) |
+| core/prng | core/prng.h | DONE | exact (through every unit in parity.mjs) |
+| core/voicepool | bellows-wasm kernel.cpp's pool; voicepool.h | DONE in kernel.cpp; voicepool.h is a subset | kernel.cpp exact (kernel-parity.mjs). voicepool.h, the microcontroller's pool, has no allNotesOff, setParam, getParam, size or per-slot `rng.fork('v'+i)`, and is gated only through parity.mjs's float kernel row at 4.4e-4 |
 | dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h | DONE | exact (parity.mjs through every unit) |
 | dsp/fft, dsp/stft | dsp/fft.h, stft.h | DONE | exact (spectral-dsp.mjs) |
 | dsp/resonator | dsp/resonator.h | DONE (2026-12-10) | exact (bellows-wasm test/analysis.mjs, TypeScript on musl) |
-| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact; libm: string 6e-18 at 96 kHz, va/bounded 1e-12 at 48 kHz, both exact on musl (parity.mjs, 44.1/48/96 kHz) |
+| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact; libm: string 6e-18 at 96 kHz, va/bounded 1e-12 at 48 kHz, both exact on musl (parity.mjs, 44.1/48/96 kHz; the sampler in banks.mjs) |
 | engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
-| fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact |
+| fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact (parity.mjs through the kernel; dynamics-dsp.mjs, filters-dsp.mjs); the hot ladder is libm-sensitive on V8 |
 | fx/spectral | fx/spectral.h | DONE | exact: pitchshift; libm: freeze 1e-17, denoise 1e-17 (exact on musl) |
-| kernel/engine | kernel.h, bellows-wasm kernel.cpp | DONE | exact (kernel-parity.mjs, 32 cases; the whole mix libm 1e-8) |
-| render/banks | bank.h | DONE | exact (banks.mjs) |
-| presets/instruments | presets/instruments.h | DONE | values (presets.mjs) |
-| theory: chords, notes, scales, tuning | theory/*.h | DONE | values (tables.mjs) |
-| theory: progressions, scala, voicelead | theory/*.h, core/jsnum.h | DONE (2026-12-10) | exact in WebAssembly, 23,447 rows (theory2.mjs --wasm); native within 1e-12 of platform libm; the frequency tail through the float bellows::Tuning until theory/tuning.h moves to real |
-| seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | values (tables.mjs) |
+| kernel/engine | bellows-wasm kernel.cpp; kernel.h | DONE in kernel.cpp; kernel.h is a subset | kernel.cpp exact (kernel-parity.mjs, 32 cases; the whole mix libm 1e-8). kernel.h is the microcontroller's kernel, with no fx, buses, sends, gains or master, gated only through parity.mjs's float kernel row at 4.4e-4 |
+| render/banks | bellows-wasm banks.cpp | DONE | exact (banks.mjs). bank.h is unrelated: the compile-time `Bank<Ts...>` dispatcher |
+| presets/instruments | presets/instruments.h | DONE | values within 1e-6 relative (presets.mjs, native float) |
+| theory: chords, notes, scales | theory/*.h | DONE | values (tables.mjs: the interval tables, parseNote and noteName; the chord functions and Scale methods have no row yet) |
+| theory/tuning | theory/tuning.h | DONE (2026-12-10, 678d71d) | exact in WebAssembly (theory2.mjs, 45 `tun` rows: equal divisions, just tables, transposes, fractional indices, degreeFreq) |
+| theory: progressions, scala, voicelead | theory/*.h, core/jsnum.h | DONE (2026-12-10) | exact in WebAssembly, 23,492 rows with the tuning rows (theory2.mjs --wasm), frequencies included since tuning.h moved to real; native within 1e-12 of platform libm |
+| seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | values (tables.mjs, native float; the tempo rows at 1e-5) |
 | seq: pattern, time, transport | seq/*.h | DONE (2026-12-10) | exact in WebAssembly (theory2.mjs, same rows) |
 | analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | DONE (2026-12-10) | exact, 23 rows (analysis.mjs, TypeScript on musl) |
 | io: wav, midifile, sf2, sfz | io/*.h | DONE (2026-12-10) | exact in WebAssembly, 319,727 lines (io.mjs --wasm, TypeScript on musl); native within 4 ulp of platform libm; ASan and UBSan clean |
-| io/webmidi (the byte parser) | io/midi_parse.h | DONE | values |
+| io/webmidi (the byte parser) | io/midi_parse.h | DONE | values (tables.mjs, ten channel-0 messages) |
+
+io/webmidi's MpeZone stays JavaScript as well: it is main-thread MIDI input state that turns
+messages into note and param calls, and makes no sound.
 
 Stays JavaScript, as browser integration or the facade: `bellows.ts`, `types.ts`, core/catalog,
 registry, scheduler and serialize, the kernel's glue (hook, kernels, messages, node,

@@ -62,6 +62,10 @@ export async function ensureBellows(seed?: string): Promise<Bellows> {
   lastSeed = seed ?? 'workbench';
   bootPromise = Bellows.boot({
     seed: lastSeed,
+    /* The site builds bellowsjs from source on a host with no C++ toolchain, so it has no
+     * bellows.wasm to serve; asking would 404 and fall back on every boot. Its WebAssembly is
+     * the bellows-wasm plugin's kernel (setKernelPlugin), which takes precedence anyway. */
+    dsp: 'js',
     context: keptContext ?? undefined,
     closeContextOnDispose: false,
     plugins: [...plugins],

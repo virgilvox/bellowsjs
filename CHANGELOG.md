@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+bellowsjs plays its kernel in WebAssembly by default. The module that bellows-wasm carries as a
+plugin now ships inside bellowsjs, and `Bellows.boot()` plays on it, with the TypeScript kernel as
+the fallback. A score needs no changes. How closely the module matches the TypeScript, and the
+few last-bit differences of libm, are on the WebAssembly page of the docs.
+
+### Added
+
+- **The kernel in WebAssembly, built in.**
+  - **The module.** The package carries `dist/bellows.wasm`, exported as `bellowsjs/bellows.wasm`:
+    every engine and effect and the kernel, compiled from bellows-embedded in double.
+  - **Boot.** `Bellows.boot()` compiles it on the main thread and hands it to the worklet.
+  - **Fallback.** Any of these falls back to the TypeScript kernel with a console warning:
+    - no WebAssembly;
+    - a CSP without `'wasm-unsafe-eval'`;
+    - the file not served;
+    - a browser that cannot clone a compiled module into an AudioWorklet;
+    - a sample rate above 192 kHz;
+    - a module from another build.
+  - **Rendering.** `b.render()` renders with the same module.
+  - **Plugin kernels.** A plugin's kernel, bellows-wasm's among them, takes precedence.
+- **`BootOptions.dsp` and `BootOptions.wasm`.**
+  - `dsp`:
+    - `'auto'` (the default) uses the module where it loads;
+    - `'js'` never fetches it;
+    - `'wasm'` rejects instead of falling back.
+  - `wasm` takes a URL, a Response, bytes or a compiled `WebAssembly.Module`, for hosts that serve
+    the file elsewhere. Under Vite, `import wasm from 'bellowsjs/bellows.wasm?url'`.
+- **`b.dsp`** reads `'wasm'`, `'js'` or `'plugin'`.
+
+### Embedded and WebAssembly
+
+- **The module refuses one from another build.**
+  - **What it checks.** The module exports `bw_manifest_hash` and `bw_abi_version`, and the glue
+    that drives it refuses a module whose values differ. A stale or mismatched `bellows.wasm`
+    falls back instead of playing the wrong units.
+  - **The bellowsjs build.** It builds the module in its `postbuild` step. `prepack` requires it,
+    and `scripts/check-wasm.mjs` checks it against the glue.
+- **Tunings compute in the build's real type.**
+  - **What changed.** `theory/tuning.h` moved from float to `real`. The double build takes the
+    TypeScript's `1200*log2(ratio)` and `pow` path, and the float build keeps its polynomial.
+  - **The gate.** theory2 gains 45 rows that drive `Tuning` directly. The double build in
+    WebAssembly matches all 23,492 rows.
+- **Fixes from a review of the C++.**
+  - `analysis/formants.h`:
+    - Its struct is now `FormantEstimate`, so it compiles beside `Bellows.h` and the `Formant`
+      engine.
+    - The float build's root finder stops at 1e-6 instead of always running 500 iterations.
+  - `dsp/resonator.h`: in the float build, the Klatt gain no longer cancels to zero near 0 Hz with
+    a narrow band, which had silenced the resonator and divided by zero in the anti-resonator.
+  - `io/midifile.h`: `ToScore` ignores hand-built events past channel 15 or note 127.
+  - `analysis/pitch.h` and `onset.h`: `Samples()` no longer wraps for absurd sizes.
+  - `seq/time.h`: `BeatsPerBar` no longer overflows int for huge numerators.
+  - bellows-wasm: NaN, zero and negative sample rates are refused like rates above 192 kHz.
+
 ## 0.5.3
 
 A plugin kernel can route direct inputs and outputs, two fixes to the filter effect (the ladder

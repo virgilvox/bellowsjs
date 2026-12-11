@@ -198,26 +198,58 @@ The DSP core has zero browser dependencies, which is why the library carries mor
 
 ## Browser support
 
-AudioWorklet is required (Chrome 66+, Firefox 76+, Safari 14.1+). Web MIDI is Chromium and Firefox only. WebCodecs Opus export is feature-detected with WAV as the universal fallback. See `docs/ENGINEERING.md` in the repository for the full capability matrix.
+AudioWorklet is required (Chrome 66+, Firefox 76+, Safari 14.1+). Web MIDI is Chromium and Firefox only. WebCodecs Opus export is feature-detected with WAV as the universal fallback. WebAssembly is used where it loads and is never required: without it the TypeScript kernel plays the same score. See `docs/ENGINEERING.md` in the repository for the full capability matrix.
 
 ## In WebAssembly
 
-Every engine and effect, and the kernel that plays them, also runs in WebAssembly, compiled from
-the C++ port below: **[bellows-wasm](https://www.npmjs.com/package/bellows-wasm)**, a plugin like
-the voice. With `bellowsWasm({ kernel: true })` the whole render (events, voice pools, ramps,
-chains, buses, the master) runs in the module, one call per block, and a score needs no changes;
-units the module does not carry, such as the singing voice or a def of your own, still play in
-JavaScript inside the same render. Without the option its units sit beside the TypeScript ones
-as `wasm-va`, `wasm-plate` and so on.
+bellowsjs plays its kernel in WebAssembly where it can (from the release after 0.5.3; see the
+changelog). The package carries `bellows.wasm`, every engine and effect and the kernel that plays
+them, compiled from the C++ port below in double so that it plays the TypeScript's samples.
+`Bellows.boot()` compiles it on the main thread and hands it to the worklet. If anything stops
+that, the TypeScript kernel plays instead and the console says why:
+
+- no WebAssembly;
+- a Content Security Policy without `'wasm-unsafe-eval'`;
+- the file not served;
+- a browser that cannot pass a compiled module to an AudioWorklet;
+- a sample rate above 192 kHz;
+- a module from another build.
+
+`b.dsp` says which kernel runs.
 
 ```js
-import { bellowsWasm } from 'bellows-wasm';   // npm install bellows-wasm
-const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })] });
+const b = await Bellows.boot();          // the module where it loads, else the TypeScript
+b.dsp;                                   // 'wasm', 'js', or 'plugin' for a plugin's kernel
+await Bellows.boot({ dsp: 'js' });       // never fetch the module
+await Bellows.boot({ dsp: 'wasm' });     // reject rather than fall back
+await Bellows.boot({ wasm: url });       // a URL, a Response, bytes or a compiled module
 ```
 
-Each unit is tested against its TypeScript twin through the kernel at three sample rates, and the
-WebAssembly kernel gives the TypeScript kernel's samples bit for bit when only the kernel differs.
-On one Apple machine the WebAssembly kernel ran a full mix faster than the TypeScript;
+The module is found with `new URL('./bellows.wasm', import.meta.url)`. Bundlers that understand
+that pattern copy it to their output; webpack 5 and Vite's production build do. Under Vite's dev
+server a pre-bundled bellowsjs looks for it in the wrong directory and the TypeScript plays, so
+under Vite import its URL and pass it:
+
+```js
+import wasm from 'bellowsjs/bellows.wasm?url';
+const b = await Bellows.boot({ wasm });
+```
+
+The standalone IIFE build looks for `bellows.wasm` beside its own script. The module is about
+607 KiB, 216 KiB with brotli, and is fetched only by a boot that uses it. `b.render()` renders
+with the same module as live playback. `renderOffline` on the calling thread, in Node for example,
+keeps the TypeScript unless it is given a kernel.
+
+The separate **[bellows-wasm](https://www.npmjs.com/package/bellows-wasm)** plugin covers the
+rest. It puts the module's units beside the TypeScript ones as `wasm-va`, `wasm-plate` and so on,
+to hear the two side by side. It also registers the module's kernel on the calling thread for
+`renderOffline`. A plugin kernel, its `bellowsWasm({ kernel: true })` among them, takes precedence
+over the built-in module.
+
+Each unit is tested against its TypeScript twin through the kernel at three sample rates. The
+WebAssembly kernel gives the TypeScript kernel's samples bit for bit when only the kernel differs,
+and a full piece booted on the module in headless Chrome renders identically to the TypeScript. On
+one Apple machine the WebAssembly kernel ran a full mix faster than the TypeScript;
 `test/bench.mjs` in bellows-wasm measures it on yours. The
 [WebAssembly page](https://bellows.live/docs/webassembly) of the docs has the rest.
 

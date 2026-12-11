@@ -3,6 +3,15 @@
 Every bellowsjs engine and effect, and the kernel that plays them, compiled to WebAssembly from
 the bellows-embedded C++ and loaded as a bellowsjs plugin. It runs two ways.
 
+bellowsjs itself ships this module from the release after 0.5.3 and plays its kernel by default,
+with no plugin (see the bellowsjs README, "In WebAssembly"). This plugin remains the way to:
+
+- play the module's units beside the TypeScript ones;
+- run the module's kernel on the calling thread, for `renderOffline` in Node;
+- get the module with bellowsjs 0.5.x.
+
+A plugin kernel takes precedence over the built-in module.
+
 **The whole kernel.** The render (event queue, block splitting, voice pools, param ramps, channel
 fx, sends, buses, the master chain and the meter) runs in the module, one call per block, and
 every builtin plays from it under its own id. Nothing in a score changes.

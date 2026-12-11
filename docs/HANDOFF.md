@@ -93,13 +93,32 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     in bellows-embedded, all in CI.
   - `packages/bellows-wasm/test/musl.mjs` (`withMusl`) runs the TypeScript on the module's libm, so
     a gate can be exact through transcendentals: use it for every new port.
-  - Left: phase 4 (the module by default in the browser, and the voice as a WebAssembly plugin
-    engine), the browser entry for analysis (a second, small WebAssembly module for the main thread;
-    today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers), phase 5,
-    `theory/tuning.h` to `real` (its frequency tail is still float), the speed
-    claims re-measured on a quiet machine (an auditor measured the double whole mix at 1.14x
-    against the 1.4x the docs say), and the byte-exact check-docs row HARDWARE.md line 146 (a
-    whole-percent pattern against 9.615).
+  - **Phase 4, the bellowsjs half (`0e9651b`, `23878a9`).** bellowsjs ships `dist/bellows.wasm`
+    and `Bellows.boot()` plays its kernel, falling back to the TypeScript.
+    - Options: `boot({ dsp, wasm })`, plus `b.dsp`.
+    - Glue: generated into `src/kernel/wasm-kernel.gen.ts` by `gen-worklet.mjs`.
+    - Version guard: `bw_manifest_hash` and `bw_abi_version`.
+    - Gates: `test/integration/wasm-boot.test.ts` and the boot rows in bellows-wasm's browser test.
+    - Details: docs/CONSOLIDATION.md phase 4 and the CHANGELOG's Unreleased entry.
+    - The site boots with `dsp: 'js'`, because its host has no clang to build the module.
+    - Unreleased, and the version is the owner's call. 0.6.0 fits, but bellows-wasm 0.3.0 and
+      bellows-voice 0.8.0 declare `bellowsjs <0.6.0` as a peer, so their ranges widen with it.
+  - **`theory/tuning.h` is `real` (`678d71d`).** theory2's 45 `tun` rows make the tuning tail exact
+    in WebAssembly.
+  - **The 2026-12-10 C++ review's bellows-embedded findings are fixed (`61a88fa`).** The voice's
+    findings went to the voice work.
+  - **Left:**
+    - the voice as a WebAssembly plugin (in progress in bellows-voice);
+    - the browser entry for analysis (a second, small WebAssembly module for the main thread;
+      today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers);
+    - the ledger audit's items (docs/CONSOLIDATION.md, "Found by the same audit": missing ports,
+      behaviour no row exercised, and exact rows gated at 1e-12 rather than identity);
+    - phase 5;
+    - the speed claims re-measured on a quiet machine (an auditor measured the double whole mix
+      at 1.14x against the 1.4x the docs say);
+    - the byte-exact check-docs row HARDWARE.md line 146 (a whole-percent pattern against 9.615);
+    - pinning bellows-voice's CI checkout of bellowsjs to a ref (it takes the default branch
+      today), once bellowsjs is pushed.
 
 **Traps learned in this stretch.**
 
@@ -119,7 +138,17 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
   after it. Before `ef4933e` it overwrote them.
 - zsh does not word-split `$flags`; write `${=flags}`.
 - Subagents with `isolation: worktree` leave checkouts in `.claude/worktrees` (untracked). Stage files
-  by name, never `git add -A`.
+  by name, never `git add -A`. A new worktree starts at `origin/main`, not the local `main`, so
+  while unpushed commits exist, tell the agent to switch to the local commit first.
+- `buildWasm` (bellows-embedded `tools/wasm/host.mjs`) compiles into an `obj-<name>` directory
+  beside its output. Building into `dist` put 736 KB of objects in the npm package until
+  `23878a9`; `check-wasm.mjs` now fails on any build intermediate in `dist`.
+- `src/kernel/wasm.ts` writes the module's URL with a `/* @vite-ignore */` hint so the site's Vite
+  build leaves it alone. `postbuild` strips the hint from `dist/bellows.js` so a consumer's bundler
+  copies the file, and fails if the form changes.
+- The boot rows in the browser test render on instances of their own. A live channel created on
+  the same instance shifts the channel numbering and with it the seeds, which looked like a 100
+  percent difference.
 
 ## 2026-11-15 to 17: the voice grows, and the site's voice lab (bellows-voice 0.2.0 to 0.7.x)
 
@@ -1244,7 +1273,7 @@ the same as anyone being able to use it.
     `arduino-cli` prints on failure too, and called two broken examples fine. The 0.1.1 run on
     2026-08-20 also diffed the zip against the mirror clone that had been compiled by hand,
     `diff -rq` reporting only `.git` and `.gitignore`.
-- Library test suite: 100 files, 1485 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
+- Library test suite: 101 files, 1497 tests, counted by `npx vitest list` and re-counted by `check-docs.mjs` so this line cannot drift the way it did twice, all passing in plain Node, including golden-render regression (`test/golden`, regenerate with `GOLDEN_UPDATE=1` only alongside an intentional DSP change).
 - `tsc --noEmit` clean. Build: `npm run build -w packages/bellows` runs worklet generation, vite (ESM + standalone IIFE), declaration emit, and writes `dist/worklet.js`.
 - The Vue workbench builds clean (`vite build`) and type-checks clean (`npm run typecheck -w apps/workbench`, which CI runs as its own step; deliberately not inside the build script, because `.do/app.yaml` deploys the site by running that script and the site's deploy should not hang on a type check). Verified live in Chrome: bench plays and evolves seeded pieces, engine hot-swap works mid-phrase, 8-bar WAV export rendered in about 1.4 s while playing, code mode runs its examples. Its 60 examples are checked against the built library by `npm run check:examples -w apps/workbench`, in CI.
 - Embedded: 61 headers, every one compiling standalone and all of them together in one translation unit, for Cortex-M7 and Cortex-M4. The whole ported engine set is about 35 KB of flash. All seventeen examples build and link as real Teensy 4.1 firmware against the actual Arduino core and Audio Library, except `12_DacOut`, which declines with an `#error` because a 4.x has no DAC. This line said 43 and five until 2026-08-20, while the state section fourteen lines up said 51 and 17.

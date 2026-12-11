@@ -197,7 +197,7 @@ THE RULES THAT MATTER HERE, learned by being burned:
 VERIFY, and none of these is optional:
 
 ```
-npm test -w packages/bellows                        1485 tests in 100 files, all green
+npm test -w packages/bellows                        1497 tests in 101 files, all green
 npx tsc --noEmit -p packages/bellows                clean, and it covers the TESTS,
                                                     which the build's tsconfig does not
 npx vue-tsc --noEmit -p apps/workbench              clean
@@ -541,7 +541,7 @@ VERIFY. This short list belongs to the objective above and is NOT the full block
 current one is under "VERIFY, and none of these is optional" near the top of this file, and
 it is roughly twice as long. This one carried "34 audio rows" until 2026-08-21, a figure two
 sessions stale, which is what a second copy of a verify list is for.
-  npm test -w packages/bellows                          1485 tests in 100 files
+  npm test -w packages/bellows                          1497 tests in 101 files
   npm run typecheck -w apps/workbench                   vue-tsc
   npm run check:examples -w apps/workbench              the 49 site examples still resolve
   npm run gen:sim -w apps/workbench && git diff --exit-code -- apps/workbench/src/lib/sim/sources.gen.ts
