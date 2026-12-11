@@ -124,7 +124,7 @@ Measured on Cortex-M7, playing one kick:
 | --- | --- | --- |
 | \`Kick\` used directly | 3760 B | 1100 B |
 | through \`Bank<Kick>\`, dispatched by runtime index | 3760 B | 1104 B |
-| through a string-keyed registry of five engines | 30488 B | 30872 B |
+| through a string-keyed registry of five engines | 30568 B | 30872 B |
 
 Eight times the flash and twenty-eight times the RAM, for one drum. This is the single load-bearing design rule of the package.
 

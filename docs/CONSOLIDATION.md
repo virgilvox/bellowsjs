@@ -12,9 +12,10 @@ runs, and what `packages/bellows-wasm` compiles for the browser). Every change i
 kept together by parity tests.
 
 C++ is the one to keep:
-- **It already exists and is already checked.** 18,000 lines carry every engine, every effect,
-  the kernel, theory, sequencing and presets, and since phase 1 they compute the TypeScript's
-  samples bit for bit in the browser.
+- **It already exists and is already checked.** About 24,700 hand-written lines (28,900 with the
+  generated tables) carry every engine, every effect, the kernel, theory, sequencing, analysis, the
+  file readers and presets, and since phase 1 they compute the TypeScript's samples bit for bit in
+  the browser.
 - **It is what the boards build.** Arduino, Teensyduino, libDaisy and ESP-IDF are C++. Rust on
   those targets is community crates (teensy4-rs has no I2S driver; esp-hal 1.0 keeps most of its
   API behind an unstable flag, and the Xtensa chips need Espressif's forks of rustc and LLVM).
@@ -103,12 +104,14 @@ initialisation, so the C++ carries what a page's TypeScript carries. Left for th
 the microcontroller changes the ESP32-S3 study names (a smaller planner pool first: it is 46.7 KB
 of a float voice's 117.6 KB at 96 kHz).
 
-### 3. Everything else that makes or reads sound. DONE (2026-12-10)
+### 3. Everything else that makes or reads sound. Ported (2026-12-10)
 
-The analysis suite (pitch, tempo, chroma, loudness: 1,500 lines) and, if a firmware wants them,
-the file parsers (WAV, MIDI files, SF2). Analysis runs on arrays on the main thread, so in the
-browser it is a second, small WebAssembly entry, not the worklet module. Gate: value parity, as
-bellows-embedded's value rows do for theory and sequencing.
+The analysis suite (pitch, onsets and tempo, chroma, loudness, descriptors, formants: 1,500
+lines), the resonator, the theory and sequencing leftovers and the file readers (WAV, MIDI files,
+SF2, SFZ) are C++, each exact against the TypeScript in the double build (the ledger below). Not
+built yet: the browser entry. Analysis runs on arrays on the main thread, so it will be a second,
+small WebAssembly module, not the worklet module; today only the gate's harness
+(`bellows-wasm/test/analysis.cpp`) compiles it.
 
 ### 4. WebAssembly by default, without breaking the API
 
@@ -134,7 +137,7 @@ that never plays from paying.
 When phases 2 to 4 have shipped: the TypeScript engines, effects and DSP become a test fixture
 rather than library code, the parity tests become golden tests on WebAssembly renders (bit-exact
 across browsers, which TypeScript goldens never were), and `bellowsjs` ships the facade, the
-kernel glue and the module. The 1,466 TypeScript tests split: the facade, scheduler, theory and
+kernel glue and the module. The 1,485 TypeScript tests split: the facade, scheduler, theory and
 I/O tests stay; the unit tests run against the module.
 
 ## Port ledger
@@ -152,7 +155,7 @@ last bit against V8's where a transcendental is called, gated at a measured boun
 | dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h | DONE | exact (parity.mjs through every unit) |
 | dsp/fft, dsp/stft | dsp/fft.h, stft.h | DONE | exact (spectral-dsp.mjs) |
 | dsp/resonator | dsp/resonator.h | DONE (2026-12-10) | exact (bellows-wasm test/analysis.mjs, TypeScript on musl) |
-| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact (parity.mjs, 44.1/48/96 kHz) |
+| engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact; libm: string 6e-18 at 96 kHz, va/bounded 1e-12 at 48 kHz, both exact on musl (parity.mjs, 44.1/48/96 kHz) |
 | engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
 | fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact |
 | fx/spectral | fx/spectral.h | DONE | exact: pitchshift; libm: freeze 1e-17, denoise 1e-17 (exact on musl) |

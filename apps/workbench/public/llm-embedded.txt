@@ -73,6 +73,17 @@ include rewritten. Everything else is the same file.
                           derived from the rate is computed there.
     BELLOWS_BLOCK_SIZE    default 128. Matches the AudioWorklet quantum and
                           the Teensy Audio Library block.
+    BELLOWS_REAL          default float. The compute type. double computes
+                          where the JavaScript computes in double and plays
+                          its samples (bellows-wasm builds this); float is
+                          what a microcontroller wants. Not with
+                          BELLOWS_FAST_MATH.
+    BELLOWS_BOUNDED_HIGH_FREQ
+                          default 0. 1 compiles in the oscillators' bounded
+                          high frequency path (BlepOsc::SetHighFreq, and
+                          bounded_high_freq in the VA, snare, hat, west
+                          coast and formant Params). Costs every oscillator
+                          36 bytes of RAM and a sketch 1 to 5 KB of flash.
 
 In PlatformIO put them in build_flags. In the Arduino IDE edit
 src/bellows/config.h, or define them before including any bellows header.

@@ -375,7 +375,7 @@ The others, all at 48 kHz:
 
 The plate is worth its own paragraph because its numbers are large and its knob is not obvious. At 48 kHz the tank alone is 142.2 KB. A 250 ms predelay ceiling adds 46.9 KB on top, for 189.1 KB; dropping that ceiling to 50 ms takes the total to 151.6 KB. All thirteen lengths are odd and mutually prime by design, which is close to the worst case for power-of-two rounding, so sizing them exactly is worth more here than anywhere else in the library: it took the tank from 222684 to 156736 bytes.
 
-Then the two figures that tie it together, both measured. In \`s5_all\`, the sketch that constructs and drives everything at once, the single \`StereoDelay\` buffer is 192152 of 223324 bytes, 86 percent, and everything backed by a delay line together is 99 percent. And \`07_Workstation\` uses 225508 bytes of RAM, of which one object, the 500 ms stereo delay, is 187 KB. Four plucked strings, the effect chain, the patterns and the send scratch come to under 40 KB together.
+Then the two figures that tie it together, both measured. In \`s5_all\`, the sketch that constructs and drives everything at once, the single \`StereoDelay\` buffer is 192152 of 223324 bytes, 86 percent, and everything backed by a delay line together is 99 percent. And \`07_Workstation\` uses 225516 bytes of RAM, of which one object, the 500 ms stereo delay, is 187 KB. Four plucked strings, the effect chain, the patterns and the send scratch come to under 40 KB together.
 
 So the way to fit a patch on a board is to shorten a delay, raise a \`Pluck\` or \`Tube\` floor, or move a buffer to external memory with the \`Ext\` form. Nothing else you can do to the DSP will move the number.
 

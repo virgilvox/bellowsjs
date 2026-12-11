@@ -791,15 +791,17 @@ Medium: the waveguide string (24 body-mode biquads and two delay lines per voice
 engine (320 KB of generated mipmap, which must move to flash via a build step), additive and
 harmonic (double-precision phase accumulators).
 
-Hard: FFT, STFT, the spectral effects and the analysis suite. The FFT, the STFT and the six
-spectral effects are now ported (`dsp/fft.h`, `dsp/stft.h`, `fx/spectral.h`) as a plain float
-radix-2 transform with caller storage, checked against the TypeScript from `packages/bellows-wasm`;
-swapping in CMSIS-DSP `arm_rfft_fast_f32` on Cortex-M or ESP-DSP on Xtensa is still the fast path.
-Each spectral effect is about 48 KB (robot, whisper) to 133 KB of state, which rules out the
-small parts. The analysis suite is not ported.
+Hard: FFT, STFT, the spectral effects and the analysis suite. All four are ported (`dsp/fft.h`,
+`dsp/stft.h`, `fx/spectral.h`, `analysis/*.h`) and checked against the TypeScript from
+`packages/bellows-wasm`. The transform is a plain radix-2 one with caller storage; swapping in
+CMSIS-DSP `arm_rfft_fast_f32` on Cortex-M or ESP-DSP on Xtensa is still the fast path. Each
+spectral effect is about 48 KB (robot, whisper) to 133 KB of state, which rules out the small
+parts.
 
-Host side, do not port: SF2 and SFZ parsing, MIDI file parsing, WebCodecs encoding. Parse on a
-host and ship a flat binary bank to SD. Generator resolution on an MCU is wasted flash.
+Ported, but best left to a host on a board: WAV, MIDI file, SF2 and SFZ reading (`io/wav.h`,
+`io/midifile.h`, `io/sf2.h`, `io/sfz.h`), exact against the TypeScript in the double build.
+Parsing on a host and shipping a flat binary bank to SD still saves a board the parser's flash,
+and generator resolution on an MCU is wasted flash. WebCodecs encoding does not port.
 
 Does not port at all: `defEngine` and `defEffect`. Serializing a function through `toString()`
 into a worklet has no embedded equivalent. On hardware this is compile-time registration, which
@@ -913,9 +915,9 @@ here and in double there, which is the residual the fixed point phase cannot rea
 
 Three ways to have both a browser library and a hardware one.
 
-**A. A C++ mirror with codegen for parity.** What this repository does. Fastest to a sounding
-board, and it carries a permanent parity-drift tax that `tools/gen-tables.mjs` is meant to keep
-visible.
+**A. A C++ mirror with codegen for parity.** What this repository did until 2026-12-10.
+Fastest to a sounding board, and it carries a permanent parity-drift tax that
+`tools/gen-tables.mjs` is meant to keep visible.
 
 **B. Invert: make C++ the source of truth and compile it to WASM for the browser.** Kills parity
 drift permanently and gives one DSP codebase. Costs the tier 3 JavaScript story and a large part
@@ -929,6 +931,10 @@ rest of the way to the browser: every engine and effect behind a C ABI, loaded i
 worklet as a plugin beside the TypeScript units or as the whole kernel (KernelEngine ported too),
 and compared to them through the kernel.
 What B would still cost is the rest of the sentence above; what it would not cost is a port.
+
+**B is the plan now** (`docs/CONSOLIDATION.md`, phases 1 to 3 done). The C++ built double
+already plays the TypeScript's samples, and a unit written in JavaScript still plays inside the
+module's kernel, called where the TypeScript kernel would call it, so the tier 3 story survives.
 
 **C. The hybrid, which is probably the good version.** Keep bellows.live as the composition brain
 and put only the audio kernel on the board. `KernelEvent` is already flat and numeric, so it
@@ -989,10 +995,12 @@ harmonic is scaled by the kernel's own response, so harmonics fade exactly as th
 fades them. Compared at the same dt the two paths now agree to a maximum sample difference of
 0.0003 for saw and square and 0.014 for triangle.
 
-**It is deliberately not ported to C++, and that is a bring-up measurement.** The whole cost
-argument rests on a sine being cheap, which it is in a browser. On Cortex-M7 with newlib it is
-not: `sinf` drags in `__kernel_rem_pio2f`, 1624 bytes of the VA sketch's flash on its own, and
-costs far more than a table lookup and a lerp. So the crossover on the target is not the
-crossover above, and at `BELLOWS_FAST_MATH=0` it may not exist at all. Measure `fm::Sin` against
-the residual sum on real hardware, in both fast-math settings, before porting it. Until then the
-C++ keeps the residual path at every pitch, which is also why parity is unaffected by any of this.
+**It is ported to C++, and off on boards until a board measures it.** `BlepOsc::SetHighFreq`
+carries it behind `BELLOWS_BOUNDED_HIGH_FREQ` (default 0), and bellows-wasm builds it on, where it
+plays the TypeScript's samples. The whole cost argument rests on a sine being cheap, which it is
+in a browser. On Cortex-M7 with newlib it is not: `sinf` drags in `__kernel_rem_pio2f`, 1624
+bytes of the VA sketch's flash on its own, and costs far more than a table lookup and a lerp. So
+the crossover on the target is not the crossover above, and at `BELLOWS_FAST_MATH=0` it may not
+exist at all. Measure `fm::Sin` against the residual sum on real hardware, in both fast-math
+settings, before turning it on for a board. Until then a board keeps the residual path at every
+pitch, and the float parity rows, which build it off, are unaffected.

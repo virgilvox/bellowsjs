@@ -183,9 +183,9 @@ Cortex-M7 at \`-Os\` with \`--gc-sections\`, library only, four voices with a 20
 | sketch | flash | RAM |
 | --- | --- | --- |
 | the shared patch | 6816 B | 116860 B |
-| plus the piezo voicing | 13976 B | 122156 B |
+| plus the piezo voicing | 14448 B | 122164 B |
 
-So two cascaded highpasses, a bell and a true-peak limiter cost 7144 B of flash and 5292 B of RAM on top of the patch they voice. Almost all of that RAM is the limiter's lookahead.
+So two cascaded highpasses, a bell and a true-peak limiter cost 7632 B of flash and 5304 B of RAM on top of the patch they voice. Almost all of that RAM is the limiter's lookahead.
 
 ## What "it builds" means here
 

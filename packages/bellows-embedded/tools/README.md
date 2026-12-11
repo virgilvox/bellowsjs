@@ -8,25 +8,35 @@ Codegen. The TypeScript library in `packages/bellows` is the single source of
 truth for anything the C++ port copies, and this script is what copies it.
 
 ```
-node tools/gen-tables.mjs            regenerate both outputs
+node tools/gen-tables.mjs            regenerate all three outputs
 node tools/gen-tables.mjs --check    exit 1 if the committed output is stale
 node tools/gen-tables.mjs --only=blep
+node tools/gen-tables.mjs --only=wavetable
 node tools/gen-tables.mjs --only=params
 ```
 
 `npm run gen:tables` is the same as the first form.
 
-It writes two files, and nothing else in `src/` is generated:
+It writes three files, and nothing else in `src/` is generated:
 
 **`src/bellows/dsp/blep_tables.h`** holds the BLEP step and BLAMP residual
 tables, run through the algorithm in `packages/bellows/src/dsp/oscillators.ts`
 line for line: Kaiser windowed sinc, kernel half width 16, 64 points per
 sample, cutoff 0.42 of the sample rate, beta 6, the trapezoidal integral for
 the step and the drift corrected second integral for the blamp. 2049 entries
-each, nine significant digits, `inline constexpr float` so they land in
-`.rodata`. The arithmetic is transcribed rather than restructured because
-reassociating it would move the last digits and change how the C++ oscillator
-aliases relative to the JS one.
+each, at seventeen significant digits so a double build reads the TypeScript's
+exact values, as `inline constexpr real` (float on a board, so they land in
+`.rodata` as before). The same file carries `kBlepResp`, the BLEP kernel's
+magnitude response, which only the bounded high frequency path reads. The
+arithmetic is transcribed rather than restructured because reassociating it
+would move the last digits and change how the C++ oscillator aliases relative
+to the JS one.
+
+**`src/bellows/dsp/wavetable_tables.h`** is the band limited mipmap of the four
+frame morph table (sine, triangle, saw, square) that `engines/wavetable.ts`
+builds at run time, made by calling the library's own `WavetableSet.fromFrames`.
+It ships at 512 points to fit a small part's flash; `--wt-length=2048` writes the
+TypeScript's length, which bellows-wasm generates into its own build directory.
 
 **`src/bellows/params.gen.h`** is a parity document, not something to include
 from an engine. Per ported unit it emits a comment block listing every

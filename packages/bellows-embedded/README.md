@@ -166,10 +166,10 @@ flashed and heard, which is what `examples/00_BringUp` exists for.
 | Control only | RP2040, ESP32 classic, SAMD51, nRF52840 | a couple of voices at best |
 | Not viable | Uno, Nano, Uno R4 | no FPU, too little RAM. Use Mozzi. |
 
-This table is about what a part could hold and not about what has been run, and **only Teensy
-and Daisy have a platform layer**: `src/bellows/platform/` contains `teensy.h` and `daisy.h`
-and nothing else. Targeting an ESP32 or an RP2350 means writing that layer first, whatever
-the row says.
+This table is about what a part could hold and not about what has been run, and **only Teensy,
+Daisy and the ESP32 family through Arduino's I2S have a platform layer**: `src/bellows/platform/`
+contains `teensy.h`, `daisy.h` and `esp32c3.h` (which works unchanged on an S3).
+Targeting an RP2350 means writing that layer first, whatever the row says.
 
 Needs C++17, which every current core for these parts provides. No exceptions, no RTTI, no STL
 containers, no heap.
@@ -255,9 +255,11 @@ honest by `tools/gen-tables.mjs`, which regenerates the constant tables and the 
 from the TypeScript and fails on divergence when run with `--check`.
 
 Event-level determinism is exact: the PRNG is bit-identical and `KernelEvent` uses the same
-numeric encoding, so a stream recorded in the browser replays on the board. Sample-level output
-is not bit-identical, because the JavaScript computes in double and this computes in float. That
-split is deliberate and documented in `docs/HARDWARE.md`.
+numeric encoding, so a stream recorded in the browser replays on the board. In the default float
+build sample-level output is not bit-identical, because the JavaScript computes in double and this
+computes in float. That split is deliberate and documented in `docs/HARDWARE.md`. Built with
+`BELLOWS_REAL=double`, as bellows-wasm builds it, the same headers play the JavaScript's samples
+bit for bit on 79 of 83 unit rows, and the other four differ only in libm's last bit.
 
 `npm run parity` proves it rather than claiming it, by rendering the same note from both
 implementations and diffing them:
@@ -280,6 +282,11 @@ plate         1.34e-5   1.00e-5  0.00015  pass
 42 rows in all, plus `npm run tables`, which compares the parts that make no sound
 (scales, chords, euclid, arp, cellular automata, the tempo map, MIDI parsing) exactly rather
 than by tolerance: 428 rows, 0 mismatched.
+
+`npm run theory2` and `npm run io` do the same for progressions, voice leading, Scala, patterns,
+musical time and the transport (23,447 rows), and for the WAV, MIDI file, SF2 and SFZ readers
+(319,727 lines of parsed output). Their `:wasm` forms run the double build, where every row is
+identical to the TypeScript.
 
 `npm run presets` is the third of these, for `bellows/presets/instruments.h`: 50 presets,
 1054 values compared, 0 failures. It applies every preset through `ApplyPreset` and diffs the
@@ -315,10 +322,10 @@ src/bellows/
            harmonic noisesynth sampler granular
   fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral filter
   theory/  notes scales chords tuning progressions voicelead scala
-  seq/     euclid arp automata lsystem tempomap pattern time transport
+  seq/     euclid arp automata lsystem markov tempomap pattern time transport
   analysis/ pitch onset chroma loudness descriptors formants
   io/      midi_parse.h wav.h midifile.h sf2.h sfz.h soundfont.h
-  platform/teensy.h daisy.h
+  platform/teensy.h daisy.h esp32c3.h
 tools/     size-report.sh check-header.sh gen-tables.mjs
 test/      sketches used by the size report
 examples/  Arduino sketches

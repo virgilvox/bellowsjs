@@ -37,6 +37,8 @@ Synthesis of platform, DSP, API, and packaging research (2026-07). This document
 - `audioWorklet.addModule` must complete before node construction. Worklet code must not assume wall-clock time (offline renders faster than realtime). On Safari, construct with explicit `{length, sampleRate}` matching target to avoid historical pitch/duration drift.
 
 ### WASM
+Superseded by docs/CONSOLIDATION.md (2026-12-10): the module is the bellows-embedded C++ compiled with clang, not Rust, one simd128 build is the next step, and relaxed SIMD is out because it is not deterministic. The notes below are the research as it stood.
+
 - **simd128 (fixed 128-bit): universal (Chrome 91+/Firefox 89+/Safari 16.4+): require it as the baseline.**
 - **Relaxed SIMD (FMA etc.): Chrome 114+, Firefox 146+, Safari NOT shipped (flag only).** Runtime-detect with `wasm-feature-detect`; ship two binaries (simd128 baseline + relaxed fast path). Never gate features on relaxed SIMD.
 - **Language: Rust** (`no_std`, preallocated static buffers, `std::arch::wasm32` intrinsics + stable relaxed-SIMD intrinsics; wasm-bindgen/wasm-pack). AssemblyScript trails Rust in idiomatic performance and its GC runtime is a liability in the zero-alloc path. WasmGC is irrelevant to linear-memory DSP. Expected payoff ~10–15× over JS on SIMD-friendly kernels.

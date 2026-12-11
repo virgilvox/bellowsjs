@@ -2,7 +2,7 @@
 
 State of the project as of 2026-12-10 for the WebAssembly module, the C++ port and the plan to make the C++ the one DSP codebase (the first section below), 2026-11-17 for the singing voice (now its own repository, bellows-voice) and the site's voice lab, 2026-09-04 for everything else. Read this first when picking the work back up.
 
-**Read this before anything else: as of 2026-09-13 this file is on `main`, and the branch warning it used to open with is gone.** Both outstanding branches were merged that day: the nine commits of `audit-backlog-2026-08-23`, which was pull request #2, and `esp32c3-platform`, a new ESP32-C3 adapter for the embedded library. Both went in as merge commits after the full VERIFY block in `docs/KICKOFF.md` was run against the merged tree, which is how the one defect neither branch could see on its own was found: the embedded LLM reference had gone out of sync, because one branch added a header and the other added the gate that catches exactly that. **Merging is not shipping, and the two have been confused here before.** npm still serves `bellowsjs@0.1.9` from 2026-08-21, both embedded registries still serve `Bellows@0.1.2`, and bellows.live is now BEHIND `main` rather than level with it, because the audit work touched `apps/workbench` and there is no deploy on push. The embedded source tree also now carries one header more than the published 0.1.2, so the next embedded release has to be 0.1.3 rather than a re-cut of 0.1.2.
+**Read this before anything else: as of 2026-09-13 this file is on `main`, and the branch warning it used to open with is gone.** Both outstanding branches were merged that day: the nine commits of `audit-backlog-2026-08-23`, which was pull request #2, and `esp32c3-platform`, a new ESP32-C3 adapter for the embedded library. Both went in as merge commits after the full VERIFY block in `docs/KICKOFF.md` was run against the merged tree, which is how the one defect neither branch could see on its own was found: the embedded LLM reference had gone out of sync, because one branch added a header and the other added the gate that catches exactly that. **Merging is not shipping, and the two have been confused here before.** npm still serves `bellowsjs@0.1.9` from 2026-08-21, both embedded registries still serve `Bellows@0.1.2`, and bellows.live is now BEHIND `main` rather than level with it, because the audit work touched `apps/workbench` and there is no deploy on push. The embedded source tree then carried one header more than the published 0.1.2; it now carries thirty more, and the top section below says what the next embedded release is.
 
 Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts, DSP formulas, packaging research), `docs/AUDIT.md` and `docs/AUDIT-2.md` and `docs/AUDIT-3.md` (findings with evidence), `docs/HARDWARE.md` (the embedded port, with the flash and RAM measurements behind it), `docs/LANDSCAPE.md` (what else exists and where this leads), `CLAUDE.md` (house rules), `docs/KICKOFF.md` (a prompt for starting a fresh session), `docs/prototype-0.html` (the original design probe).
 
@@ -10,15 +10,27 @@ Companions: `docs/PRD.md` (what and why), `docs/ENGINEERING.md` (platform facts,
 
 **Where things stand.** npm serves `bellowsjs@0.5.2`, `bellows-wasm@0.2.0` and `bellows-voice@0.8.0`.
 `main` here is ahead of `origin` by every commit from `3f4ace2` on (nothing pushed since `9417182`,
-2026-12-04), and bellows-voice's `main` is ahead by `2522352` plus the uncommitted C++ voice (below).
+2026-12-04), and bellows-voice's `main` is ahead of its `origin` by `2522352` (the S3 study) and
+`2c66fed` (the C++ voice).
 Prepared on `main` and NOT published, waiting for the owner's explicit yes:
 
 - **bellowsjs 0.5.3**: `BellowsPlugin.directIO` (a plugin kernel that routes direct inputs and outputs
-  keeps `boot({ outputs, inputs })`), the filter ladder keeping its bandpass 1/Q scale, and the
-  2026-12-06 audit fixes (CHANGELOG).
+  keeps `boot({ outputs, inputs })`), `KernelHook.builtinEngine` and `builtinEffect` (a plugin falls
+  back to the TypeScript unit), a channel created with a non-finite param taking that param's
+  default, the filter's 24 dB slope starting clean and its ladder no longer keeping the bandpass's
+  1/Q scale, and the 2026-12-06 audit fixes (CHANGELOG).
 - **bellows-wasm 0.3.0**: the `filter` effect, direct I/O in the module's kernel, and the module built
   in double precision so it plays the TypeScript's samples bit for bit (below).
-- **Release order**: push both repositories; publish bellowsjs 0.5.3; publish bellows-wasm 0.3.0 (it
+- **Bellows (embedded), not released since 0.1.2 (2026-08-20)**: 81 headers against 0.1.2's 51 (the
+  engines and effects ported on 11-23, analysis, the file readers, patterns, time, the transport,
+  progressions, voice leading, Scala), the compute type `BELLOWS_REAL`, `BELLOWS_BOUNDED_HIGH_FREQ`,
+  the S3 floor and reciprocal paths, and the parity fixes. That is a minor release, and 0.2.0 is
+  suggested rather than 0.1.3; the version is the owner's call. At release, bump
+  `library.properties` and `library.json`, regenerate `llm-embedded.txt` (its title reads the
+  version from `library.properties`), and follow the embedded ritual at the end of this file.
+- **Release order**: push bellowsjs first, then bellows-voice (its `cpp` CI job builds against
+  bellowsjs `main` from GitHub, which lacks `BELLOWS_REAL` until this push); publish bellowsjs
+  0.5.3; publish bellows-wasm 0.3.0 (it
   peers on bellowsjs `<0.6`); bump `apps/workbench`'s `bellows-wasm-npm` alias to `^0.3.0` and its
   `bellows-voice` to `^0.8.0` (published 2026-11-23; the site still asks for `^0.7.3`, which does not
   take it, and the lab is already ready for its `probe` param) and install; deploy (`doctl apps create-deployment 88dc2901-3334-47d9-9cb5-8b2f1105294d`). The workbench takes the
@@ -68,10 +80,12 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
     the `pow(2, x)` to `exp2` rewrite); all fixed (merge `7f3c358`): 79 of 83 unit rows identical,
     the other four within 1e-12 and identical on musl. Rates above 192 kHz fall back to the
     TypeScript. `boundedHighFreq` is behind `BELLOWS_BOUNDED_HIGH_FREQ` (on in bellows-wasm, off for
-    boards, where it cost 4.7 KB of flash unused). The float build has a committed guard
-    (`npm run test:float -w packages/bellows-wasm`, every unit row hashed against a baseline).
+    boards, where it cost 0.9 KB of flash unused in the VA sketch and 4.7 KB in a saw alone). The
+    float build has a committed guard (`npm run test:float -w packages/bellows-wasm`, every unit row
+    hashed against a baseline).
   - The voice's engine is C++ in bellows-voice `cpp/` (`2c66fed`): every sample of six spoken lines
-    identical to `vocalEngine` through the kernel. Its HANDOFF has the figures.
+    identical to `vocalEngine` through the kernel with the TypeScript on musl (rel 5e-14 to 1.4e-4
+    on V8's own Math). Its HANDOFF has the figures.
   - Ported and exact in the double WebAssembly build (`3ec3aa0`): analysis (pitch, onsets, chroma,
     loudness, descriptors, formants), the resonator, progressions, voice leading, Scala, patterns,
     time, the transport, and the WAV, MIDI file, SF2 and SFZ readers with the SoundFont bridge.
@@ -80,7 +94,9 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
   - `packages/bellows-wasm/test/musl.mjs` (`withMusl`) runs the TypeScript on the module's libm, so
     a gate can be exact through transcendentals: use it for every new port.
   - Left: phase 4 (the module by default in the browser, and the voice as a WebAssembly plugin
-    engine), phase 5, `theory/tuning.h` to `real` (its frequency tail is still float), the speed
+    engine), the browser entry for analysis (a second, small WebAssembly module for the main thread;
+    today only `bellows-wasm/test/analysis.cpp` compiles the analysis headers), phase 5,
+    `theory/tuning.h` to `real` (its frequency tail is still float), the speed
     claims re-measured on a quiet machine (an auditor measured the double whole mix at 1.14x
     against the 1.4x the docs say), and the byte-exact check-docs row HARDWARE.md line 146 (a
     whole-percent pattern against 9.615).
@@ -98,9 +114,9 @@ Prepared on `main` and NOT published, waiting for the owner's explicit yes:
 - The module's libm is musl; V8's `Math` is its own (fdlibm, and glibc's sin and cos in some builds).
   They disagree in the last bit on 0.15 to 9.9 percent of inputs depending on the function (measured
   on 200000 each). A gate that allows for it names the call.
-- A float build of the module for the identity check leaves `packages/bellows-wasm/dist` FLOAT;
-  rebuild (`node packages/bellows-wasm/tools/build.mjs`) before running the exact gates, or every row
-  fails.
+- The float build of the module (`npm run test:float -w packages/bellows-wasm`) compiles into
+  `build/float/` and never touches `build/bellows.wasm` or `dist`, so the exact gates can run straight
+  after it. Before `ef4933e` it overwrote them.
 - zsh does not word-split `$flags`; write `${=flags}`.
 - Subagents with `isolation: worktree` leave checkouts in `.claude/worktrees` (untracked). Stage files
   by name, never `git add -A`.
@@ -997,7 +1013,7 @@ Kept short. The full record is in the commits.
 - **The three unmeasured examples.** `16_WorkstationPiezo`, `17_WorkstationI2S`
   and `21_Presets` had no size sketch, no README rows and no entry in the `ALL`
   list. All three now have all of it and `check-docs` covered 388 figures at the
-  time, 547 now. Two
+  time, 611 now. Two
   things fell out: 16 and 17 have no logic header at all, so `p14_` and `p15_`
   reconstruct the composition rather than sharing the example's source, the only
   rows in the size table where the number and the code are not the same text;
@@ -1527,7 +1543,7 @@ before the list was renumbered and a dangling one after.
 | `npm run size` | flash and RAM per sketch, `cortex-m7` or `cortex-m4` | the whole no-registry design argument |
 | `./tools/check-header.sh <h>` | one header compiles standalone, `-Wall -Wextra` | header hygiene; note it instantiates nothing |
 | `node tools/gen-tables.mjs --check` | generated headers match the TypeScript ParamSpecs | new `Eq6` class the moment it appeared |
-| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and four files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 547 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
+| `node tools/check-docs.mjs --check` | every figure the harnesses print, wherever a document quotes it: `docs/HARDWARE.md`, the embedded `README.md`, `examples/README.md`, this file, `docs/KICKOFF.md`, `docs/ENGINEERING.md`, `examples/OUTPUTS.md`, both near-identical top-level `README.md` files and ten files under `apps/workbench`, against the size report, the sketch symbol tables, `parity`, `tables`, `fastmath`, `vitest list`, the board's CPU table and the board build matrix: 611 of them | six stale rows in HARDWARE on its first run; then 10 stale README rows and 3 stale prose figures when it was widened; then, when it grew past the size report, 4 of 5 example rows, both symbol-breakdown tables, three parity rows and the toolchain version; then, when prose started matching the paragraph rather than the line, five claims that a rewrap had silently switched off, and the fact that the two ARM toolchains installed here disagree on 45 of 46 rows. Still does NOT cover the whole-firmware Teensy table, the Daisy table, the ns tables, the board capacity table, the newlib-against-fastmath byte comparison or the bundle size in the release ritual |
 | `npx vitest run test/integration/engine-tuning.test.ts` | every pitched engine plays the note it was given, to 2 cents | proves the fractional-delay tuning is real: an integer-rounded loop is 28 cents flat at E7 |
 | `npm run check:catalogue` (workbench) | the four simulator lists agree: `FIRMWARES`, the `case` labels in `buildVoice`, `VOICE_CAVEATS`, `GROUP_ORDER` | nothing yet; built the day three entries were added, because both failures are silent |
 | `npm run check:presets` (workbench) | all 50 presets render offline: audible, finite, at pitch, naming only registered parameters | nothing yet; the mutation that renames a preset parameter leaves it audible at the right pitch and nothing else catches it |
@@ -1536,6 +1552,11 @@ before the list was renumbered and a dangling one after.
 | `npm run gen:sim -w apps/workbench` then a diff | the simulator shows the examples it claims to | |
 | `npm run gen:worklet -w packages/bellows` then a diff | realtime runs the DSP the tests ran | the whole suite stays green when this is stale, because tests use `renderOffline` |
 | `npx vitest run test/integration/nan-safety.test.ts` | one NaN parameter cannot break the audio graph | 10 parameters threw inside `process()` and 191 poisoned the output before it existed |
+| `npm run fastmath:xtensa` and `npm run memsafety:xtensa` | the fastmath and memory-safety gates with the Xtensa floor and reciprocal paths forced on, on the host | added with those paths on 2026-12-07 |
+| `npm run theory2:check`, `npm run io:check`, `npm run io:asan` | progressions, voice leading, Scala, patterns, time and the transport (23,447 rows), and the WAV, MIDI file, SF2 and SFZ readers (319,727 lines), native, the readers also under ASan and UBSan | added with those ports on 2026-12-10 |
+| `npm run theory2:wasm` and `npm run io:wasm` | the same rows in the double WebAssembly build, every one identical to the TypeScript on musl | as above |
+| `npm test -w packages/bellows-wasm` (from the repo root) | every unit row (83, at 44.1, 48 and 96 kHz), the kernel (32 cases), the banks, the spectral, dynamics, fastmath, west coast and filter value checks, and the analysis headers (23 rows), against the TypeScript | each fix from the three phase 1 audits has a row or test that failed before it |
+| `npm run test:float -w packages/bellows-wasm` (from the repo root) | the float build, which is what a board runs, hashes every unit row at three rates against `test/float-identity.json` | a change meant for the browser moving what a board plays |
 
 Rules learned the hard way about these:
 
@@ -1617,11 +1638,11 @@ Both are now done in the TypeScript and the C++ respectively, with one part deli
   9261 Hz stepped by 0.16. The switch is now hard and every harmonic carries the kernel's own
   response, measured against what the residual path actually does to a harmonic to 6.5e-4.
 
-  NOT ported to C++ on purpose, and this is a bring-up measurement. The cost argument rests on a
-  sine being cheap, which it is in a browser and is not on Cortex-M7 with newlib, where `sinf`
-  drags in `__kernel_rem_pio2f`. Measure `fm::Sin` against the residual sum on hardware, in both
-  fast-math settings, before porting. Parity is unaffected because the C++ keeps the residual
-  path at every pitch.
+  Ported to C++ on 2026-12-10, and off on boards until a board measures it. `BlepOsc::SetHighFreq`
+  carries it behind `BELLOWS_BOUNDED_HIGH_FREQ` (default 0), and bellows-wasm builds it on. The cost
+  argument rests on a sine being cheap, which it is in a browser and is not on Cortex-M7 with
+  newlib, where `sinf` drags in `__kernel_rem_pio2f`. Measure `fm::Sin` against the residual sum on
+  hardware, in both fast-math settings, before turning it on for a board.
 
 - **LFO phase in fixed point: DONE, and it was worth more than expected.** Phase now accumulates as a `uint32` counter in `bellows/config.h` (`PhaseIncrement`, `PhaseFromCycles`, `kPhaseToUnit`), used by `dsp/lfo.h` and by the `SineCarrier` in `fx/modfx.h`. The wrap is the natural unsigned overflow, so it costs neither a compare nor a branch. It moved three parity rows, not one: chorus 3.97e-2 to 2.02e-4, plate 2.44e-3 to 1.34e-5, formant 7.85e-4 to 1.39e-5. All three gates were retightened from the new measurements, and all three were watched failing on a mutation that put the add back in float, which reproduced the old numbers to two significant figures. Cost: at most 64 bytes of flash on any sketch, the same on Cortex-M7 and Cortex-M4, no RAM. An
   earlier revision computed the increment in double and cost 2560 bytes on M4 against 208 on M7,
@@ -1638,7 +1659,7 @@ Not yet ported:
 
 Each one gets a row in `tables.mjs` with an exact comparison. That harness is where they get proven.
 
-### Milestone 4: the remaining engines and effects
+### Milestone 4: the remaining engines and effects. DONE (2026-11-23, and the analysis suite 2026-12-10)
 
 In value order, with the reason each was deferred:
 
@@ -1647,7 +1668,7 @@ In value order, with the reason each was deferred:
 - `engines/noisesynth`, `engines/additive`, `engines/harmonic`: additive and harmonic use `Float64Array` phase accumulators, so read `docs/HARDWARE.md` on double precision first.
 - `engines/wavetable`: needs its 320 KB mipmap generated into flash by a build step. `tools/gen-tables.mjs` is the place for that; it already emits the BLEP tables the same way.
 - `engines/waveguide` (the string): about 650 lines, 24 body-mode biquads, an STK friction table, a bow position comb, a second polarization, and a 17-mode forest seeded at module load. The forest seeding needs a decision: bake the table into flash, or generate at `Init`.
-- `engines/sampler`: needs host-prepared flat binary banks on SD. Do not port SF2 or SFZ parsing; parse on a host.
+- `engines/sampler`: needs host-prepared flat binary banks on SD. The SF2 and SFZ readers were ported too (2026-12-10, `io/sf2.h`, `io/sfz.h`), but parsing on a host still saves a board the parser's flash.
 - `dsp/fft`, `dsp/stft`, `fx/spectral`, `analysis`: swap `RealFft` for CMSIS-DSP `arm_rfft_fast_f32` on Cortex-M, ESP-DSP on Xtensa. Each spectral effect is 84 to 204 KB of state, so these are the ones that decide whether a board has enough RAM.
 
 ### Milestone 5: the wire

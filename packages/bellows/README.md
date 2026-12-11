@@ -217,7 +217,8 @@ const b = await Bellows.boot({ plugins: [bellowsWasm({ kernel: true })] });
 
 Each unit is tested against its TypeScript twin through the kernel at three sample rates, and the
 WebAssembly kernel gives the TypeScript kernel's samples bit for bit when only the kernel differs.
-On one Apple machine the WebAssembly kernel ran a full mix about 1.8 times faster. The
+On one Apple machine the WebAssembly kernel ran a full mix faster than the TypeScript;
+`test/bench.mjs` in bellows-wasm measures it on yours. The
 [WebAssembly page](https://bellows.live/docs/webassembly) of the docs has the rest.
 
 ## The same engine on microcontrollers

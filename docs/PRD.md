@@ -28,7 +28,7 @@ The original draft left several questions open. Research resolved them:
 4. Tempo curves integrate exactly. Beat-to-seconds over a linear bpm ramp is a closed form (logarithmic integral), not an approximation, so automation never drifts and offline equals realtime.
 5. Voices are pooled and reused inside the kernel. Zero allocation per block at steady state. No per-note node graphs, no dispose() surface.
 6. Seeding: xmur3 hash into mulberry32 streams, forkable by label so the stream tree is stable regardless of consumption order. Nothing in the library calls Math.random.
-7. WASM SIMD acceleration is deferred to a later phase and will be Rust if built; the TS reference implementations are the contract and the test oracle.
+7. WebAssembly is the bellows-embedded C++ compiled with clang, not Rust (docs/CONSOLIDATION.md). The TypeScript stays the contract and the test oracle until that plan's phase 5.
 8. License MIT, changed from Apache-2.0 on 2026-11-12 at the owner's call: as permissive as licenses get while keeping attribution (the copyright notice travels with every copy), and the same terms as CHIMERA, whose ported files now sit under an identical license. The trade is Apache's explicit patent grant and retaliation clause, which MIT does not have; the original reasoning was that the grant matters for a DSP library. Copyleft was never on the table. Package name `bellowsjs`, unscoped, verified free.
 
 ## 3. Feature domains (as built in v0.1)
@@ -93,7 +93,7 @@ Steady state: zero allocations per block on the audio thread. Note event latency
 
 Phase 1 (this repo, now): everything in section 3, kernel and facade, workbench app with code mode.
 Phase 2: SFZ opcode breadth, WAM hosting, CLASP transport pack, ambisonics and HRTF spatial pack, MIDI clock sync.
-Phase 3: Rust WASM SIMD twins for hot ops, neural pack over the harmonic engine, WebGPU offline acceleration.
+Phase 3: the C++ as the one DSP codebase (docs/CONSOLIDATION.md), a simd128 build of the module, neural pack over the harmonic engine, WebGPU offline acceleration.
 
 ## 7. Risks
 

@@ -3,7 +3,7 @@ import type { DocPage } from '../types';
 const page: DocPage = {
   slug: 'emb-engines',
   title: 'Engines',
-  blurb: 'The ten ported voices, their Params structs, and what each one costs in flash.',
+  blurb: 'Every browser engine in C++, its Params struct, and what each one costs in flash.',
   prev: 'emb-how-silent',
   next: 'emb-effects',
   body: `
@@ -21,7 +21,7 @@ void Process(float* l, float* r, int from, int to);
 bool Active() const;
 \`\`\`
 
-Most also carry \`SetParams(const Params&)\` for changing the sound while it plays. Three do not: \`Snare\`, \`Hat\` and \`Pluck\` set their fields at \`Init\` and are re-inited to change them. Check the class before you reach for it.
+Every engine also carries \`SetParams(const Params&)\` for changing the sound while it plays.
 
 Three things follow from the contract and are worth holding on to.
 
@@ -33,13 +33,13 @@ Three things follow from the contract and are worth holding on to.
 
 The range column in the tables below is the browser's \`ParamSpec\` range, which is what each default was chosen against. The C++ struct enforces nothing. A few engines clamp internally where a bad value would break the DSP rather than just sound wrong: \`Va\` clamps \`shape\` to 0..3 and \`pan\` to -1..1, \`Pluck\` clamps \`decay\` to 0.05..20 and \`pick_pos\` to 0..0.95, \`Hat\` clamps its highpass to 0.45 of the sample rate. Everywhere else, out of range is your problem.
 
-## Fourteen of nineteen, and which five are missing
+## All of them, and where the voice lives
 
-The browser has nineteen engine ids. Fourteen are ported:
+The browser has eighteen engine ids and the sampler, and every one has a C++ class:
 
 | header | classes |
 | --- | --- |
-| \`bellows/engines/drums.h\` | \`Kick\`, \`Snare\`, \`Hat\` |
+| \`bellows/engines/drums.h\` | \`Kick\`, \`Snare\`, \`Hat\`, \`Clap\`, \`Tom\` |
 | \`bellows/engines/va.h\` | \`Va\` |
 | \`bellows/engines/fm.h\` | \`Fm\` |
 | \`bellows/engines/pluck.h\` | \`Pluck<kMinFreqHz, kSampleRate>\` |
@@ -51,22 +51,13 @@ The browser has nineteen engine ids. Fourteen are ported:
 | \`bellows/engines/harmonic.h\` | \`Harmonic\` |
 | \`bellows/engines/wavetable.h\` | \`Wavetable\` |
 | \`bellows/engines/waveguide.h\` | \`Waveguide<kMinFreqHz, kSampleRate, kSecondPolarization>\`, the browser's \`string\` |
+| \`bellows/engines/noisesynth.h\` | \`NoiseSynth\`, the browser's \`noise\` |
+| \`bellows/engines/granular.h\` | \`Granular\` |
+| \`bellows/engines/sampler.h\` | \`Sampler\`, \`SamplerBank\` |
 
-Not ported, with the reason:
+The singing voice is not part of this library: \`bellows-voice\` carries its own C++ on these headers (\`cpp/\` in that repository). A board can read SF2 and SFZ files (\`bellows/io/sf2.h\`, \`sfz.h\`, \`soundfont.h\`), though parsing on a computer and shipping a flat bank still costs less flash.
 
-| browser id | why not |
-| --- | --- |
-| \`granular\` | a buffer to graze on, which means host-side audio |
-| \`noise\` | small and simply not done yet |
-| \`clap\`, \`tom\` | \`drums.ts\` has five drums, \`drums.h\` has three |
-| \`vocal\` | the singing voice is its own package, \`bellows-voice\`, and TypeScript first: its consonants and phrase timing are still changing, and \`sing()\` plans lyrics on the main thread. A C++ port is the natural next step |
-| \`sampler:*\`, soundfonts | SF2 and SFZ parsing is host-side work. Parse on a computer and ship a flat binary bank to SD |
-
-This matters when you read the browser docs, because those pages assume two things that stop being true here.
-
-The first is that engines are interchangeable by editing one word. In the browser \`b.voice('modal')\` and \`b.voice('pluck')\` differ by a string, so a sequence written against one plays on any other. Here the engine is a type. Swapping it is a declaration change and a rebuild, and five of the nineteen have no type to swap to.
-
-The second is that everything in the roster exists. A part written for \`granular\`, \`noise\` or \`vocal\` has no counterpart on a board. The notes port (degrees, scales, patterns, seeds all cross exactly), the renderer may not.
+This matters when you read the browser docs, because those pages assume that engines are interchangeable by editing one word. In the browser \`b.voice('modal')\` and \`b.voice('pluck')\` differ by a string, so a sequence written against one plays on any other. Here the engine is a type. Swapping it is a declaration change and a rebuild. The notes cross exactly (degrees, scales, patterns, seeds), and every engine has a class to play them.
 
 ## Kick
 
@@ -175,7 +166,7 @@ bass.NoteOn(55.0f, 0.9f);
 
 Filter coefficients and the drift walk refresh every sixteenth sample, not every sample. That is the control-rate split Mozzi argues for, and it is why a VA voice is affordable at all.
 
-\`Va\` is the largest engine in the library at 28640 bytes, and 16392 of those are the band-limited step tables. See "What they cost" below before you decide that is a lot.
+\`Va\` is the largest engine in the library at 28704 bytes, and 16392 of those are the band-limited step tables. See "What they cost" below before you decide that is a lot.
 
 ## Fm
 
@@ -216,7 +207,7 @@ keys.NoteOn(220.0f, 0.85f);
 
 Envelopes are grouped rather than per operator: every carrier shares \`attack\`/\`decay\`/\`sustain\`/\`release\`, every modulator shares the \`m_\` set, and which role an operator has follows the current algorithm's carrier mask. Operators evaluate from the highest index down so a modulator reaches its target within the same sample, the way the DX chips do it.
 
-\`Fm\` uses \`SineOsc\` only, so it never touches the band-limited tables. It is 5384 bytes.
+\`Fm\` uses \`SineOsc\` only, so it never touches the band-limited tables. It is 5496 bytes.
 
 ## Pluck
 
@@ -331,7 +322,7 @@ bells.NoteOn(440.0f, 0.7f);
 
 Modes that would land above 0.45 of the sample rate are muted rather than aliased, so a high note thins out instead of turning to mush. The browser precomputes the strike pulse into a Float32Array at every note on, about 1.1 KB per voice at 48 kHz; here the raised cosine is evaluated as it is consumed, so a voice costs no strike buffer at all. The random draws happen in the same order, so the excitation is identical.
 
-\`Modal\` needs no oscillator table. Five material tables in flash and the whole thing is 5944 bytes.
+\`Modal\` needs no oscillator table. Five material tables in flash and the whole thing is 5936 bytes.
 
 ## Formant
 
@@ -363,7 +354,7 @@ choir.NoteOn(196.0f, 0.6f);
 
 Formant frequency interpolates in the log domain while bandwidth and level interpolate linearly, so a slow sweep of \`vowel\` sounds like a mouth moving rather than a filter being dragged.
 
-At 28368 bytes this is the second most expensive engine here, behind \`Va\`, and for one reason: \`shape\` picks the oscillator waveform at run time, so the linker has to keep both residual tables.
+At 28376 bytes this is the second most expensive engine here, behind \`Va\`, and for one reason: \`shape\` picks the oscillator waveform at run time, so the linker has to keep both residual tables.
 
 ## WestCoast
 
@@ -401,23 +392,23 @@ Every row below is a sketch in \`packages/bellows-embedded/test/sketches/\` that
 | engine | sketch | flash | RAM | reaches the BLEP tables |
 | --- | --- | --- | --- | --- |
 | \`Kick\` | \`s1_kick\` | 3760 B | 1100 B | no |
-| \`Tube<80>\` | \`s9g_tube\` | 5096 B | 2460 B | no |
-| \`Fm\` | \`s9c_fm\` | 5384 B | 1536 B | no |
-| \`Modal\` | \`s9d_modal\` | 5944 B | 1584 B | no |
+| \`Tube<80>\` | \`s9g_tube\` | 5056 B | 2460 B | no |
+| \`Fm\` | \`s9c_fm\` | 5496 B | 1536 B | no |
+| \`Modal\` | \`s9d_modal\` | 5936 B | 1584 B | no |
 | \`Pluck<20>\` | \`s3_pluck\` | 6728 B | 29988 B | no |
 | \`Pluck<80>\` | \`s3b_pluck_small\` | not published | 8388 B | no |
 | \`WestCoast\` | \`s9e_westcoast\` | 17656 B | 2564 B | ramp table only |
-| \`Kick\` + \`Snare\` + \`Hat\` | \`s2_kit\` | 28248 B | 1532 B | both |
-| \`Formant\` | \`s9f_formant\` | 28368 B | 1504 B | both |
-| \`Va\` | \`s4_va\` | 28640 B | not published | both |
+| \`Kick\` + \`Snare\` + \`Hat\` | \`s2_kit\` | 28272 B | 1532 B | both |
+| \`Formant\` | \`s9f_formant\` | 28376 B | 1504 B | both |
+| \`Va\` | \`s4_va\` | 28704 B | not published | both |
 
-The last column is the whole shape of that table. The band-limited oscillator's residual tables are 16392 bytes of \`.rodata\`, they are what stops a saw aliasing across the keyboard, and they are **paid once**. One VA voice is 28640 bytes and eight VA voices plus an EQ and a 250 ms delay (\`p2_poly8\`) is 31136, because the second through eighth voices are code that already exists.
+The last column is the whole shape of that table. The band-limited oscillator's residual tables are 16392 bytes of \`.rodata\`, they are what stops a saw aliasing across the keyboard, and they are **paid once**. One VA voice is 28704 bytes and eight VA voices plus an EQ and a 250 ms delay (\`p2_poly8\`) is 31968, because the second through eighth voices are code that already exists.
 
 The same reading applies to RAM. \`p2_poly8\` is 100280 bytes of RAM. Subtract 1028 of harness and 96032 for the 250 ms stereo delay line and 3220 bytes are left for eight \`Va\` voices, an \`Eq3\` and the pool. A subtractive voice is a few hundred bytes; the delay line is the memory. (That subtraction is arithmetic over published figures, not a separate measurement.)
 
-An engine that fixes its waveform at construction calls \`ProcessSaw()\`, \`ProcessTriangle()\` or \`ProcessSquare()\` rather than the switching \`Process()\`, so the linker can drop the table it never reads. That is why \`WestCoast\` is 17656 bytes and \`Formant\`, which chooses its shape from a parameter, is 28368.
+An engine that fixes its waveform at construction calls \`ProcessSaw()\`, \`ProcessTriangle()\` or \`ProcessSquare()\` rather than the switching \`Process()\`, so the linker can drop the table it never reads. That is why \`WestCoast\` is 17656 bytes and \`Formant\`, which chooses its shape from a parameter, is 28376.
 
-Two knobs move these numbers and neither is a code change. \`-D BELLOWS_FAST_MATH=1\` swaps newlib's transcendentals for polynomials and takes \`s1_kick\` from 3760 to 936 bytes, \`s3_pluck\` from 6728 to 2468, and \`s4_va\` from 28640 to 20728. It is off by default because exact libm keeps renders closer to the browser. And the template floors on \`Pluck\` and \`Tube\` are the only lever on the RAM that matters.
+Two knobs move these numbers and neither is a code change. \`-D BELLOWS_FAST_MATH=1\` swaps newlib's transcendentals for polynomials and takes \`s1_kick\` from 3760 to 936 bytes, \`s3_pluck\` from 6728 to 2468, and \`s4_va\` from 28704 to 20800. It is off by default because exact libm keeps renders closer to the browser. And the template floors on \`Pluck\` and \`Tube\` are the only lever on the RAM that matters.
 
 ## Where next
 
