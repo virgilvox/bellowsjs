@@ -103,19 +103,30 @@
 /* Music theory. Knows nothing about sample rates or buffers. */
 #include "bellows/theory/chords.h"
 #include "bellows/theory/notes.h"
+#include "bellows/theory/progressions.h"
+#include "bellows/theory/scala.h"
 #include "bellows/theory/scales.h"
 #include "bellows/theory/tuning.h"
+#include "bellows/theory/voicelead.h"
 
 /* Generative sequencing. Also free of audio. */
 #include "bellows/seq/arp.h"
 #include "bellows/seq/automata.h"
 #include "bellows/seq/euclid.h"
 #include "bellows/seq/lsystem.h"
+#include "bellows/seq/pattern.h"
 #include "bellows/seq/tempomap.h"
+#include "bellows/seq/time.h"
+#include "bellows/seq/transport.h"
 
 /* Scheduling, voice allocation, compile-time dispatch, MIDI bytes. */
 #include "bellows/bank.h"
 #include "bellows/io/midi_parse.h"
+#include "bellows/io/midifile.h"
+#include "bellows/io/sf2.h"
+#include "bellows/io/sfz.h"
+#include "bellows/io/soundfont.h"
+#include "bellows/io/wav.h"
 #include "bellows/kernel.h"
 #include "bellows/voicepool.h"
 

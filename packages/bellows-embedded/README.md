@@ -299,15 +299,16 @@ src/bellows/
   bank.h                   compile-time engine bank, the registry replacement
   voicepool.h              VoicePool<Voice, kPoly>
   kernel.h                 sample-accurate event queue and block splitting
-  core/    prng.h fastmath.h
+  core/    prng.h fastmath.h jsnum.h
   dsp/     delayline filters envelopes noise oscillators waveshaper lfo oversample wavetable
-           hilbert fft stft
+           hilbert fft stft resonator
   engines/ drums pluck va fm additive wavetable waveguide tube modal westcoast formant
            harmonic noisesynth sampler granular
   fx/      delay eq saturator dynamics modfx plate reverb freqshift spectral filter
-  theory/  notes scales chords tuning
-  seq/     euclid arp automata lsystem tempomap
-  io/      midi_parse.h
+  theory/  notes scales chords tuning progressions voicelead scala
+  seq/     euclid arp automata lsystem tempomap pattern time transport
+  analysis/ pitch onset chroma loudness descriptors formants
+  io/      midi_parse.h wav.h midifile.h sf2.h sfz.h soundfont.h
   platform/teensy.h daisy.h
 tools/     size-report.sh check-header.sh gen-tables.mjs
 test/      sketches used by the size report

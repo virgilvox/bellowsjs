@@ -435,6 +435,43 @@ functions:
   double SemisRatio(double semis)
   double DbToGain(double db)
 
+### bellows/core/jsnum.h
+JavaScript's reading of numbers from text: the whitespace trim() and
+
+functions:
+  int SpaceAt(const char* s, int len)
+  int SpaceBefore(const char* s, int len)
+  void Trim(const char** s, int* len)
+  bool IsDigit(char c)
+  bool IsInteger(Real v)
+  Real Finish(bool negative, uint64_t q, int binexp, bool sticky)
+  Real Signed(bool negative, Real v)
+  Real Scale(bool negative, const Big& m, int digits, int e10, bool sticky)
+  Real FromDecimal(bool negative, const char* int_digits, int int_len, const char* frac_digits, int frac_len, int exp10)
+  Real FromRadix(const char* digits, int len, int log2_radix)
+  Real Number(const char* s, int len)
+
+class Big
+  public:
+    void Set(uint32_t v)
+    bool IsZero() const
+    bool MulAdd(uint32_t m, uint32_t a)
+    bool Shl(int bits)
+    void Shr1()
+    int BitLen() const
+    uint64_t Bits(int lo, int count) const
+    bool AnyBelow(int pos) const
+    int Cmp(const Big& a, const Big& b)
+    void Sub(const Big& b)
+
+class Format
+  public:
+    float Make(uint64_t bits)
+
+class Format
+  public:
+    double Make(uint64_t bits)
+
 ### bellows/core/prng.h
 Direct transcription of src/core/prng.ts. All uint32 ops, so streams
 
@@ -518,10 +555,6 @@ constants:
   uint32_t kTwiddleFloats = static_cast<uint32_t>(sizeof(real) / sizeof(float))
 
 functions:
-  bool IsPow2(uint32_t n)
-  void FirstOctantCosSin(uint32_t k, uint32_t n, real* c, real* s)
-  real CosTurn(uint32_t i, uint32_t n)
-  void Radix2(float* re, float* im, uint32_t n, const real* cs, const real* sn, uint32_t stride, bool inverse)
   bool TwiddleAligned(const float* p)
   void Hann(float* w, uint32_t n)
   void Hamming(float* w, uint32_t n)
@@ -658,9 +691,6 @@ class HalfbandDownStage
     public: void Reset()
     void Process(const float* input, int in_from, int count, float* out, int out_from)
 
-template <bool kOn>
-class SecondStage
-
 template <int kFactor = 4, int kMaxBlock = 128>
 class Oversampler
   public:
@@ -670,7 +700,34 @@ class Oversampler
     float* Up(const float* input, int from, int to)
     void Down(const float* processed, float* out, int from, int to)
 
-class SecondStage
+### bellows/dsp/resonator.h
+Transcription of src/dsp/resonator.ts.
+
+constants:
+  real kResonatorMaxFreq = 0.45_r
+  real kResonatorMinBw = 1.0_r
+
+functions:
+  HigherPoleCorrection HigherPoleCorrectionFor(real sample_rate)
+
+class HigherPoleCorrection
+
+class Resonator
+  public:
+    public: void Init(real sample_rate)
+    void Set(real freq_hz, real bw_hz)
+    real Next(real x)
+    void Process(float* buf, int from, int to)
+    void Flush()
+    void Reset()
+
+class AntiResonator
+  public:
+    public: void Init(real sample_rate)
+    void Set(real freq_hz, real bw_hz)
+    real Next(real x)
+    void Process(float* buf, int from, int to)
+    void Reset()
 
 ### bellows/dsp/stft.h
 Transcription of StftProcessor and colaNorm from src/dsp/stft.ts.
@@ -1191,10 +1248,6 @@ class Waveguide
     void Process(float* l, float* r, int from, int to)
     bool Active() const
 
-class Clock
-
-class Clock
-
 ### bellows/engines/wavetable.h
 Transcription of src/engines/wavetable.ts.
 
@@ -1247,16 +1300,7 @@ class WestCoast
 ### bellows/fx/delay.h
 Transcription of src/fx/delay.ts: the clean stereo delay, the tape
 
-constants:
-  real kWowDepthSec = 0.004_r
-  real kFlutterDepthSec = 0.0004_r
-  uint32_t kTapeHissSeed = Xmur3("fx/tapeDelay/hiss")
-  uint32_t kMtApL[2] = {113, 173}
-  uint32_t kMtApR[2] = {127, 181}
-
 functions:
-  uint32_t CeilU(real x)
-  uint32_t Scale44k(uint32_t n, uint32_t sr)
   uint32_t TapeDelaySamples(uint32_t sample_rate, real max_sec)
   uint32_t MultitapSamples(uint32_t sample_rate, real max_sec)
 
@@ -1279,20 +1323,6 @@ class StereoDelay
   public:
     void Init(real sample_rate)
     void Init(real sample_rate, const Params& p)
-
-class TapeHead
-  public:
-    public: void Init(real sample_rate, float* buf, uint32_t cap)
-    void SetTone(real hz)
-    real Tick(real x, real read_pos, real fb, real drive, real hiss)
-    void Reset()
-
-class Allpass
-  public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len)
-    void SetGain(real g)
-    real Process(real x)
-    void Reset()
 
 class TapeDelayExt
   Params:
@@ -1371,12 +1401,6 @@ class Compressor
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
-template <bool kOn, int kBlock>
-class LimiterTruePeak
-  public:
-    void Init()
-    void Reset()
-
 template <int kSampleRate = BELLOWS_SAMPLE_RATE, bool kTruePeak = false, int kMaxBlock = BELLOWS_BLOCK_SIZE>
 class Limiter
   Params:
@@ -1389,12 +1413,6 @@ class Limiter
     int32_t Latency() const
     void SetTruePeak(bool on)
     void Process(float* l, float* r, int from, int to)
-    void Reset()
-
-class EnvFollow
-  public:
-    public: void Init(real sample_rate, real attack_sec, real release_sec)
-    real Process(real x)
     void Reset()
 
 class Gate
@@ -1420,12 +1438,6 @@ class Transient
     void Init(real sample_rate, const Params& p)
     void SetParams(const Params& p)
     void Process(float* l, float* r, int from, int to)
-    void Reset()
-
-template <int kBlock>
-class LimiterTruePeak
-  public:
-    void Init()
     void Reset()
 
 ### bellows/fx/eq.h
@@ -1515,13 +1527,6 @@ constants:
   real kFlangerMaxMs = 10.0_r
   int kPhaserMaxPairs = 8
 
-class SineCarrier
-  public:
-    public: void Init(real sample_rate)
-    void SetFreq(real hz)
-    void Reset(real phase = 0.0_r)
-    real Process()
-
 template <int kSampleRate = BELLOWS_SAMPLE_RATE>
 class Chorus
   Params:
@@ -1608,40 +1613,6 @@ class RingMod
 ### bellows/fx/plate.h
 Transcription of src/fx/plate.ts.
 
-constants:
-  uint32_t kRefRate = 29761
-  uint32_t kExcursion = 8
-  real kModDepthMax = 2.0_r
-  uint32_t kDiffLen[4] = {142, 107, 379, 277}
-  real kDiffG[4] = {0.75_r, 0.75_r, 0.625_r, 0.625_r}
-  uint32_t kApA1 = 672, kDelA1 = 4453, kApA2 = 1800, kDelA2 = 3720
-  uint32_t kApB1 = 908, kDelB1 = 4217, kApB2 = 2656, kDelB2 = 3163
-  real kDecayDiff1 = 0.7_r
-  real kDecayDiff2 = 0.5_r
-  uint32_t kTapsL[7] = {266, 2974, 1913, 1996, 1990, 187, 1066}
-  uint32_t kTapsR[7] = {353, 3627, 1228, 2673, 2111, 335, 121}
-
-functions:
-  uint32_t Scale(uint32_t n, uint32_t sr)
-  uint32_t ExcExtra(uint32_t sr)
-  uint32_t Cap(uint32_t need)
-  uint32_t TotalSamples(uint32_t sr, uint32_t predelay_ms)
-
-class Allpass
-  public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len, real g)
-    real Process(real x)
-    real ProcessMod(real x, real excursion)
-    real Tap(uint32_t offset) const
-    void Reset()
-
-class TankDelay
-  public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len)
-    real Process(real x)
-    real Tap(uint32_t offset) const
-    void Reset()
-
 class PlateExt
   Params:
     real decay = 0.5_r
@@ -1666,31 +1637,6 @@ class Plate
 
 ### bellows/fx/reverb.h
 Transcription of src/fx/reverb.ts.
-
-constants:
-  int kLines = 8
-  real kBaseMs[kLines] = {23.9_r, 26.6_r, 29.8_r, 32.8_r, 36.6_r, 40.7_r, 44.9_r, 49.
-  uint32_t kBaseTenthMs[kLines] = {239, 266, 298, 328, 366, 407, 449, 496}
-  uint32_t kDiffTenthMs[4] = {31, 43, 59, 79}
-  real kDiffG = 0.625_r
-  real kModSamples = 5.0_r
-  real kModHz[kLines] = {0.53_r, 0.71_r, 0.89_r, 1.07_r, 1.19_r, 0.61_r, 0.97_r, 1.3
-  real kSizeMin = 0.25_r
-
-functions:
-  bool IsPrime(uint32_t n)
-  uint32_t NearestPrime(uint32_t m)
-  uint32_t DiffLen(int i, uint32_t sr)
-  uint32_t LineCap(int i, uint32_t sr, uint32_t max_size_pct)
-  uint32_t PreCap(uint32_t sr, uint32_t predelay_ms)
-  uint32_t Cap(uint32_t need)
-  uint32_t TotalSamples(uint32_t sr, uint32_t max_size_pct, uint32_t predelay_ms)
-
-class Allpass
-  public:
-    public: void Init(float* buf, uint32_t cap, uint32_t len, real g)
-    real Process(real x)
-    void Reset()
 
 class FdnExt
   Params:
@@ -1724,12 +1670,6 @@ constants:
   real kSatTiltRangeDb = 6.0_r
   real kSatCompRef = 0.5_r
 
-template <bool kOn, int kFactor, int kBlock, uint32_t kLat>
-class SatOsState
-  public:
-    void Init()
-    void Reset()
-
 template <int kOversample = 4, int kMaxBlock = BELLOWS_BLOCK_SIZE>
 class Saturator
   Params:
@@ -1746,37 +1686,8 @@ class Saturator
     void Process(float* l, float* r, int from, int to)
     void Reset()
 
-template <int kFactor, int kBlock, uint32_t kLat>
-class SatOsState
-  public:
-    void Init()
-    void Reset()
-
 ### bellows/fx/spectral.h
 Transcription of the streaming effects in src/fx/spectral.ts: pitch
-
-constants:
-  SpectralPhase kTwoPiPhase = static_cast<SpectralPhase>(7074237752028440LL) / static_cast
-
-functions:
-  real Princarg(real x)
-  double PhaseFloor(double x)
-  float PhaseFloor(float x)
-  double PhaseExp2(double x)
-  float PhaseExp2(float x)
-  SpectralPhase PrincargPhase(SpectralPhase x)
-  int NextPeak(const float* mag, int nb, int from)
-  void SeedLabel(char* buf, const char* prefix, real seed)
-  uint32_t Bins(uint32_t n)
-
-class Pair
-  public:
-    uint32_t Samples(uint32_t n, uint32_t hop)
-    bool Init(uint32_t n, uint32_t hop, float* buf, uint32_t len)
-    bool Ready() const
-    uint32_t Bins() const
-    template <class F> void Process(float* l, float* r, int from, int to, real mix, F&& frame)
-    void Reset()
 
 class PitchShiftExt
   Params:
@@ -1863,6 +1774,130 @@ class SpectralOwned
   public:
     bool Init(real sample_rate)
     bool Init(real sample_rate, const typename Ext::Params& p)
+
+## analysis
+
+### bellows/analysis/chroma.h
+Transcription of src/analysis/chroma.ts.
+
+enum class KeyMode: kMajor, kMinor
+
+constants:
+  real kMajorProfile[12] = {6.35_r, 2.23_r, 3.48_r, 2.33_r, 4.38_r, 4.09_r, 2.52_r, 5.1
+  real kMinorProfile[12] = {6.33_r, 2.68_r, 3.52_r, 5.38_r, 2.60_r, 3.53_r, 2.54_r, 4.7
+
+functions:
+  void ChromaFromSpectrum(const float* mag, uint32_t bins, real sample_rate, float* chroma)
+  KeyResult KeyEstimate(const T* chroma)
+
+class KeyResult
+
+class ChromaOptions
+
+class ChromaAnalyzer
+  public:
+    public: static constexpr uint32_t Samples(uint32_t frame_size)
+    void Push(const float* mono, int from, int to)
+    bool Poll(float* out)
+    void Reset()
+
+### bellows/analysis/descriptors.h
+Transcription of src/analysis/descriptors.ts.
+
+functions:
+  real SpectralCentroid(const float* mag, uint32_t bins, real sample_rate)
+  real SpectralSpread(const float* mag, uint32_t bins, real sample_rate)
+  real SpectralFlatness(const float* mag, uint32_t bins)
+  real SpectralRolloff(const float* mag, uint32_t bins, real sample_rate, real fraction = 0.85_r)
+  real Rms(const float* buffer, uint32_t n)
+  real Zcr(const float* buffer, uint32_t n)
+  uint32_t MfccSpectrumScratch(const MfccOptions& opts)
+  uint32_t MfccFftSize(uint32_t n)
+
+class MfccOptions
+
+### bellows/analysis/formants.h
+Transcription of src/analysis/formants.ts.
+
+functions:
+  uint32_t FormantScratch(real sr, real win_sec = 0.04_r, int decim = 4, int order = 14)
+  int32_t EstimateFormants(const float* x, uint32_t len, real sr, int64_t center, Formant* out, uint32_t cap, real* scratch, uint32_t scratch_len, real win_sec = 0.04_r, int decim = 4, int order = 14)
+
+class Formant
+
+### bellows/analysis/loudness.h
+Transcription of src/analysis/loudness.ts.
+
+constants:
+  int kLoudnessChunk = 128
+
+functions:
+  KWeighting KWeightingCoeffs(real sample_rate)
+
+class BiquadCoeffs
+
+class KWeighting
+
+class LoudnessMeter
+  public:
+    public: static constexpr uint32_t Samples(uint32_t blocks, uint32_t short_terms)
+    bool Init(real sample_rate, int channels, real* buf, uint32_t len, uint32_t blocks, uint32_t short_terms)
+    int Channels() const
+    void Push(const float* left, const float* right, int from, int to)
+    real Momentary() const
+    real ShortTerm() const
+    real Integrated() const
+    real Range()
+    real TruePeak() const
+    uint32_t Dropped() const
+    void Reset()
+
+### bellows/analysis/onset.h
+Transcription of src/analysis/onset.ts.
+
+constants:
+  uint32_t kOnsetPending = 16
+
+functions:
+  TempoEstimate EstimateTempo(const real* onsets, uint32_t count)
+
+class OnsetOptions
+
+class TempoEstimate
+
+class OnsetDetector
+  public:
+    public: static constexpr uint32_t Samples(const OnsetOptions& opts)
+    void Push(const float* mono, int from, int to)
+    void PushSample(float x)
+    uint32_t Poll(real* out, uint32_t cap)
+    uint32_t Dropped() const
+    void Reset()
+
+### bellows/analysis/pitch.h
+Transcription of src/analysis/pitch.ts.
+
+constants:
+  uint32_t kYinDefaultBuffer = 2048
+  real kYinDefaultThreshold = 0.1_r
+
+functions:
+  uint32_t YinScratch(uint32_t n)
+  bool Yin(const float* buffer, uint32_t n, real sample_rate, real threshold, real* scratch, uint32_t scratch_len, PitchResult* out)
+  uint32_t MpmScratch(uint32_t n)
+  bool Mpm(const float* buffer, uint32_t n, real sample_rate, real* scratch, uint32_t scratch_len, MpmResult* out)
+
+class PitchResult
+
+class MpmResult
+
+class YinDetector
+  public:
+    public: static constexpr uint32_t Samples(uint32_t buffer_size)
+    bool Init(real sample_rate, float* buf, uint32_t len, uint32_t buffer_size = kYinDefaultBuffer, real threshold = kYinDefaultThreshold)
+    void Push(const float* mono, int from, int to)
+    bool Poll(PitchResult* out)
+    void Reset()
 
 ## seq
 
@@ -1980,14 +2015,94 @@ class Markov
 
 class Context
 
-### bellows/seq/tempomap.h
-Transcription of src/seq/tempomap.ts.
+### bellows/seq/pattern.h
+Transcription of src/seq/pattern.ts. Step-indexed pattern combinators.
 
 functions:
-  double TempoLog(double x)
-  float TempoLog(float x)
-  double TempoExp(double x)
-  float TempoExp(float x)
+  ArrayPattern<T> FromArray(const T* values, int64_t count)
+  GatesPattern<T> Gates(const T* bits, int64_t count)
+  FastPattern<P> Fast(int64_t n, const P& p)
+  SlowPattern<P> Slow(int64_t n, const P& p)
+  RevPattern<P> Rev(const P& p)
+  RotatePattern<P> Rotate(const P& p, int64_t n)
+
+template <class T>
+class ArrayPattern
+  public:
+    T At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class T, int N>
+class FixedPattern
+  public:
+    T At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class T>
+class GatesPattern
+  public:
+    int At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class T, int N>
+class Layers
+  public:
+    int Count()
+
+template <class P0, class... Ps>
+class StackPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P, class Q>
+class EveryPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P, class F, int kMaxLen>
+class SometimesPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P>
+class FastPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P>
+class SlowPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P>
+class RevPattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+template <class P>
+class RotatePattern
+  public:
+    Value At(int64_t step) const
+    int64_t Length() const
+    bool Ok() const
+
+### bellows/seq/tempomap.h
+Transcription of src/seq/tempomap.ts.
 
 template <int kMaxPoints = 8>
 class TempoMap
@@ -2003,6 +2118,41 @@ class TempoMap
     int PointCount() const
 
 class Point
+
+### bellows/seq/time.h
+Transcription of src/seq/time.ts. Musical time to beats.
+
+enum class TimeError: kNone, kNonFinite, kZeroDivision, kInvalidMeter, kZeroDenominator, kUnparseable
+
+constants:
+  Meter kDefaultMeter = {4, 4}
+
+functions:
+  bool ValidMeter(const Meter& m)
+  S BeatsPerBar(const Meter& m)
+  TimeError ParseTimeValue(real value, real* beats)
+  TimeError ParseTime(const char* text, int len, real* beats, const Meter& meter = kDefaultMeter)
+  TimeError ParseTime(const char* text, real* beats, const Meter& meter = kDefaultMeter)
+
+class Meter
+
+### bellows/seq/transport.h
+Transcription of src/seq/transport.ts. Musical position against a wall
+
+enum class TransportState: kStopped, kRunning, kPaused
+
+class TransportTick
+
+class TransportPosition
+
+template <int kMaxTempoPoints = 8, int kMaxMeters = 8>
+class Transport
+  public:
+    public: static_assert(kMaxMeters >= 1, "Transport needs room for the meter at bar 0")
+
+class Horizon
+
+class MeterChange
 
 ## theory
 
@@ -2054,10 +2204,6 @@ functions:
   int PitchClass(int midi)
   int OctaveOf(int midi)
   int LetterPitchClass(char c)
-  bool StrEq(const char* a, const char* b)
-  int AppendStr(char* out, int cap, int n, const char* s)
-  int AppendInt(char* out, int cap, int n, int v)
-  int ScanAccidentals(const char* s, int* i)
   int ParsePitchClass(const char* s)
   int ParseNote(const char* s)
   bool HasOctave(const char* s)
@@ -2065,6 +2211,55 @@ functions:
   int NoteName(int midi, char* out, int cap, bool prefer_flats = false)
   const char* IntervalNameSimple(int semitones)
   int IntervalName(int semitones, char* out, int cap)
+
+### bellows/theory/progressions.h
+Transcription of src/theory/progressions.ts. Seeded functional-harmony
+
+constants:
+  int kProgressionDegrees = 7
+  real kCadenceWeights[kProgressionDegrees] = {0.0_r, 0.0_r, 0.0_r, 1.0_r, 5.0_r, 0.0_r, 1.5_r}
+
+functions:
+  int BuildProgression(Rng& rng, int bars, uint8_t* out, int cap, bool cadence = true)
+
+class ChordWalker
+  public:
+    explicit ChordWalker(Rng& rng, const real* matrix = &kFunctionalWeights[0][0], int size = kProgressionDegrees, int start = 0)
+    void Init(Rng& rng, const real* matrix = &kFunctionalWeights[0][0], int size = kProgressionDegrees, int start = 0)
+    int Step()
+    void Reset(int degree = 0)
+    int Degree() const
+
+### bellows/theory/scala.h
+Transcription of src/theory/scala.ts. Scala tuning files: ParseScl reads
+
+enum class ScalaError: kNone, kSclEofDescription, kSclEofCount, kSclBadCount, kSclShort, kSclBadCents, kSclBadPitch, kSclBadRatio, kSclCapacity, kKbmEofMapSize, kKbmEofFirstNote, kKbmEofLastNote, kKbmEofMiddleNote, kKbmEofRefNote, kKbmEofRefFreq, kKbmEofOctaveDegree, kKbmBadMapSize, kKbmBadFirstNote, kKbmBadLastNote, kKbmBadMiddleNote, kKbmBadRefNote, kKbmBadOctaveDegree, kKbmNegativeMapSize, kKbmBadRefFreq, kKbmBadEntry, kKbmCapacity, kNoNotes, kBadPeriod, kOctaveNoCents, kRefUnmapped, kTuningPeriod, kTuningRefFreq, kTuningCents, kTuningCapacity
+
+constants:
+  int32_t kKbmUnmapped = INT32_MIN
+
+functions:
+  ScalaError ParseScl(const char* text, int len, SclFile<kMaxNotes>* out)
+  ScalaError ParseKbm(const char* text, int len, KbmFile<kMaxKeys>* out)
+  ScalaError ParseScl(const char* text, SclFile<kMaxNotes>* out)
+  ScalaError ParseKbm(const char* text, KbmFile<kMaxKeys>* out)
+  ScalaError TuningFromScala(const SclFile<kMaxNotes>& scl, const KbmFile<kMaxKeys>* kbm, ScalaTuning<kMaxDegrees>* out)
+  ScalaError TuningFromScala(const SclFile<kMaxNotes>& scl, ScalaTuning<kMaxDegrees>* out)
+  ScalaError TuningFromScala(const SclFile<kMaxNotes>& scl, const KbmFile<kMaxKeys>* kbm, Tuning<kMaxDegrees>* tuning)
+  ScalaError TuningFromScala(const SclFile<kMaxNotes>& scl, Tuning<kMaxDegrees>* tuning)
+
+class TextSpan
+
+template <int kMaxNotes = 128>
+class SclFile
+
+template <int kMaxKeys = 128>
+class KbmFile
+
+template <int kMaxDegrees = 128>
+class ScalaTuning
+  public:
+    template <class TuningT> bool ApplyTo(TuningT* t) const
 
 ### bellows/theory/scales.h
 Transcription of src/theory/scales.ts. Thirty-four scales and the
@@ -2102,8 +2297,6 @@ class Scale
 Transcription of src/theory/tuning.ts. Tuning and DegreeFreq.
 
 functions:
-  float Log2Ratio(float x)
-  float RatioToCents(float ratio)
   float DegreeFreq(const TuningT& tuning, int root_index, const IntervalT* intervals, int count, int degree, int octave = 0)
 
 template <int kMaxDegrees = 12>
@@ -2132,6 +2325,20 @@ class Tuning
     void TransposeRatio(float ratio)
     void TransposeSteps(int steps)
 
+### bellows/theory/voicelead.h
+Transcription of src/theory/voicelead.ts. Voice leading, chord
+
+constants:
+  int kMaxInvertNotes = 32
+
+functions:
+  int Invert(const int* chord, int n, int inversion, int* out, int cap)
+  int NegativeHarmony(int midi, int key_root)
+
+class NoteSpan
+
+class VoiceLeadOptions
+
 ## io
 
 ### bellows/io/midi_parse.h
@@ -2147,6 +2354,227 @@ class MidiMessage
   public:
     float Norm() const
     float Bend() const
+
+### bellows/io/midifile.h
+Transcription of src/io/midifile.ts: Standard MIDI File read and write,
+
+enum class Error: kOk, kRead, kMissingHeader, kHeaderTooShort, kUnknownFormat, kSmpte, kZeroDivision, kTruncatedChunk, kTrackCount, kMaxEvents, kUnexpectedEnd, kTruncatedVlq, kVlqTooLong, kInvalidDataByte, kNoRunningStatus, kUnexpectedStatus, kBadTicksPerQuarter, kNoTracks, kVlqRange, kCapacity
+
+enum class Type: kNoteOn, kNoteOff, kKeyPressure, kControlChange, kProgramChange, kChannelPressure, kPitchBend, kTempo, kTimeSignature, kTrackName, kEndOfTrack, kMeta, kSysex
+
+functions:
+  int EncodeVlq(uint32_t value, uint8_t out[4])
+  Error DecodeVlq(const uint8_t* bytes, uint32_t length, uint32_t offset, uint32_t* value, uint32_t* next)
+  Error Write(TrackEvents* tracks, int track_count, int ticks_per_quarter, const uint8_t* payload, uint8_t* out, uint32_t capacity, uint32_t* written)
+  Error ToScore(const Header& header, const Track* tracks, uint32_t track_count, const Event* events, ScoreNote* out, uint32_t capacity, uint32_t* count, OpenNote* open, uint32_t open_capacity)
+
+class Span
+
+class Event
+
+class Options
+
+class Header
+
+class Track
+
+class Memory
+  public:
+    uint32_t Size() const
+    bool Read(uint32_t offset, uint8_t* dst, uint32_t n) const
+
+template <class Src>
+class TrackReader
+  public:
+    public: void Init(const Src* src, uint32_t begin, uint32_t end, bool velocity_zero_is_note_off = true)
+    bool AtEnd() const
+    Error Next(Event* ev)
+
+class TrackEvents
+
+class ScoreNote
+
+class OpenNote
+
+### bellows/io/sf2.h
+Transcription of src/io/sf2.ts: the SoundFont 2 (.sf2) parser.
+
+enum class Error: kOk, kRead, kNotRiff, kNotSfbk, kChunkOverrun, kMissingInfo, kMissingPdta, kBadIfil, kMissingPdtaChunk, kBadRecordSize, kBagRange, kGenRange, kPresetIndex, kMissingInstrument, kMissingSample, kSampleIndex, kRomSample, kNoSmpl, kSampleOutside, kCapacity
+
+constants:
+  uint16_t kStartAddrsOffset = 0
+  uint16_t kEndAddrsOffset = 1
+  uint16_t kStartloopAddrsOffset = 2
+  uint16_t kEndloopAddrsOffset = 3
+  uint16_t kStartAddrsCoarseOffset = 4
+  uint16_t kInitialFilterFc = 8
+  uint16_t kInitialFilterQ = 9
+  uint16_t kEndAddrsCoarseOffset = 12
+  uint16_t kPan = 17
+  uint16_t kDelayVolEnv = 33
+  uint16_t kAttackVolEnv = 34
+  uint16_t kHoldVolEnv = 35
+  uint16_t kDecayVolEnv = 36
+  uint16_t kSustainVolEnv = 37
+  uint16_t kReleaseVolEnv = 38
+  uint16_t kInstrument = 41
+  uint16_t kKeyRange = 43
+  uint16_t kVelRange = 44
+  uint16_t kStartloopAddrsCoarseOffset = 45
+  uint16_t kInitialAttenuation = 48
+  uint16_t kEndloopAddrsCoarseOffset = 50
+  uint16_t kCoarseTune = 51
+  uint16_t kFineTune = 52
+  uint16_t kSampleID = 53
+  uint16_t kSampleModes = 54
+  uint16_t kScaleTuning = 56
+  uint16_t kExclusiveClass = 57
+  uint16_t kOverridingRootKey = 58
+
+functions:
+  real TimecentsToSeconds(real tc)
+  real CentibelsToGain(real cb)
+  real AbsoluteCentsToHz(real cents)
+
+class Span
+
+class Version
+
+class PresetInfo
+
+class SampleHeader
+
+class Modulator
+
+class VolEnvelope
+
+class ResolvedZone
+
+class Memory
+  public:
+    uint32_t Size() const
+    bool Read(uint32_t offset, uint8_t* dst, uint32_t n) const
+
+template <class Src>
+class SoundFontT
+  public:
+    public: Error Parse(const Src& src)
+    const char* ErrorTag() const
+    int ErrorTagLength() const
+    Span Name() const
+    Version GetVersion() const
+    const Src& Source() const
+    int PresetCount() const
+    int InstrumentCount() const
+    int SampleCount() const
+    int PresetModulatorCount() const
+    int InstrumentModulatorCount() const
+    Error Preset(int i, PresetInfo* out) const
+    int GetPreset(int bank, int program) const
+    Error Sample(int i, SampleHeader* out) const
+    Error PresetModulator(int i, Modulator* out) const
+    Error InstrumentModulator(int i, Modulator* out) const
+    Error ZonesFor(int preset, int key, int vel, ResolvedZone* out, int capacity, int* count) const
+    Error SampleFrames(int i, uint32_t* frames) const
+    Error ReadSample(int i, uint32_t first, uint32_t count, float* out) const
+
+class Chunk
+
+class Found
+
+class Lists
+
+class Table
+
+class SoundFont
+  public:
+    Error Parse(const uint8_t* bytes, uint32_t length)
+    const uint8_t* At(const Span& s) const
+
+### bellows/io/sfz.h
+Transcription of src/io/sfz.ts: the SFZ instrument definition parser.
+
+enum class Error: kOk, kNestingTooDeep, kTotalInput, kNoResolver, kTooManyIncludes, kIncludeFailed, kTooManyDefines, kExpansionTooLong, kExpansionTotal, kInvalidNote, kInvalidNumber, kUnknownLoopMode, kRegionsFull, kOthersFull, kScopeFull, kDefineTableFull, kArenaFull, kScratchFull, kIncludeStackFull
+
+enum class LoopMode: kUnset, kNoLoop, kOneShot, kLoopContinuous, kLoopSustain
+
+functions:
+  uint32_t SamplePath(const Region& r, char* dst, uint32_t capacity)
+  bool NameIs(const Opcode& op, const char* s)
+
+class Text
+
+class Envelope
+
+class Opcode
+
+class Region
+
+class Options
+
+class Storage
+
+class Result
+
+template <int kScopeCapacity = 64, int kDefineCapacity = 64, int kIncludeStack = 17>
+class Parser
+  public:
+    public: Result Parse(Text text, const Options& opt, const Storage& st)
+
+class Define
+
+class Cursor
+
+### bellows/io/soundfont.h
+Transcription of src/engines/soundfont.ts: SF2 presets and SFZ regions
+
+enum class Error: kOk, kNoPreset, kSf2, kLoader, kPathTooLong, kCapacity
+
+functions:
+  SfzResult ZonesFromSfz(const sfz::Region* regions, uint32_t count, SampleLoader loader, void* context, const SfzStorage& st)
+
+class DecodedSample
+
+class Sf2Storage
+
+class Sf2Result
+
+class LoadedSample
+
+class SfzStorage
+
+class SfzResult
+
+### bellows/io/wav.h
+Transcription of src/io/wav.ts: the RIFF/WAVE codec.
+
+enum class Error: kOk, kRead, kTooShort, kNotRiffWave, kFmtTooShort, kExtensibleTooShort, kMissingFmt, kMissingData, kNoChannels, kTooManyChannels, kInvalidSampleRate, kUnsupportedPcmDepth, kUnsupportedFloatDepth, kUnsupportedFormat, kUnsupportedBitDepth, kRange, kCapacity
+
+constants:
+  uint16_t kFormatPcm = 1
+  uint16_t kFormatFloat = 3
+  uint16_t kFormatExtensible = 0xfffe
+  uint32_t kDefaultMaxChannels = 256
+
+functions:
+  float DecodeSample(const uint8_t* p, uint16_t format, uint16_t bits)
+  Error ParseHeader(const uint8_t* bytes, uint32_t length, Info* out, uint32_t max_channels = kDefaultMaxChannels)
+  Error Decode(const uint8_t* bytes, uint32_t length, Info* info, float* const* channels, uint32_t capacity, uint32_t max_channels = kDefaultMaxChannels)
+  uint32_t HeaderBytes(int bit_depth)
+  uint64_t EncodedBytes(int channels, uint32_t frames, int bit_depth)
+  Error WriteHeader(uint8_t* out, uint32_t capacity, int channels, uint32_t frames, double sample_rate, int bit_depth)
+  Error EncodeFrames(const float* const* channels, int num_channels, uint32_t from, uint32_t to, int bit_depth, uint8_t* out)
+  Error Encode(const float* const* channels, int num_channels, uint32_t frames, double sample_rate, int bit_depth, uint8_t* out, uint32_t capacity, uint32_t* written)
+
+class Info
+  public:
+    uint32_t BytesPerSample() const
+    uint32_t BlockAlign() const
+
+class Memory
+  public:
+    uint32_t Size() const
+    bool Read(uint32_t offset, uint8_t* dst, uint32_t n) const
 
 ## platform
 
@@ -2188,7 +2616,6 @@ constants:
   int kTeensyBlockSize = AUDIO_BLOCK_SAMPLES
 
 functions:
-  int16_t ToInt16(float x)
   float TeensySampleRate()
 
 template <class Render>
@@ -2222,7 +2649,6 @@ constants:
   int kEnginePresetCount[kPresetEngineCount] = { static_cast<int>(sizeof(kPluckPresetParams) / sizeof(kPluc
 
 functions:
-  bool IdEq(const char* a, const char* b)
   int FindPresetIndex(const char* id)
   const InstrumentPreset* FindPreset(const char* id)
   const InstrumentPreset* PresetAt(int i)

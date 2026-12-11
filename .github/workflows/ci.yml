@@ -254,6 +254,19 @@ jobs:
           mkdir -p test/parity/build
           c++ -std=c++17 -O2 -Wall -Wextra -I src test/parity/tables.cpp -o test/parity/build/tables
           npm run tables:check
+      - name: value parity for progressions, voice leading, Scala, patterns, time and the transport
+        working-directory: packages/bellows-embedded
+        # 23,447 rows against the TypeScript: the double build's within a measured bound of the
+        # platform libm where a ratio goes through pow or log2, every integer, count and error
+        # identical, the float build close. The wasm job runs the same rows exact.
+        run: npm run theory2:check
+      - name: value parity for the WAV, MIDI file, SF2 and SFZ readers and writers
+        working-directory: packages/bellows-embedded
+        # 9,336 cases over 1,567 files and texts, every decoded value, event, zone and error kind
+        # against the TypeScript, then the same under ASan and UBSan with hostile inputs.
+        run: |
+          npm run io:check
+          npm run io:asan
       - name: value parity for the instrument preset table
         working-directory: packages/bellows-embedded
         # 50 presets of hand-transcribed floats, diffed against
@@ -333,11 +346,19 @@ jobs:
         # leaves the module setting the wrong field by index.
         run: npm run gen:check -w packages/bellows-wasm
       - name: every unit and the kernel against the TypeScript
-        # Builds the module, then four suites: each unit through the kernel at
+        # Builds the module, then five suites: each unit through the kernel at
         # three rates against its gate, the module's kernel against
         # KernelEngine bit for bit (direct inputs and outputs included), the
-        # sample banks, and the FFT and STFT.
+        # sample banks, the FFT and STFT, and the analysis (pitch, onsets,
+        # chroma, loudness, descriptors, formants, the resonator) exact.
         run: npm test -w packages/bellows-wasm
+      - name: progressions, voice leading, Scala, patterns, time and the transport, exact
+        # The same rows as the embedded job's, built to WebAssembly against the module's musl and
+        # compared with the TypeScript on musl: every row bit for bit.
+        run: npm run theory2:wasm -w packages/bellows-embedded
+      - name: the WAV, MIDI file, SF2 and SFZ readers and writers, exact
+        # 319,727 lines, every one identical with the TypeScript on musl.
+        run: npm run io:wasm -w packages/bellows-embedded
       - name: the plugin in headless Chrome, through the worklet
         # The path a page takes: addModule, the processor choosing the kernel,
         # the processor's own arrays for the direct outputs. Each render must

@@ -1,8 +1,8 @@
 # One DSP codebase
 
 A plan, started 2026-12-10, for making bellows-embedded's C++ the only implementation of the
-sound, at the browser's quality, without changing bellowsjs's API. Phase 1 is done; the rest is
-ordered by what it buys.
+sound, at the browser's quality, without changing bellowsjs's API. Phases 1 to 3 are done; the
+rest is ordered by what it buys.
 
 ## The decision: C++, not Rust, not two codebases
 
@@ -71,7 +71,7 @@ last bit (3e-6 at most, in the phase vocoders). Every parity gate is exact and w
 fail on a 1e-7 change in one constant. The float build hashes as before, but for 40 BLEP table
 entries now correctly rounded.
 
-### 2. The singing voice in C++
+### 2. The singing voice in C++. DONE (2026-12-10, bellows-voice 2c66fed)
 
 bellows-voice is 16,000 lines of TypeScript and the largest thing with no C++ twin. The engine
 half (about 8,500 lines: the junction airway, tubes, side branches, glottis, cascade,
@@ -83,7 +83,16 @@ double build plays the TypeScript voice's samples on `renderSpeech` scores, as p
 the units. The float build then gets the microcontroller changes that study names. Estimate 40
 to 60 hours for the port with parity.
 
-### 3. Everything else that makes or reads sound
+Done as planned, every header with its own gate, and the whole voice replayed from the kernel's
+calls on six spoken lines: every sample identical (the ledger below). Two lessons for the rest:
+clang turns `pow(2.0, x)` into `exp2(x)`, whose last bit is not `pow`'s, so the C++ reads that
+base through a volatile (`Pow2`); and a constant the TypeScript computes with a transcendental when
+its module loads is held in the C++ as V8's double (generated), never computed at static
+initialisation, so the C++ carries what a page's TypeScript carries. Left for the float build:
+the microcontroller changes the ESP32-S3 study names (a smaller planner pool first: it is 46.7 KB
+of a float voice's 117.6 KB at 96 kHz).
+
+### 3. Everything else that makes or reads sound. DONE (2026-12-10)
 
 The analysis suite (pitch, tempo, chroma, loudness: 1,500 lines) and, if a firmware wants them,
 the file parsers (WAV, MIDI files, SF2). Analysis runs on arrays on the main thread, so in the
@@ -131,20 +140,20 @@ last bit against V8's where a transcendental is called, gated at a measured boun
 | core/prng, core/voicepool | core/prng.h, voicepool.h | DONE | exact (parity.mjs, kernel-parity.mjs) |
 | dsp/delayline, envelopes, filters, lfo, noise, oscillators, oversample, waveshaper, wavetable | dsp/*.h | DONE | exact (parity.mjs through every unit) |
 | dsp/fft, dsp/stft | dsp/fft.h, stft.h | DONE | exact (spectral-dsp.mjs) |
-| dsp/resonator | dsp/resonator.h | IN PROGRESS (2026-12-10) | |
+| dsp/resonator | dsp/resonator.h | DONE (2026-12-10) | exact (bellows-wasm test/analysis.mjs, TypeScript on musl) |
 | engines: additive, drums, fm, formant, granular, harmonic, modal, noisesynth, pluck, sampler, va, waveguide, wavetable, westcoast | engines/*.h | DONE | exact (parity.mjs, 44.1/48/96 kHz) |
-| engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | IN PROGRESS (2026-12-10) | |
+| engines/soundfont (SF2/SFZ to sampler zones) | io/soundfont.h | DONE (2026-12-10) | exact in WebAssembly (io.mjs --wasm, TypeScript on musl) |
 | fx: delay, dynamics, eq, filter, freqshift, modfx, plate, reverb, saturator | fx/*.h | DONE | exact |
 | fx/spectral | fx/spectral.h | DONE | libm: pitchshift 5e-7, freeze 1e-5, denoise 1e-15 |
 | kernel/engine | kernel.h, bellows-wasm kernel.cpp | DONE | exact (kernel-parity.mjs, 27 cases) |
 | render/banks | bank.h | DONE | exact (banks.mjs) |
 | presets/instruments | presets/instruments.h | DONE | values (presets.mjs) |
 | theory: chords, notes, scales, tuning | theory/*.h | DONE | values (tables.mjs) |
-| theory: progressions, scala, voicelead | theory/*.h | IN PROGRESS (2026-12-10) | |
+| theory: progressions, scala, voicelead | theory/*.h, core/jsnum.h | DONE (2026-12-10) | exact in WebAssembly, 23,447 rows (theory2.mjs --wasm); native within 1e-12 of platform libm; the frequency tail through the float bellows::Tuning until theory/tuning.h moves to real |
 | seq: arp, automata, euclid, lsystem, markov, tempomap | seq/*.h | DONE | values (tables.mjs) |
-| seq: pattern, time, transport | seq/*.h | IN PROGRESS (2026-12-10) | |
-| analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | IN PROGRESS (2026-12-10) | |
-| io: wav, midifile, sf2, sfz | io/*.h | IN PROGRESS (2026-12-10) | |
+| seq: pattern, time, transport | seq/*.h | DONE (2026-12-10) | exact in WebAssembly (theory2.mjs, same rows) |
+| analysis: pitch, onset, chroma, loudness, descriptors, formants | analysis/*.h | DONE (2026-12-10) | exact, 23 rows (analysis.mjs, TypeScript on musl) |
+| io: wav, midifile, sf2, sfz | io/*.h | DONE (2026-12-10) | exact in WebAssembly, 319,727 lines (io.mjs --wasm, TypeScript on musl); native within 4 ulp of platform libm; ASan and UBSan clean |
 | io/webmidi (the byte parser) | io/midi_parse.h | DONE | values |
 
 Stays JavaScript, as browser integration or the facade: `bellows.ts`, `types.ts`, core/catalog,
@@ -161,12 +170,17 @@ peer-depends on bellowsjs. Conventions and the harness: `bellows-voice/cpp/PORTI
 | --- | --- | --- | --- |
 | dsp/air, dsp/area-rate | dsp/air.h, area_rate.h | DONE (2026-12-10) | exact (test/cpp/area-rate.test.ts) |
 | engines/vocal-articulators | engines/articulators.h | DONE (2026-12-10) | constants |
-| dsp: glottal, geometric-glottis, fold-oscillator, pitch-servo, phonation-threshold | dsp/*.h | IN PROGRESS (2026-12-10) | |
-| dsp: airway-tube, side-branch, junction-airway | dsp/*.h | IN PROGRESS (2026-12-10) | |
-| dsp: cascade, critdamp, pitchglide | dsp/*.h | IN PROGRESS (2026-12-10) | |
-| engines: vocal-tables.gen, phonemes, beats, beat-scores, settings, roof, lead, planner | engines/*.h, tables.gen.h (generated) | IN PROGRESS (2026-12-10) | |
-| engines/vocal-geometry | engines/geometry.h | IN PROGRESS (2026-12-10) | |
-| engines/vocal-drive, engines/vocal, probe/tap and frame | engines/drive.h, vocal.h, probe tap | TO DO, after the above | renderSpeech scores |
+| dsp: glottal, geometric-glottis, fold-oscillator, pitch-servo, phonation-threshold | dsp/*.h | DONE (2026-12-10) | exact (test/cpp, five files) |
+| dsp: airway-tube, side-branch, junction-airway | dsp/*.h | DONE (2026-12-10) | exact, samples and internal state, nine engine lines replayed (test/cpp/junction-airway.test.ts) |
+| dsp: cascade, critdamp, pitchglide | dsp/*.h, load_constants.gen.h (generated) | DONE (2026-12-10) | exact (test/cpp) |
+| engines: vocal-tables.gen, phonemes, beats, beat-scores, settings, roof, lead, planner | engines/*.h, tables.gen.h (generated) | DONE (2026-12-10) | exact (test/cpp, gen-tables --check) |
+| engines/vocal-geometry | engines/geometry.h | DONE (2026-12-10) | exact over 11,888 frames (test/cpp/geometry.test.ts) |
+| engines/vocal-drive, engines/vocal, probe tap | engines/drive.h, vocal.h, probe/tap.h | DONE (2026-12-10) | exact: six lines through the kernel, every sample (test/cpp/vocal.test.ts); float at the same level |
+
+Every gate above is the double build against the TypeScript with Math's transcendentals on the
+module's musl while it runs (`withMusl`); the modules load on V8 and the C++ holds V8's load-time
+constants. On V8's own Math the whole voice sits at rel 5e-14 to 1.4e-4. CI: the `cpp` job in
+bellows-voice. Not yet: the voice as a WebAssembly plugin engine (phase 4).
 
 Stays TypeScript: the text layer (lyrics, sing, singer, speech-line, text, voices, dict), the
 main-thread views and helpers (view, explain, engines/vowel-solver, which the view and the table

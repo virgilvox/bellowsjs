@@ -87,6 +87,39 @@ function decomment(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 }
 
+/**
+ * Namespaces of internals (time_detail, scala_detail and the like) removed whole: the
+ * reference is the surface a sketch calls, and helpers named there teach an LLM to call them. A
+ * detail namespace the header re-exports by an alias (`using CyclePhase = phase_detail::...`) is
+ * the surface, and stays.
+ */
+function stripInternals(text) {
+  let out = text;
+  let from = 0;
+  for (;;) {
+    const re = /namespace\s+(\w+_detail|detail)\s*\{/g;
+    re.lastIndex = from;
+    const m = re.exec(out);
+    if (!m) return out;
+    if (new RegExp(`using\\s+\\w+\\s*=\\s*${m[1]}::`).test(out)) {
+      from = m.index + m[0].length;
+      continue;
+    }
+    const open = m.index + m[0].length - 1;
+    let depth = 0;
+    let end = out.length;
+    for (let i = open; i < out.length; i++) {
+      if (out[i] === '{') depth++;
+      else if (out[i] === '}' && --depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+    out = out.slice(0, m.index) + out.slice(end);
+    from = m.index;
+  }
+}
+
 /** The one-sentence purpose: first line of the file's opening comment. */
 function purpose(text) {
   const m = /^\/\*+\s*([\s\S]*?)\*\//.exec(text.trimStart());
@@ -219,7 +252,7 @@ const gaps = [];
 for (const file of files) {
   const rel = relative(src, file);
   const raw = readFileSync(file, 'utf8');
-  const body = decomment(raw);
+  const body = stripInternals(decomment(raw));
   const dir = dirname(relative(root, file));
   const key = dir === '.' ? '(top level)' : dir;
 
@@ -258,7 +291,7 @@ for (const file of files) {
   byDir.get(key).push(entry);
 }
 
-const ORDER = ['(top level)', 'core', 'config', 'dsp', 'engines', 'fx', 'seq', 'theory', 'io', 'platform'];
+const ORDER = ['(top level)', 'core', 'config', 'dsp', 'engines', 'fx', 'analysis', 'seq', 'theory', 'io', 'platform'];
 const dirs = [...byDir.keys()].sort((a, b) => {
   const ia = ORDER.indexOf(a);
   const ib = ORDER.indexOf(b);
