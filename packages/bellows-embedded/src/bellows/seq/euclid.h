@@ -158,4 +158,34 @@ class Euclid {
   int pos_ = 0;
 };
 
+/*
+ * rotate from the JS: the len values of arr rotated left by n, so the
+ * value at index n moves to index 0, written to out. n wraps in both
+ * directions, as ((n % len) + len) % len does. out may be arr itself, in
+ * which case the rotation is done in place by three reversals; otherwise
+ * the two must not overlap. Returns len, or 0 for an empty or null array,
+ * the JS's [].
+ */
+template <class T>
+inline int Rotate(const T* arr, int len, int n, T* out) {
+  if (arr == nullptr || out == nullptr || len <= 0) return 0;
+  int k = n % len;
+  if (k < 0) k += len;
+  if (out != arr) {
+    for (int i = 0; i < len; ++i) out[i] = arr[i + k < len ? i + k : i + k - len];
+    return len;
+  }
+  auto reverse = [out](int lo, int hi) {
+    for (--hi; lo < hi; ++lo, --hi) {
+      const T t = out[lo];
+      out[lo] = out[hi];
+      out[hi] = t;
+    }
+  };
+  reverse(0, k);
+  reverse(k, len);
+  reverse(0, len);
+  return len;
+}
+
 }  // namespace bellows

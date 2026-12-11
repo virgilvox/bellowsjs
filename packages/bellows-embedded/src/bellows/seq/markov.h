@@ -48,9 +48,16 @@
  *      first order holding any weight.
  *
  * Both are compared against the TypeScript, exactly, in
- * test/parity/tables.cpp. The draw itself is compared there too, through
- * NextWith below rather than through an Rng, for the reason that file
- * gives.
+ * test/parity/tables.cpp, with the uniform handed in through NextWith.
+ * test/parity/theory2.mjs compares whole walks through an Rng.
+ *
+ * Weights and the draw are `real` (config.h). The double build sums the
+ * weights and scales the draw exactly as rng.weighted does, so a seeded
+ * walk is the browser's walk. They used to be float in both builds, and
+ * float rounds a draw near a boundary onto it: rng('sep-8994128') draws
+ * 0.5 + 44 / 2^32, which picks the second of two equal weights in the
+ * TypeScript and the first in float. The float build still does that,
+ * as progressions.h says of its walker.
  *
  * Lookup is a linear scan over the recorded contexts and not a hash. The
  * table is small by construction (kMaxContexts is the whole of it),
@@ -59,21 +66,21 @@
  * waiting on.
  *
  * Cost: one entry is 4 bytes of key, 2 of bookkeeping, kAlphabet bytes of
- * symbols and 4 * kAlphabet of weights, padded to a multiple of 4. The
- * default Markov<8, 32, 2> is 1556 bytes, measured with sizeof rather than
- * counted, and the same on a Cortex-M as on the host because every member
- * is four byte aligned or smaller. That is the whole chain: there is
- * nothing else to account for.
+ * symbols and sizeof(real) * kAlphabet of weights, padded to the weights'
+ * alignment. The default Markov<8, 32, 2> is 1556 bytes in the float
+ * build, measured with sizeof rather than counted, and the same on a
+ * Cortex-M as on the host because every member is four byte aligned or
+ * smaller. That is the whole chain: there is nothing else to account for.
  *
- * The melody-matrix helpers in the same JS file (buildStepwiseMatrix and
- * weightedWalk) are deliberately not here. They build an n-by-n float
- * matrix with a seeded jitter per cell, which is a different shape of
- * object with a different capacity question, and nothing in the examples
- * needs one yet.
+ * The melody-matrix helpers of the same JS file follow the chain:
+ * BuildStepwiseMatrix fills a caller's n-by-n table with stepwise weights
+ * and a seeded jitter per cell, and WeightedWalk takes one step over such
+ * a table, with an optional pull toward a set of columns.
  */
 #pragma once
 #include <stdint.h>
 
+#include "bellows/config.h"
 #include "bellows/core/prng.h"
 
 namespace bellows {
@@ -132,7 +139,7 @@ class Markov {
     /* Symbols in first-seen order, which is the order the draw walks. */
     uint8_t next[kAlphabet];
     /* Accumulated weight of each, aligned with `next`. */
-    float weight[kAlphabet];
+    real weight[kAlphabet];
   };
 
   /* Clear the chain and set the order. As in the JS the order is at least
@@ -166,7 +173,7 @@ class Markov {
     for (int i = 0; i < n; ++i) {
       const int max_k = order_ < i ? order_ : i;
       for (int k = 0; k <= max_k; ++k) {
-        if (!Add(sequence + i - k, k, sequence[i], 1.0f)) ok = false;
+        if (!Add(sequence + i - k, k, sequence[i], 1.0_r)) ok = false;
       }
     }
     return ok;
@@ -179,15 +186,16 @@ class Markov {
    * Returns false where the JS throws: a context longer than the order, a
    * symbol outside the alphabet, or a weight that is not positive and
    * finite. Also false when the table is full. */
-  bool AddTransition(const uint8_t* from, int len, uint8_t to, float weight = 1.0f) {
+  bool AddTransition(const uint8_t* from, int len, uint8_t to, real weight = 1.0_r) {
     if (len < 0 || len > order_) return false;
     if (!InAlphabet(to)) return false;
     for (int i = 0; i < len; ++i) {
       if (!InAlphabet(from[i])) return false;
     }
-    /* Positive rules out 0, negatives and NaN; the upper bound rules out
-     * an infinity without needing isfinite. */
-    if (!(weight > 0.0f) || !(weight <= kMaxWeight)) return false;
+    /* Positive rules out 0, negatives and NaN; w - w is 0 for every finite
+     * w and NaN for an infinity. The bound used to be FLT_MAX, which in the
+     * double build refused a finite 1e300 that the JS takes. */
+    if (!(weight > 0.0_r) || !(weight - weight == 0.0_r)) return false;
     return Add(from, len, to, weight);
   }
 
@@ -222,17 +230,17 @@ class Markov {
   /* The same step with the uniform supplied by the caller instead of
    * drawn, `r` in [0, 1).
    *
-   * This is what makes the walk comparable to the TypeScript. Rng::Next()
-   * rounds a uint32 to float before scaling and the JS keeps it in
-   * double, so the same stream can land either side of a weight boundary
-   * and pick a different symbol: a property of the generator, not of the
-   * chain. Handing both sides the same exactly representable r takes that
-   * out and leaves the backoff and the weighted walk under test. See
-   * test/parity/tables.cpp.
+   * In the float build Rng::Next() rounds a uint32 to float before
+   * scaling and the JS keeps it in double, so the same stream can land
+   * either side of a weight boundary and pick a different symbol: a
+   * property of the generator, not of the chain. Handing both sides the
+   * same exactly representable r takes that out and leaves the backoff and
+   * the weighted walk under test, which is what test/parity/tables.cpp
+   * does in the float build.
    *
    * An r outside [0, 1) picks an end of the distribution rather than
    * reading past it. */
-  bool NextWith(float r, uint8_t* out) {
+  bool NextWith(real r, uint8_t* out) {
     const Context* c = Backoff();
     if (c == nullptr) return false;
     return Pick(c, r, out);
@@ -269,10 +277,6 @@ class Markov {
   }
 
  private:
-  /* FLT_MAX as a literal, so this header needs neither float.h nor
-   * math.h. Anything above it is an infinity. */
-  static constexpr float kMaxWeight = 3.402823466e38f;
-
   static constexpr bool InAlphabet(uint8_t s) { return static_cast<int>(s) < kAlphabet; }
 
   static constexpr int ClampOrder(int order) {
@@ -290,13 +294,13 @@ class Markov {
   /* Same walk as the JS rng.weighted, over the same array in the same
    * order: sum, scale one uniform by the total, subtract until the
    * running value goes non-positive, fall back to the last option. */
-  static int Weighted(const float* w, int n, float r) {
-    float total = 0.0f;
+  static int Weighted(const real* w, int n, real r) {
+    real total = 0.0_r;
     for (int i = 0; i < n; ++i) total += w[i];
-    float x = r * total;
+    real x = r * total;
     for (int i = 0; i < n; ++i) {
       x -= w[i];
-      if (x <= 0.0f) return i;
+      if (x <= 0.0_r) return i;
     }
     return n - 1;
   }
@@ -308,7 +312,7 @@ class Markov {
     return nullptr;
   }
 
-  bool Add(const uint8_t* from, int k, uint8_t to, float weight) {
+  bool Add(const uint8_t* from, int k, uint8_t to, real weight) {
     const uint32_t key = Pack(from, k);
     Context* c = nullptr;
     for (int i = 0; i < used_; ++i) {
@@ -351,7 +355,7 @@ class Markov {
     return nullptr;
   }
 
-  bool Pick(const Context* c, float r, uint8_t* out) {
+  bool Pick(const Context* c, real r, uint8_t* out) {
     const uint8_t v = c->next[Weighted(c->weight, c->count, r)];
     Push(v);
     if (out != nullptr) *out = v;
@@ -375,5 +379,79 @@ class Markov {
   int ctx_len_ = 0;
   bool truncated_ = false;
 };
+
+/* ------------------------------------------------------------------ */
+/* Melody matrix helpers                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * buildStepwiseMatrix from the JS: first-order transition weights over n
+ * scale positions that favour stepwise motion, written row-major into the
+ * caller's n * n reals. Row i is the current position and column j the
+ * next. A step of one position weighs 1, a repeat 0.5 * (1 -
+ * repeat_penalty), a leap of d positions leap_chance / (d - 1), and each
+ * cell is scaled by 0.75 + 0.5 * rng.Next(), one draw per cell in row
+ * order, so the table is the browser's for the same stream (to the bit in
+ * the double build). The JS takes the states themselves; only their count
+ * reaches the weights, so that is what this takes.
+ *
+ * Returns false and draws nothing where the JS throws: n below 1,
+ * leap_chance below 0, or repeat_penalty outside [0, 1]. A NaN passes
+ * those tests in the JS and passes them here.
+ */
+inline bool BuildStepwiseMatrix(int n, Rng& rng, real* matrix, real leap_chance = 0.25_r,
+                                real repeat_penalty = 0.5_r) {
+  if (n < 1 || matrix == nullptr) return false;
+  if (leap_chance < 0.0_r || repeat_penalty < 0.0_r || repeat_penalty > 1.0_r) return false;
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j < n; ++j) {
+      const int dist = j > i ? j - i : i - j;
+      real base;
+      if (dist == 0) {
+        base = 0.5_r * (1.0_r - repeat_penalty);
+      } else if (dist == 1) {
+        base = 1.0_r;
+      } else {
+        base = leap_chance / static_cast<real>(dist - 1);
+      }
+      matrix[i * n + j] = base * (0.75_r + rng.Next() * 0.5_r);
+    }
+  }
+  return true;
+}
+
+/*
+ * weightedWalk from the JS: one step of a weighted random walk over an
+ * n-by-n row-major matrix, from row `state`, with one draw. The columns
+ * listed in `gravity` (gravity_count of them; the JS's set) have their
+ * weight multiplied by gravity_gain, which pulls the walk toward them,
+ * chord tones typically, without forcing it. A column listed twice counts
+ * once, as in a set.
+ *
+ * Returns the next state, or -1 without drawing where the JS throws: a
+ * state outside [0, n). The row is walked as rng.weighted walks it. A
+ * gain of 1 multiplies every weight by exactly 1, so it draws what the
+ * JS's unadjusted branch draws, and nothing is copied.
+ */
+inline int WeightedWalk(const real* matrix, int n, int state, Rng& rng, const int* gravity = nullptr,
+                        int gravity_count = 0, real gravity_gain = 2.0_r) {
+  if (matrix == nullptr || n < 1 || state < 0 || state >= n) return -1;
+  if (gravity == nullptr) gravity_count = 0;
+  const real* row = matrix + state * n;
+  auto weight = [&](int j) -> real {
+    for (int g = 0; g < gravity_count; ++g) {
+      if (gravity[g] == j) return row[j] * gravity_gain;
+    }
+    return row[j];
+  };
+  real total = 0.0_r;
+  for (int j = 0; j < n; ++j) total += weight(j);
+  real r = rng.Next() * total;
+  for (int j = 0; j < n; ++j) {
+    r -= weight(j);
+    if (r <= 0.0_r) return j;
+  }
+  return n - 1;
+}
 
 }  // namespace bellows
