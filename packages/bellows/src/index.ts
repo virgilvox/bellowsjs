@@ -150,16 +150,36 @@ export * from './analysis/pitch';
 export * from './analysis/onset';
 export * from './analysis/chroma';
 export * from './analysis/descriptors';
-export * from './analysis/loudness';
+// curated: kWeightingCoeffs and BiquadCoeffs are the meter's internals
+export { LoudnessMeter } from './analysis/loudness';
 export * from './analysis/formants';
 
 /* io */
 export { encodeWav, decodeWav } from './io/wav';
-export * from './io/midifile';
+// curated: encodeVlq and decodeVlq are the file format's internals
+export {
+  parseMidi,
+  writeMidi,
+  toScore,
+  type MidiFileEvent,
+  type ParsedMidi,
+  type ParseMidiOptions,
+  type ScoreNote,
+} from './io/midifile';
 export * from './io/webmidi';
-export * from './io/encode';
+// curated: the Ogg and Opus container plumbing behind encodeAudio stays internal
+export { canEncode, encodeAudio, type EncodeCodec, type EncodeAudioOptions, type EncodedAudio } from './io/encode';
 export { SoundFont } from './io/sf2';
-export * from './io/sfz';
+// curated: sfzNoteValue is the parser's internal
+export {
+  parseSfz,
+  type SfzLoopMode,
+  type SfzEnvelope,
+  type SfzRegion,
+  type SfzFile,
+  type IncludeResolver,
+  type SfzParseOptions,
+} from './io/sfz';
 
 /* presets */
 export { INSTRUMENT_PRESETS, getPreset, presetsByFamily, type InstrumentPreset, type InstrumentFamily } from './presets/instruments';
