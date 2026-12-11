@@ -25,7 +25,17 @@ export class VoicePool {
     polyphony?: number,
   ) {
     const n = polyphony ?? def.polyphony ?? 16;
-    this.params = { ...params };
+    /* A non-finite number at creation is dropped for the reason setParam
+     * drops one (see there), so the engine takes its default as though the
+     * record had not named it. Engines read their creation params once, into
+     * the same recursive state, so a NaN here poisons the voice from its
+     * first sample. */
+    this.params = {};
+    for (const name of Object.keys(params)) {
+      const v = params[name];
+      if (typeof v === 'number' && !Number.isFinite(v)) continue;
+      this.params[name] = v;
+    }
     for (let i = 0; i < n; i++) {
       this.slots.push({
         voice: def.createVoice(sampleRate, this.params, rng.fork('v' + i)),

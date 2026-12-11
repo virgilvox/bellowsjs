@@ -5,7 +5,7 @@
  */
 
 import { createKernel, registerKernel, type KernelFactory, type KernelLike } from './kernels';
-import { registerBuiltins } from '../register';
+import { builtinEffect, builtinEngine, registerBuiltins } from '../register';
 import { registerEngine, registerEffect } from '../core/registry';
 import { KERNEL_HOOK, type KernelHook } from './hook';
 import type { EffectDef, EngineDef } from '../types';
@@ -32,6 +32,8 @@ const hook: KernelHook = {
   registerEngine: (def) => registerEngine(def as EngineDef),
   registerEffect: (def) => registerEffect(def as EffectDef),
   registerKernel: (name, factory) => registerKernel(name, factory as KernelFactory),
+  builtinEngine: (id) => builtinEngine(id),
+  builtinEffect: (id) => builtinEffect(id),
 };
 (globalThis as Record<string, unknown>)[KERNEL_HOOK] = hook;
 

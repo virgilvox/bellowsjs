@@ -330,6 +330,55 @@ describe('no engine parameter can poison the audio', () => {
 });
 
 /*
+ * The same policy at creation. An engine reads its params record once, in
+ * its constructor, so a NaN in createChannel's params used to go straight
+ * into the voice's state, where setParam's guard never sees it. The pool now
+ * drops it and the engine takes its default, so the voice must render
+ * exactly what a record without that name renders.
+ */
+describe('a non-finite parameter at creation is the default', () => {
+  function render(def: ReturnType<typeof listEngines>[number], params: Record<string, number>): Float32Array {
+    const l = new Float32Array(N);
+    const r = new Float32Array(N);
+    const pool = new VoicePool(def, SR, params, rng(`nan-create/${def.id}`), 2);
+    pool.noteOn(1, 220, 1, 0);
+    pool.process(l, r, 0, N);
+    const out = new Float32Array(2 * N);
+    out.set(l);
+    out.set(r, N);
+    return out;
+  }
+  for (const def of listEngines()) {
+    it(`${def.id} renders its default for NaN or Infinity on any parameter`, () => {
+      const ref = render(def, {});
+      for (const spec of def.params ?? []) {
+        for (const bad of [NaN, Infinity, -Infinity]) {
+          const out = render(def, { [spec.name]: bad });
+          for (let i = 0; i < out.length; i++) {
+            if (!Object.is(out[i], ref[i])) {
+              throw new Error(`${def.id}.${spec.name} = ${bad} at creation differs from the default at sample ${i}`);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  it('the kernel takes the same path: a NaN in createChannel params is the default', () => {
+    const play = (params: Record<string, number>) => {
+      const k = new KernelEngine(SR, { blockSize: 128 });
+      k.apply({ type: 'createChannel', id: 0, engineId: 'va', params, seed: 'nan-create' });
+      k.apply({ type: 'events', events: [{ time: 0, kind: EventKind.NoteOn, target: 0, a: 1, b: 220, c: 1 }] });
+      const l = new Float32Array(128);
+      const r = new Float32Array(128);
+      k.process(l, r);
+      return l;
+    };
+    expect(play({ cutoff: NaN, resonance: Infinity })).toEqual(play({}));
+  });
+});
+
+/*
  * The other half of the same policy, and the half that was missed the first
  * time. Every unit above takes its bad value through a setter, so the guard
  * has somewhere to sit. These five take it as an audio SAMPLE, and a sample
